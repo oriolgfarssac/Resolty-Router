@@ -1,0 +1,91 @@
+from pricing import Usage, count
+from protocol import read_json, sse_data
+from providers.base import Event, choice, mapping
+
+FINISH = {
+    "end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length",
+    "tool_use": "tool_calls", "refusal": "content_filter", "model_context_window_exceeded": "length",
+}
+
+
+def request_for(model, body, output, settings):
+    headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
+    payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
+    system = []
+    for message in body["messages"]:
+        role, content = message["role"], message["content"]
+        if role in {"system", "developer"}:
+            system.append(content)
+            continue
+        if isinstance(content, list):
+            content = [
+                part if part["type"] == "text" else {
+                    "type": "image", "source": {
+                        "type": "base64", "media_type": part["image_url"]["url"].split(";", 1)[0][5:],
+                        "data": part["image_url"]["url"].split(",", 1)[1],
+                    },
+                } for part in content
+            ]
+        payload["messages"].append({"role": role, "content": content})
+    if system:
+        payload["system"] = "\n\n".join(system)
+    # Anthropic accepts either sampling control, with availability depending on the model.
+    return "https://api.anthropic.com/v1/messages", headers, payload
+
+
+def usage_from(raw):
+    ordinary = count(raw.get("input_tokens"))
+    cached = count(raw.get("cache_read_input_tokens"))
+    write = count(raw.get("cache_creation_input_tokens")) or 0
+    detail = mapping(raw.get("cache_creation"))
+    writes = {
+        "cache_write_5m": count(detail.get("ephemeral_5m_input_tokens")) or 0,
+        "cache_write_1h": count(detail.get("ephemeral_1h_input_tokens")) or 0,
+    }
+    # This adapter never supplies cache_control. A nonzero write with an unknown TTL needs reconciliation.
+    return Usage(
+        input=ordinary + (cached or 0) + write if ordinary is not None else None,
+        output=count(raw.get("output_tokens")), cached=cached, writes=writes,
+        missing_dimensions=sum(writes.values()) != write,
+    )
+
+
+def complete(data, _):
+    message = {"role": "assistant", "content": "".join(
+        block.get("text", "") for block in data["content"] if block["type"] == "text"
+    )}
+    thinking = "".join(block.get("thinking", "") for block in data["content"] if block["type"] == "thinking")
+    if thinking:
+        message["reasoning"] = thinking
+    return Event(
+        {"id": data.get("id"), "model": data.get("model"),
+         "choices": [choice("message", message, FINISH.get(data.get("stop_reason")))]},
+        usage_from(mapping(data.get("usage"))), True,
+    )
+
+
+async def stream(response, _):
+    raw_usage = {}
+    async for raw in sse_data(response):
+        data = read_json(raw)
+        kind = data.get("type")
+        if kind == "message_start":
+            message = data["message"]
+            raw_usage.update(mapping(message.get("usage")))
+            yield Event({"id": message.get("id"), "model": message.get("model"),
+                         "choices": [choice("delta", {"role": "assistant"})]}, usage_from(raw_usage))
+        elif kind in {"content_block_delta", "content_block_start"}:
+            delta = mapping(data.get("delta") or data.get("content_block"))
+            fields = {dst: delta[src] for src, dst in (("text", "content"), ("thinking", "reasoning"))
+                      if isinstance(delta.get(src), str) and delta[src]}
+            if fields:
+                yield Event({"choices": [choice("delta", fields)]})
+        elif kind == "message_delta":
+            raw_usage.update(mapping(data.get("usage")))
+            reason = FINISH.get(mapping(data.get("delta")).get("stop_reason"))
+            yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage))
+        elif kind == "message_stop":
+            yield Event(terminal=True)
+            return
+        elif kind == "error":
+            raise ValueError("Anthropic stream error")

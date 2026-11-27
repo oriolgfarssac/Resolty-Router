@@ -1,0 +1,476 @@
+import asyncio
+import json
+from dataclasses import replace
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from config import PROVIDERS, Settings
+from ledger import MemoryLedger
+from main import ADAPTERS, create_app
+from pricing import Usage, price_usage
+from protocol import frame
+from providers import anthropic, google, openai_compatible
+
+TOKEN = "test-server-secret"
+PAYLOAD = {"model": "openai/gpt-4o-mini", "messages": [{"role": "user", "content": "test prompt"}]}
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+PAID = {**AUTH, "Idempotency-Key": "one", "X-Resolty-Budget-USD": "0.05"}
+FREE = {**AUTH, "Idempotency-Key": "one"}
+FINAL_USAGE = {
+    "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15,
+    "prompt_tokens_details": {"cached_tokens": 2}, "completion_tokens_details": {"reasoning_tokens": 1},
+}
+
+
+@pytest.fixture
+def settings(monkeypatch):
+    monkeypatch.setenv("GATEWAY_ENV", "development")
+    monkeypatch.setenv("GATEWAY_API_TOKEN", TOKEN)
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    active = Settings()
+    active.keys = {name: f"{name}-server-key" for name in PROVIDERS}
+    active.cloudflare_account = "a" * 32
+    return active
+
+
+def client(settings, handler, ledger=None):
+    return TestClient(create_app(settings, transport=httpx.MockTransport(handler), ledger=ledger))
+
+
+def completion():
+    return {
+        "id": "upstream-1", "model": "gpt-4o-mini-2024-07-18",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}],
+        "usage": FINAL_USAGE,
+    }
+
+
+def chunks():
+    return (
+        frame({"id": "upstream-1", "choices": [{"index": 0, "delta": {"content": "first"}, "finish_reason": None}]})
+        + frame({"id": "upstream-1", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+        + frame({"id": "upstream-1", "choices": [], "usage": FINAL_USAGE})
+    )
+
+
+def events(response):
+    return [json.loads(line[6:]) for line in response.text.splitlines()
+            if line.startswith("data: ") and not line.endswith("[DONE]")]
+
+
+def test_health_catalog_auth_validation_and_budget(settings):
+    with client(settings, lambda _: pytest.fail("Upstream was called")) as api:
+        assert api.get("/health").json() == {"status": "ok"}
+        assert api.get("/v1/models").status_code == 401
+        assert api.post("/v1/chat/completions", json=PAYLOAD).status_code == 401
+        assert api.get("/v1/generation", headers=AUTH).status_code == 400
+        models = api.get("/v1/models", headers=AUTH).json()["data"]
+        entry = next(model for model in models if model["id"] == PAYLOAD["model"])
+        assert entry["pricing"]["prompt"] == "1.5E-7"
+        assert entry["top_provider"]["max_completion_tokens"] == 16384
+        assert api.post("/v1/chat/completions", json={**PAYLOAD, "provider": {}}, headers=PAID).status_code == 400
+        assert api.post("/v1/chat/completions", json={**PAYLOAD, "model": "unknown/model"}, headers=PAID).status_code == 404
+        assert api.post("/v1/chat/completions", json=PAYLOAD, headers=FREE).status_code == 402
+        assert api.post("/v1/chat/completions", json=PAYLOAD,
+                        headers={**PAID, "X-Resolty-Budget-USD": "0.001"}).status_code == 402
+
+
+def test_paid_nonstream_budget_decimal_and_idempotency(settings):
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        body = json.loads(request.content)
+        assert body["model"] == "gpt-4o-mini-2024-07-18"
+        assert body["max_completion_tokens"] == 10
+        assert body["store"] is False
+        assert request.headers["authorization"] == "Bearer openai-server-key"
+        return httpx.Response(200, json=completion())
+
+    authorization = {**PAID, "X-Resolty-Budget-USD": "0.019206"}
+    with client(settings, upstream) as api:
+        result = api.post("/v1/chat/completions", json=PAYLOAD, headers=authorization)
+        assert result.status_code == 200, result.text
+        data = result.json()
+        assert data["id"] == result.headers["X-Request-ID"]
+        assert data["model"] == PAYLOAD["model"] and data["provider"] == "openai"
+        assert Decimal(data["usage"]["cost"]) == Decimal("0.00000435")
+        assert data["usage"]["cost_source"] == "calculated"
+        assert data["usage"]["provider_reported_cost"] is None
+        duplicate = api.post("/v1/chat/completions", json=PAYLOAD, headers=authorization)
+        assert duplicate.status_code == 409 and duplicate.headers["x-request-id"] == data["id"]
+        conflict = api.post("/v1/chat/completions", json={**PAYLOAD, "max_tokens": 100}, headers=authorization)
+        assert conflict.status_code == 409 and "x-request-id" not in conflict.headers
+        record = api.get("/v1/generation", params={"id": data["id"]}, headers=AUTH).json()["data"]
+        assert Decimal(record["total_cost"]) == Decimal("0.00000435")
+        assert record["pricing_version"] == settings.models[PAYLOAD["model"]].version
+        assert record["native_tokens_cached"] == 2
+        assert record["native_tokens_reasoning"] == 1
+        assert len(calls) == 1
+
+
+def test_stream_usage_and_incomplete_stream(settings):
+    calls = 0
+
+    def upstream(request):
+        nonlocal calls
+        calls += 1
+        assert json.loads(request.content)["stream_options"] == {"include_usage": True}
+        suffix = "data: [DONE]\n\n" if calls == 1 else ""
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=chunks() + suffix)
+
+    with client(settings, upstream) as api:
+        for key, expected in (("one", "actual"), ("two", "pending_reconciliation")):
+            response = api.post("/v1/chat/completions", json={**PAYLOAD, "stream": True},
+                                headers={**PAID, "Idempotency-Key": key})
+            assert response.status_code == 200 and response.text.endswith("data: [DONE]\n\n")
+            data = events(response)
+            assert data[0]["choices"][0]["delta"]["content"] == "first"
+            assert all(event["id"] == response.headers["x-request-id"] for event in data)
+            assert data[-1]["usage"]["billing_status"] == expected
+            assert data[-1]["choices"] == []
+            assert (data[-1]["usage"]["cost"] is not None) == (expected == "actual")
+            if expected != "actual":
+                assert data[-2]["error"]["type"] == "provider_error"
+
+
+def test_live_stream_arrives_before_completion_and_disconnect_closes_provider(settings):
+    class SlowStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield chunks().split("\n\n")[0].encode() + b"\n\n"
+            await asyncio.Future()
+
+        async def aclose(self):
+            self.closed = True
+
+    async def exercise():
+        upstream_stream = SlowStream()
+        ledger = MemoryLedger()
+        app = create_app(settings, ledger=ledger, transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, stream=upstream_stream, headers={"content-type": "text/event-stream"})
+        ))
+        incoming = asyncio.Queue()
+        await incoming.put({"type": "http.request", "body": json.dumps({**PAYLOAD, "stream": True}).encode()})
+        emitted = []
+
+        async def send(message):
+            emitted.append(message)
+            if b'"content":"first"' in message.get("body", b""):
+                await incoming.put({"type": "http.disconnect"})
+
+        scope = {
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "http_version": "1.1",
+            "scheme": "http", "method": "POST", "path": "/v1/chat/completions", "root_path": "",
+            "query_string": b"", "server": ("test", 80),
+            "headers": [(key.lower().encode(), value.encode()) for key, value in PAID.items()],
+        }
+        async with app.router.lifespan_context(app):
+            await asyncio.wait_for(app(scope, incoming.get, send), 2)
+        assert any(b'"content":"first"' in item.get("body", b"") for item in emitted)
+        assert upstream_stream.closed
+        record = next(iter(ledger.records.values()))
+        assert record["billing"]["billing_status"] == "pending_reconciliation"
+        assert record["provider_generation_id"] == "upstream-1"
+
+    asyncio.run(exercise())
+
+
+def test_concurrent_duplicates_dispatch_once(settings):
+    async def exercise():
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def endpoint(_):
+            entered.set()
+            await release.wait()
+            return httpx.Response(200, json=completion())
+
+        app = create_app(settings, transport=httpx.MockTransport(endpoint))
+        async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://gateway"
+        ) as api:
+            first = asyncio.create_task(api.post("/v1/chat/completions", json=PAYLOAD, headers=PAID))
+            await asyncio.wait_for(entered.wait(), 2)
+            duplicate = await asyncio.wait_for(api.post("/v1/chat/completions", json=PAYLOAD, headers=PAID), 2)
+            release.set()
+            original = await first
+            assert duplicate.status_code == 409
+            assert duplicate.headers["x-request-id"] == original.headers["x-request-id"]
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("status,expected,billing", [
+    (429, 429, "rejected"), (403, 503, "rejected"), (500, 502, "pending_reconciliation"),
+])
+def test_provider_errors_are_normalized_and_do_not_retry(settings, status, expected, billing):
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        return httpx.Response(status, headers={"retry-after": "11"}, text="private upstream error")
+
+    with client(settings, upstream) as api:
+        response = api.post("/v1/chat/completions", headers=PAID, json=PAYLOAD)
+        assert response.status_code == expected
+        assert "private" not in response.text
+        assert len(calls) == 1
+        if status == 429:
+            assert response.headers["retry-after"] == "11"
+        generation = api.get("/v1/generation", headers=AUTH, params={"id": response.headers["x-request-id"]})
+        assert generation.json()["data"]["billing_status"] == billing
+
+
+def test_missing_usage_is_pending_and_provider_cap_holds(settings):
+    settings.monthly_limits["openai"] = Decimal("0.02")
+
+    def upstream(_):
+        result = completion()
+        del result["usage"]
+        return httpx.Response(200, json=result)
+
+    with client(settings, upstream) as api:
+        response = api.post("/v1/chat/completions", headers=PAID, json=PAYLOAD)
+        assert response.json()["usage"]["cost"] is None
+        retry = api.post("/v1/chat/completions", headers={**PAID, "Idempotency-Key": "two"}, json=PAYLOAD)
+        assert retry.status_code == 503
+        assert retry.json()["error"]["type"] == "provider_spending_limit"
+        overview = api.get("/internal/providers", headers=AUTH).json()["data"]["openai"]
+        assert overview["balances"] is None and Decimal(overview["gateway_this_month_usd"]["held"]) > 0
+
+
+def test_free_fallback_must_be_same_tier_and_explicit(settings):
+    groq = "groq/gpt-oss-20b:free"
+    router = "google/gemma-4-26b-a4b-it:free"
+    settings.enabled_models.update({groq, router})
+    # Without a free-plan Groq account, its free registry route is unavailable.
+    calls = []
+
+    def upstream(request):
+        calls.append(request)
+        body = json.loads(request.content)
+        assert request.url.host == "openrouter.ai"
+        assert body["model"] == router
+        assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
+        assert body["provider"]["allow_fallbacks"] is False and body["provider"]["zdr"] is True
+        return httpx.Response(200, json=completion())
+
+    with client(settings, upstream) as api:
+        request = {**PAYLOAD, "model": groq}
+        result = api.post("/v1/chat/completions", headers=FREE, json=request)
+        assert result.status_code == 503
+        denied = api.post("/v1/chat/completions",
+                          headers={**FREE, "X-Resolty-Fallback-Models": PAYLOAD["model"]}, json=request)
+        assert denied.status_code == 400 and not calls
+        result = api.post("/v1/chat/completions",
+                          headers={**FREE, "X-Resolty-Fallback-Models": router}, json=request)
+        assert result.status_code == 200
+        assert result.json()["model"] == router and Decimal(result.json()["usage"]["cost"]) == Decimal(0)
+
+
+def test_openrouter_pending_generation_reconciles(settings):
+    model = "google/gemma-4-26b-a4b-it:free"
+    settings.enabled_models.add(model)
+    provider_id = "gen-upstream-123"
+
+    def upstream(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=frame({"id": provider_id, "choices": [
+                {"index": 0, "delta": {"content": "partial"}, "finish_reason": None}
+            ]}), headers={"content-type": "text/event-stream"})
+        assert request.url.params["id"] == provider_id
+        return httpx.Response(200, json={"data": {"id": provider_id, "total_cost": 0,
+                              "native_tokens_prompt": 12, "native_tokens_completion": 4}})
+
+    with client(settings, upstream) as api:
+        response = api.post("/v1/chat/completions", headers=FREE,
+                            json={**PAYLOAD, "model": model, "stream": True})
+        assert events(response)[-1]["usage"]["billing_status"] == "pending_reconciliation"
+        data = api.get("/v1/generation", headers=AUTH, params={"id": response.headers["x-request-id"]}).json()["data"]
+        assert data["billing_status"] == "actual" and data["total_cost"] == "0"
+        assert data["native_tokens_prompt"] == 12
+
+
+@pytest.mark.parametrize("provider,host,cap", [
+    ("openai", "api.openai.com", "max_completion_tokens"),
+    ("groq", "api.groq.com", "max_completion_tokens"),
+    ("anthropic", "api.anthropic.com", "max_tokens"),
+    ("google", "generativelanguage.googleapis.com", "maxOutputTokens"),
+    ("mistral", "api.mistral.ai", "max_tokens"), ("deepseek", "api.deepseek.com", "max_tokens"),
+    ("xai", "api.x.ai", "max_tokens"), ("cloudflare", "api.cloudflare.com", "max_tokens"),
+    ("nvidia", "integrate.api.nvidia.com", "max_tokens"), ("openrouter", "openrouter.ai", "max_tokens"),
+])
+def test_provider_request_contracts(settings, provider, host, cap):
+    model = next(model for model in settings.models.values() if model.provider == provider)
+    messages = [{"role": "system", "content": "instructions"}] + PAYLOAD["messages"]
+    adapter = ADAPTERS[PROVIDERS[provider].adapter]
+    url, headers, payload = adapter.request_for(model, {"messages": messages, "stream": True}, 17, settings)
+    assert httpx.URL(url).host == host
+    assert (payload.get("generationConfig") or payload)[cap] == 17
+    assert any(f"{provider}-server-key" in value for value in headers.values())
+    if provider == "anthropic":
+        assert payload["system"] == "instructions" and payload["messages"] == PAYLOAD["messages"]
+    if provider == "google":
+        assert url.endswith(":streamGenerateContent?alt=sse")
+        assert payload["systemInstruction"]["parts"][0]["text"] == "instructions"
+
+
+def test_native_usage_normalization_and_price_rules(settings):
+    raw = anthropic.usage_from({
+        "input_tokens": 10, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 2,
+        "cache_creation": {"ephemeral_5m_input_tokens": 1, "ephemeral_1h_input_tokens": 1},
+        "output_tokens": 5,
+    })
+    now = datetime(2026, 11, 27, 12, tzinfo=timezone.utc)
+    model = settings.models["anthropic/claude-haiku-5.5"]
+    assert raw.input == 15 and raw.output == 5
+    assert price_usage(model, raw, now, now, settings)[1] == Decimal("0.000003855")
+    gemini = google.usage_from({
+        "promptTokenCount": 12, "candidatesTokenCount": 4, "thoughtsTokenCount": 5,
+        "cachedContentTokenCount": 3, "totalTokenCount": 21,
+    })
+    assert gemini.output == 9 and gemini.reasoning == 5 and gemini.total == 21
+    deepseek = settings.models["deepseek/deepseek-v4.1-flash"]
+    assert price_usage(deepseek, Usage(10, 10), now, now, settings)[1] == Decimal("0.0000075")
+    peak = now.replace(hour=2)
+    assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] is None
+    settings.deepseek_calendar_through = "2026-12-31"
+    assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] == Decimal("0.000015")
+    groq = openai_compatible.usage_from({"x_groq": {"usage": FINAL_USAGE}}, "groq")
+    assert groq.cached == 2 and groq.reasoning == 1
+    xai = openai_compatible.usage_from({"usage": {**FINAL_USAGE, "cost_in_usd_ticks": 123}},
+                                       "xai")
+    assert xai.reported_cost == Decimal("0.0000000123")
+
+
+def test_nvidia_trial_refused_in_production(settings):
+    model = next(model for model in settings.models.values() if model.provider == "nvidia")
+    settings.enabled_models.add(model.id)
+    settings.approved_free.add(model.id)
+    assert settings.usable(model, datetime.now(timezone.utc))
+    settings.production = True
+    assert not settings.usable(model, datetime.now(timezone.utc))
+
+
+def test_openrouter_paid_fallback_routes_to_single_configured_endpoint(settings):
+    primary = PAYLOAD["model"]
+    fallback = "example/vendor-model"
+    source = settings.models[primary]
+    settings.models[fallback] = replace(source, id=fallback, native=fallback, provider="openrouter", endpoint="example")
+    settings.keys["openai"] = None
+
+    def upstream(request):
+        data = json.loads(request.content)
+        assert data["provider"]["only"] == ["example"]
+        assert data["provider"]["max_price"]["prompt"] == 0.15
+        result = completion()
+        result["usage"] = {**FINAL_USAGE, "cost": 0.000004}
+        return httpx.Response(200, json=result)
+
+    with client(settings, upstream) as api:
+        response = api.post("/v1/chat/completions", json=PAYLOAD, headers={
+            **PAID, "X-Resolty-Fallback-Models": fallback,
+        })
+        assert response.status_code == 200, response.text
+        assert response.json()["model"] == fallback
+        assert response.json()["usage"]["cost_source"] == "provider_reported"
+
+@pytest.mark.parametrize("provider,sse,expected_cost", [
+    ("anthropic", [
+        {"type": "message_start", "message": {"id": "msg-1", "model": "claude-haiku-5-5",
+                                              "usage": {"input_tokens": 8, "output_tokens": 1}}},
+        {"type": "content_block_delta", "delta": {"type": "thinking_delta", "thinking": "thought"}},
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "answer"}},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 7}},
+        {"type": "message_stop"},
+    ], "0.0000043"),
+    ("google", [
+        {"responseId": "google-1", "modelVersion": "gemini-3.8-flash",
+         "candidates": [{"content": {"parts": [{"text": "thought", "thought": True}]}}]},
+        {"candidates": [{"content": {"parts": [{"text": "answer"}]}, "finishReason": "STOP"}],
+         "usageMetadata": {"promptTokenCount": 8, "candidatesTokenCount": 4, "thoughtsTokenCount": 3,
+                           "totalTokenCount": 15}},
+    ], "0.00003225"),
+])
+def test_native_sse_events(settings, monkeypatch, provider, sse, expected_cost):
+    monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 11, 27, 12, tzinfo=timezone.utc))
+    model = next(model for model in settings.models.values() if model.provider == provider)
+    with client(settings, lambda _: httpx.Response(
+        200, text="".join(frame(event) for event in sse), headers={"content-type": "text/event-stream"}
+    )) as api:
+        response = api.post("/v1/chat/completions", headers={**PAID, "X-Resolty-Budget-USD": "4"},
+                            json={**PAYLOAD, "model": model.id, "stream": True})
+        assert response.status_code == 200, response.text
+        data = events(response)
+        choices = [choice for event in data for choice in event["choices"]]
+        assert any(choice["delta"].get("reasoning") == "thought" for choice in choices)
+        assert any(choice["delta"].get("content") == "answer" for choice in choices)
+        assert any(choice["finish_reason"] == "stop" for choice in choices)
+        assert data[-1]["usage"]["completion_tokens"] == 7
+        assert Decimal(data[-1]["usage"]["cost"]) == Decimal(expected_cost)
+
+
+def test_model_enforcement_and_paid_price_transition(settings):
+    model = settings.models["google/gemini-3.8-flash"]
+    now = datetime(2026, 12, 31, 0, tzinfo=timezone.utc)
+    ambiguous = datetime(2026, 12, 31, 20, tzinfo=timezone.utc)
+    after = datetime(2027, 1, 2, 0, tzinfo=timezone.utc)
+    usage = Usage(10, 10)
+    assert price_usage(model, usage, now, now, settings)[1] == Decimal("0.000045")
+    assert price_usage(model, usage, ambiguous, ambiguous, settings)[1] is None
+    assert price_usage(model, usage, after, after, settings)[1] == Decimal("0.000090")
+
+
+def test_official_account_monitoring_and_low_balance(settings, caplog):
+    settings.openai_admin_key = "openai-admin"
+    settings.anthropic_analytics_key = "anthropic-analytics"
+    settings.openrouter_management_key = "router-manager"
+    settings.xai_management_key = "xai-manager"
+    settings.xai_team = "resolty-test"
+    settings.low_balances.update(deepseek=Decimal("10"))
+
+    def upstream(request):
+        if request.url.host == "api.deepseek.com":
+            return httpx.Response(200, json={"is_available": True,
+                                            "balance_infos": [{"currency": "USD", "total_balance": "4.123"}]})
+        if request.url.host == "api.openai.com":
+            assert request.headers["authorization"] == "Bearer openai-admin"
+            return httpx.Response(200, json={"data": [{"results": [{"amount": {"value": 0.33, "currency": "usd"}}]}]})
+        if request.url.host == "api.anthropic.com":
+            assert request.headers["x-api-key"] == "anthropic-analytics"
+            return httpx.Response(200, json={"data": [{"cost": {"amount": "12.345600"}}], "has_more": False})
+        if request.url.host == "openrouter.ai":
+            assert request.headers["authorization"] == "Bearer router-manager"
+            return httpx.Response(200, json={"data": {"total_credits": 50.1, "total_usage": 20.2}})
+        assert request.url.host == "management-api.x.ai"
+        return httpx.Response(200, json={"total": {"val": "-1601"}})
+
+    with client(settings, upstream) as api:
+        for _ in range(2):
+            statuses = api.get("/internal/providers", headers=AUTH).json()["data"]
+        assert statuses["deepseek"]["low_balance"] is True
+        assert statuses["cloudflare"]["balances"] is None
+        assert statuses["openrouter"]["balances"]["USD"] == "29.9"
+        assert statuses["xai"]["balances"]["USD"] == "16.01"
+        assert Decimal(statuses["anthropic"]["account_usage_usd"]) == Decimal("0.123456")
+        assert statuses["openai"]["account_usage_usd"] == "0.33"
+        assert caplog.text.count("Provider low balance threshold reached for deepseek") == 1
+
+def test_openrouter_pending_without_upstream_id_is_retrievable(settings):
+    model = "google/gemma-4-26b-a4b-it:free"
+    settings.enabled_models.add(model)
+
+    def upstream(request):
+        assert request.method == "POST"
+        return httpx.Response(502)
+
+    with client(settings, upstream) as api:
+        response = api.post("/v1/chat/completions", headers=FREE, json={**PAYLOAD, "model": model})
+        assert response.status_code == 502
+        data = api.get("/v1/generation", headers=AUTH, params={"id": response.headers["x-request-id"]}).json()["data"]
+        assert data["billing_status"] == "pending_reconciliation"
+        assert data["provider_generation_id"] is None

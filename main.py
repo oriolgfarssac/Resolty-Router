@@ -1,0 +1,476 @@
+import asyncio
+import hmac
+import logging
+import re
+import time
+from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import uuid4
+
+import anyio
+import httpx
+from fastapi import Depends, FastAPI, Request
+from starlette.requests import ClientDisconnect
+from starlette.responses import JSONResponse, StreamingResponse
+
+from config import MODEL_ID, PROVIDERS, Settings
+from ledger import MemoryLedger, SupabaseLedger
+from monitoring import ProviderStatus
+from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
+from protocol import GatewayError, encode, frame, read_json, upstream_error
+from providers import anthropic, google, openai_compatible
+from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
+
+LOG = logging.getLogger("resolty.gateway")
+ADAPTERS = {"compatible": openai_compatible, "anthropic": anthropic, "google": google}
+SAFE_ID = re.compile(r"^[@a-zA-Z0-9_.:/-]{1,180}$")
+HEADERS = {"Cache-Control": "private, no-store"}
+UNAVAILABLE = (429, "provider_rate_limited", "The provider quota or rate limit was reached.")
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+async def connected(receive, work):
+    async with anyio.create_task_group() as tasks:
+        async def watch():
+            while True:
+                if (await receive())["type"] == "http.disconnect":
+                    tasks.cancel_scope.cancel()
+                    return
+
+        tasks.start_soon(watch)
+        try:
+            # Save the error outside the task group so it keeps its original type.
+            try:
+                result, error = await work(), None
+            except Exception as exc:
+                result, error = None, exc
+        finally:
+            tasks.cancel_scope.cancel()
+    if "result" not in locals():
+        raise ClientDisconnect()
+    if error:
+        raise error
+    return result
+
+
+class GatewayStream(StreamingResponse):
+    def __init__(self, inference):
+        self.inference = inference
+        super().__init__(inference.stream(), media_type="text/event-stream",
+                         headers={**inference.headers, "X-Accel-Buffering": "no"})
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await connected(receive, lambda: self.stream_response(send))
+        except (ClientDisconnect, OSError):
+            pass
+        finally:
+            with anyio.CancelScope(shield=True):
+                await self.body_iterator.aclose()
+                try:
+                    await self.inference.finalize(rejected=not self.inference.dispatched)
+                except GatewayError:
+                    LOG.error("Could not finalize generation %s", self.inference.record["id"])
+
+
+def normalize_id(value):
+    return value if isinstance(value, str) and SAFE_ID.fullmatch(value) else None
+
+
+class Inference:
+    def __init__(self, gateway, model, record, body, output, started):
+        self.gateway = gateway
+        self.model = model
+        self.record = record
+        self.body = body
+        self.output = output
+        self.started = started
+        self.deadline = asyncio.get_running_loop().time() + gateway.settings.timeout
+        self.adapter = ADAPTERS[PROVIDERS[model.provider].adapter]
+        self.response = None
+        self.usage = Usage()
+        self.finish_reason = None
+        self.upstream_id = None
+        self.upstream_model = None
+        self.closed = False
+        self.dispatched = False
+
+    @property
+    def info(self):
+        return {
+            "id": self.record["id"], "model": self.model.id, "provider": self.model.provider,
+            "created": int(self.started.timestamp()),
+            "provider_generation_id": self.upstream_id,
+            "provider_model": self.upstream_model,
+        }
+
+    @property
+    def headers(self):
+        return {**HEADERS, "X-Request-ID": self.record["id"]}
+
+    async def open(self):
+        url, headers, payload = self.adapter.request_for(
+            self.model, self.body, self.output, self.gateway.settings
+        )
+        request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
+        self.dispatched = True
+        self.response = await self.gateway.client.send(request, stream=True)
+        self.gateway.status.note(self.model.provider, self.response)
+        if not self.response.is_success:
+            raise upstream_error(self.response)
+        request_id = normalize_id(self.response.headers.get("x-request-id") or self.response.headers.get("request-id"))
+        if request_id:
+            await self.gateway.ledger.update(self.record["id"], {"provider_request_id": request_id})
+
+    async def observe(self, event):
+        if event.usage is not None:
+            self.usage = event.usage
+        payload = event.payload or {}
+        upstream_id = normalize_id(payload.get("id"))
+        upstream_model = normalize_id(payload.get("model"))
+        new = {}
+        if upstream_id and self.upstream_id is None:
+            self.upstream_id = upstream_id
+            new["provider_generation_id"] = upstream_id
+        if upstream_model and self.upstream_model is None:
+            self.upstream_model = upstream_model
+            new["provider_model"] = upstream_model
+        if new:
+            await self.gateway.ledger.update(self.record["id"], new)
+        for choice in payload.get("choices", []):
+            if isinstance(choice.get("finish_reason"), str) and choice["finish_reason"]:
+                self.finish_reason = choice["finish_reason"]
+
+    def response_payload(self, choices, usage=None):
+        data = {
+            **self.info, "object": "chat.completion.chunk" if self.body["stream"] else "chat.completion",
+            "choices": choices,
+        }
+        if usage is not None:
+            data["usage"] = usage
+        return data
+
+    async def finalize(self, completed=False, rejected=False):
+        if self.closed:
+            return None
+        self.closed = True
+        with anyio.CancelScope(shield=True):
+            if self.response is not None:
+                with suppress(httpx.HTTPError):
+                    await self.response.aclose()
+            calculated = cost = None
+            status = "pending_reconciliation"
+            if rejected:
+                status = "rejected"
+            elif completed:
+                calculated, cost = price_usage(
+                    self.model, self.usage, self.started, utcnow(), self.gateway.settings
+                )
+                if cost is not None:
+                    status = "actual"
+            billing = {
+                "billing_status": status, "currency": "USD",
+                "pricing_version": self.model.version,
+                "cost": str(cost) if status == "actual" else None,
+                "calculated_cost": None if calculated is None else str(calculated),
+                "provider_reported_cost": None if self.usage.reported_cost is None else str(self.usage.reported_cost),
+                "cost_source": ("provider_reported" if self.usage.reported_cost is not None else "calculated")
+                if status == "actual" else None,
+            }
+            over_ceiling = cost is not None and cost > self.record["ceiling_decimal"]
+            if over_ceiling:
+                billing["billing_status"] = "pending_reconciliation"
+                billing["observed_cost"] = billing["cost"]
+                billing["cost"] = billing["cost_source"] = None
+                LOG.error("Provider cost exceeded the admitted ceiling for %s (%s)", self.record["id"], self.model.provider)
+            usage = {**self.usage.openai(billing["cost"]), **billing}
+            await self.gateway.ledger.update(self.record["id"], {
+                "state": "finished", "billing": billing, "usage": usage,
+                "finish_reason": self.finish_reason, "stream_complete": completed,
+                "upstream_dispatched": self.dispatched,
+                "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
+            })
+            return usage
+
+    async def nonstream(self):
+        async with asyncio.timeout_at(self.deadline):
+            await self.open()
+            event = self.adapter.complete(read_json(await self.response.aread()), self.model.provider)
+            await self.observe(event)
+            if not event.payload["choices"] or self.finish_reason is None:
+                raise ValueError("Missing provider finish reason")
+        usage = await self.finalize(completed=True)
+        return JSONResponse(self.response_payload(event.payload["choices"], usage), headers=self.headers)
+
+    async def stream(self):
+        parser = self.adapter.stream(self.response, self.model.provider)
+        terminal = False
+        error = None
+        try:
+            while True:
+                try:
+                    async with asyncio.timeout_at(self.deadline):
+                        event = await anext(parser)
+                        await self.observe(event)
+                except StopAsyncIteration:
+                    break
+                if event.terminal:
+                    terminal = True
+                    break
+                choices = (event.payload or {}).get("choices")
+                if choices:
+                    yield frame(self.response_payload(choices))
+            if not terminal or not self.finish_reason:
+                raise ValueError("Incomplete provider stream")
+        except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, AttributeError, GatewayError) as exc:
+            error = inference_error(exc)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await parser.aclose()
+                try:
+                    usage = await self.finalize(completed=terminal and bool(self.finish_reason) and error is None)
+                except GatewayError as exc:
+                    error, usage = exc, None
+        if error is not None:
+            yield frame({**error.payload(), **self.info})
+        if usage is not None:
+            yield frame(self.response_payload([], usage))
+        yield "data: [DONE]\n\n"
+
+
+def inference_error(exc):
+    if isinstance(exc, GatewayError):
+        return exc
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return GatewayError(504, "provider_timeout", "The provider timed out. Check generation status before retrying.")
+    return GatewayError(502, "provider_error", "The provider response failed. Check generation status before retrying.")
+
+
+class Gateway:
+    def __init__(self, client, settings, ledger):
+        self.client = client
+        self.settings = settings
+        self.ledger = ledger
+        self.status = ProviderStatus(client, settings)
+
+    async def admit(self, request, model_id, body, requested, has_image):
+        key = request.headers.get("Idempotency-Key", "")
+        if not IDEMPOTENCY.fullmatch(key):
+            raise invalid("Send a stable Idempotency-Key for this inference.")
+        budget = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
+        fallback = request.headers.get("X-Resolty-Fallback-Models", "")
+        fallbacks = [item.strip() for item in fallback.split(",")] if fallback else []
+        if len(fallbacks) > 4 or any(not MODEL_ID.fullmatch(item) for item in fallbacks):
+            raise invalid("Provide up to four explicit fallback model identifiers.")
+        started = utcnow()
+        settings = self.settings
+        primary = settings.models.get(model_id)
+        if primary is None:
+            raise GatewayError(404, "model_not_found", "The model is outside the gateway allowlist.")
+        candidates = [primary]
+        for candidate in fallbacks:
+            model = settings.models.get(candidate)
+            if model is None or model.tier != primary.tier:
+                raise invalid("Fallback models must be allowlisted and match the requested billing tier.")
+            if model not in candidates:
+                candidates.append(model)
+        if primary.tier == "paid" and (budget is None or budget <= 0):
+            raise GatewayError(402, "budget_required", "Paid inference requires an authorized USD budget.")
+        if primary.tier == "free" and budget not in (None, 0):
+            raise invalid("Free inference must use a zero or omitted budget.")
+        budget_text = format(budget, "f") if budget is not None else None
+        if budget_text and "." in budget_text:
+            budget_text = budget_text.rstrip("0").rstrip(".")
+        fingerprint = hmac.digest(settings.token.encode(), encode(
+            [model_id, body, requested, budget_text, fallbacks]
+        ).encode(), "sha256").hex()
+        request_id = "gen-" + uuid4().hex
+        # Return the original identity even when the model or pricing was disabled after dispatch.
+        prior = await self.ledger.get_by_key(key)
+        if prior is not None:
+            raise duplicate_error(prior["id"], prior["fingerprint"] == fingerprint)
+
+        failure = GatewayError(503, "model_unavailable", "No authorized model is currently available.")
+        for model in candidates:
+            if not settings.usable(model, started):
+                continue
+            if has_image and "image" not in model.capabilities:
+                failure = invalid("This model does not support images through the gateway.")
+                continue
+            if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
+                failure = invalid("This model does not accept gateway sampling overrides.")
+                continue
+            retry = self.status.retry_after(model.provider)
+            if retry:
+                failure = GatewayError(*UNAVAILABLE, {"Retry-After": str(retry)})
+                continue
+            output, ceiling = budgeted_output(model, requested, budget)
+            if not output:
+                failure = GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this model.")
+                continue
+            record = {
+                "id": request_id, "key": key, "fingerprint": fingerprint, "model": model.id,
+                "provider": model.provider, "requested_model": model_id, "ceiling": str(ceiling),
+                "authorized_budget_usd": budget_text,
+                "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
+                "timeout": settings.timeout,
+            }
+            admitted = await self.ledger.claim(
+                record, settings.rpm, model.rpm, model.daily, settings.monthly_limits.get(model.provider)
+            )
+            outcome = admitted["outcome"]
+            if outcome == "claimed":
+                return Inference(self, model, {**record, "ceiling_decimal": ceiling}, body, output, started)
+            if outcome in {"duplicate", "conflict"}:
+                raise duplicate_error(admitted["id"], outcome == "duplicate")
+            if outcome == "gateway_rate":
+                raise GatewayError(429, "gateway_rate_limited", "The gateway request rate was exceeded.",
+                                   {"Retry-After": "60"})
+            if outcome == "provider_spend":
+                failure = GatewayError(503, "provider_spending_limit", "The configured provider spending limit was reached.")
+            else:
+                failure = GatewayError(*UNAVAILABLE)
+        raise failure
+
+
+def duplicate_error(request_id, same):
+    return GatewayError(
+        409, "duplicate_request" if same else "idempotency_conflict",
+        "This request already exists. Read generation status using X-Request-ID."
+        if same else "The idempotency key already identifies a different request.",
+        {"X-Request-ID": request_id} if same else {},
+    )
+
+
+def generation_data(record):
+    usage = record.get("usage") or {}
+    status = usage.get("billing_status", "running")
+    if status == "running" and time.time() - float(record["created"]) > float(record.get("timeout", 900)) + 15:
+        status = "pending_reconciliation"
+    prompt = usage.get("prompt_tokens_details") or {}
+    completion = usage.get("completion_tokens_details") or {}
+    return {
+        "id": record["id"], "model": record["model"], "provider_name": record["provider"],
+        "provider_generation_id": record.get("provider_generation_id"), "provider_model": record.get("provider_model"),
+        "provider_request_id": record.get("provider_request_id"),
+        "native_tokens_prompt": usage.get("prompt_tokens"), "native_tokens_completion": usage.get("completion_tokens"),
+        "native_tokens_cached": prompt.get("cached_tokens"), "native_tokens_reasoning": completion.get("reasoning_tokens"),
+        "native_tokens_cache_write": {key: value for key, value in prompt.items() if key.startswith("cache_write_")},
+        "total_tokens": usage.get("total_tokens"), "total_cost": usage.get("cost"), "currency": "USD",
+        "calculated_cost": usage.get("calculated_cost"), "provider_reported_cost": usage.get("provider_reported_cost"),
+        "observed_cost": usage.get("observed_cost"), "billing_status": status,
+        "cost_source": usage.get("cost_source"), "pricing_version": record["pricing"]["version"],
+        "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
+        "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
+    }
+
+
+def create_app(settings=None, *, transport=None, ledger=None):
+    @asynccontextmanager
+    async def lifespan(app):
+        active_settings = settings or Settings()
+        async with httpx.AsyncClient(
+            transport=transport, timeout=httpx.Timeout(active_settings.timeout, connect=10, pool=5),
+            trust_env=False,
+        ) as client:
+            active_ledger = ledger or (
+                SupabaseLedger(client, active_settings) if active_settings.supabase_url else MemoryLedger()
+            )
+            app.state.gateway = Gateway(client, active_settings, active_ledger)
+            yield
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    async def authorized(request: Request):
+        secret = request.app.state.gateway.settings.token
+        provided = request.headers.get("Authorization", "")
+        if not secret or not hmac.compare_digest(provided.encode(), ("Bearer " + secret).encode()):
+            raise GatewayError(401, "unauthorized", "Valid Resolty backend credentials are required.",
+                               {"WWW-Authenticate": "Bearer"})
+
+    @app.exception_handler(GatewayError)
+    async def handle_error(_, error):
+        return JSONResponse(error.payload(), status_code=error.status, headers={**HEADERS, **error.headers})
+
+    @app.exception_handler(ClientDisconnect)
+    async def handle_disconnect(_, __):
+        return JSONResponse({"error": {"code": 499, "message": "Client disconnected."}}, status_code=499)
+
+    @app.get("/health")
+    async def health():
+        return {"status": "ok"}
+
+    @app.get("/v1/models", dependencies=[Depends(authorized)])
+    async def models(request: Request):
+        settings = request.app.state.gateway.settings
+        now = utcnow()
+        data = [
+            model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model))
+            for model in settings.models.values() if settings.usable(model, now)
+        ]
+        return JSONResponse({"object": "list", "data": data}, headers=HEADERS)
+
+    @app.get("/v1/generation", dependencies=[Depends(authorized)])
+    async def generation(request: Request, id: str = ""):
+        if not re.fullmatch(r"gen-[a-f0-9]{32}", id):
+            raise invalid("Provide a valid gateway generation ID.")
+        gateway = request.app.state.gateway
+        record = await gateway.ledger.get(id)
+        if record is None:
+            raise GatewayError(404, "generation_not_found", "No generation exists for this request ID.")
+        if (record["provider"] == "openrouter"
+                and generation_data(record)["billing_status"] == "pending_reconciliation"):
+            usage = await gateway.status.reconcile_openrouter(record)
+            if usage and usage.valid and usage.reported_cost is not None and usage.reported_cost <= Decimal(record["ceiling"]):
+                billing = {
+                    **(record.get("billing") or {}), "billing_status": "actual", "currency": "USD",
+                    "cost": str(usage.reported_cost), "provider_reported_cost": str(usage.reported_cost),
+                    "cost_source": "provider_reported",
+                }
+                record = await gateway.ledger.update(id, {"billing": billing, "state": "reconciled",
+                                                          "usage": {**usage.openai(billing["cost"]), **billing}},
+                                                     expected=record["state"])
+        return JSONResponse({"data": generation_data(record)}, headers=HEADERS)
+
+    @app.get("/internal/providers", dependencies=[Depends(authorized)])
+    async def providers(request: Request):
+        gateway = request.app.state.gateway
+        return JSONResponse({"data": await gateway.status.overview(gateway.ledger)}, headers=HEADERS)
+
+    @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])
+    async def chat(request: Request):
+        gateway = request.app.state.gateway
+        inputs = validate(await body_from(request, gateway.settings.max_body_bytes))
+        inference = await gateway.admit(request, *inputs)
+        try:
+            if inputs[1]["stream"]:
+                async def open_stream():
+                    async with asyncio.timeout_at(inference.deadline):
+                        await inference.open()
+                await connected(request.receive, open_stream)
+                return GatewayStream(inference)
+            return await connected(request.receive, inference.nonstream)
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, TimeoutError, GatewayError) as exc:
+            error = inference_error(exc)
+            try:
+                await inference.finalize(rejected=error.safe_release or not inference.dispatched)
+            except GatewayError as ledger_error:
+                error = ledger_error
+            error.headers.update(inference.headers)
+            raise error from None
+        except BaseException:
+            try:
+                await inference.finalize(rejected=not inference.dispatched)
+            except GatewayError:
+                LOG.error("Could not finalize generation %s", inference.record["id"])
+            raise
+
+    return app
+
+
+app = create_app()

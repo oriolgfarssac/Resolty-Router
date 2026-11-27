@@ -1,0 +1,124 @@
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation, localcontext
+
+from config import PRICE_FIELDS, money
+
+MILLION = Decimal(1_000_000)
+ZERO = Decimal(0)
+CACHE_WRITES = tuple(field for field in PRICE_FIELDS if field.startswith("cache_write_"))
+
+
+def count(value):
+    if type(value) is int and 0 <= value <= 2_147_483_647:
+        return value
+    return None
+
+
+def reported_money(value):
+    try:
+        return money(value)
+    except (ValueError, InvalidOperation):
+        return None
+
+
+@dataclass
+class Usage:
+    input: int | None = None
+    output: int | None = None
+    cached: int | None = None
+    reasoning: int | None = None
+    total: int | None = None
+    writes: dict[str, int] = field(default_factory=dict)
+    reported_cost: Decimal | None = None
+    missing_dimensions: bool = False
+
+    @property
+    def valid(self):
+        return (
+            self.input is not None and self.output is not None
+            and (self.cached or 0) + sum(self.writes.values()) <= self.input
+            and (self.reasoning is None or self.reasoning <= self.output)
+        )
+
+    def openai(self, cost):
+        return {
+            "prompt_tokens": self.input,
+            "completion_tokens": self.output,
+            "total_tokens": self.total if self.total is not None else (
+                self.input + self.output if self.input is not None and self.output is not None else None
+            ),
+            "prompt_tokens_details": {"cached_tokens": self.cached, **self.writes},
+            "completion_tokens_details": {"reasoning_tokens": self.reasoning},
+            "cost": cost,
+        }
+
+
+def rates_for(model, now, input_tokens, settings):
+    rule = model.pricing
+    rates = rule["base"]
+    if "future" in rule:
+        cutover = datetime.fromisoformat(rule["future_at"])
+        if rule.get("future_timezone_unspecified") and cutover - timedelta(hours=14) <= now < cutover + timedelta(hours=12):
+            return None
+        if now >= cutover:
+            rates = rule["future"]
+    if "off_peak" in rule:
+        date = now.date().isoformat()
+        peak_window = now.weekday() < 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10)
+        if not peak_window or date in settings.deepseek_holidays:
+            rates = rule["off_peak"]
+        elif not settings.deepseek_calendar_through or date > settings.deepseek_calendar_through:
+            return None
+    if "long" in rule and input_tokens is not None and (
+        input_tokens > rule.get("long_after", model.context) or
+        input_tokens >= rule.get("long_from", model.context + 1)
+    ):
+        rates = rule["long"]
+    return {key: rates.get(key, ZERO) for key in PRICE_FIELDS}
+
+
+def bound_rates(model):
+    variants = [rates for key, rates in model.pricing.items() if key in {"base", "long", "future", "off_peak"}]
+    return {key: max(rates.get(key, ZERO) for rates in variants) for key in PRICE_FIELDS}
+
+
+def budgeted_output(model, requested, budget):
+    rates = bound_rates(model)
+    maximum = min(requested, model.max_output)
+    if model.tier == "free":
+        return maximum, ZERO
+    if budget is None:
+        return 0, ZERO
+    input_rate = max(rates["input"], rates["cache_read"], *(rates[key] for key in CACHE_WRITES))
+    with localcontext() as context:
+        context.prec = 60
+        input_bound = model.max_input or model.context
+        fixed = (input_bound * input_rate + model.thinking_bound * rates["output"]) / MILLION + rates["request"]
+        if budget <= fixed:
+            return 0, ZERO
+        affordable = int((budget - fixed) * MILLION / rates["output"])
+        allowed = min(maximum, affordable)
+        return allowed, fixed + allowed * rates["output"] / MILLION
+
+
+def price_usage(model, usage, started, finished, settings):
+    if not usage.valid:
+        return None, None
+    rates = rates_for(model, started, usage.input, settings)
+    end_rates = rates_for(model, finished, usage.input, settings)
+    calculated = None
+    if rates is not None and rates == end_rates and not usage.missing_dimensions:
+        ordinary = usage.input - (usage.cached or 0) - sum(usage.writes.values())
+        if (not any(usage.writes.get(key) and not rates[key] for key in CACHE_WRITES)
+                and not (model.tier == "paid" and usage.cached and "cache_read" not in model.pricing["base"])):
+            with localcontext() as context:
+                context.prec = 60
+                tokens = ordinary * rates["input"] + usage.output * rates["output"]
+                tokens += (usage.cached or 0) * rates["cache_read"]
+                tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
+                calculated = tokens / MILLION + rates["request"]
+    if model.provider == "openrouter" and model.tier == "paid" and usage.reported_cost is None:
+        return calculated, None
+    cost = usage.reported_cost if usage.reported_cost is not None else calculated
+    return calculated, cost
