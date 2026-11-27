@@ -4,12 +4,10 @@ import json
 import re
 from dataclasses import asdict
 from decimal import localcontext
+from uuid import uuid4
 
-import httpx
-
-from pricing import CACHE_WRITES, MILLION, count, rates_for
+from pricing import CACHE_WRITES, MILLION, rates_for
 from protocol import GatewayError
-from providers import openai_responses
 from validation import invalid
 
 QUOTE_HEADER = "X-Resolty-Quote"
@@ -21,8 +19,9 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
 
 
-def pricing_revision(model):
-    return hashlib.sha256(canonical(asdict(model))).hexdigest()
+def pricing_revision(model, rates):
+    # Keep the wire format compatible with callers that validate the opaque token's shape.
+    return hashlib.sha256(canonical([asdict(model), rates])).hexdigest()[:32]
 
 
 def output_limit(model, body, requested):
@@ -33,7 +32,7 @@ def output_limit(model, body, requested):
     return requested
 
 
-def ceiling_for(model, tokens, output, now, settings):
+def quoted_price(model, tokens, output, now, settings):
     if tokens > (model.max_input or model.context) or tokens + output > model.context:
         raise invalid("The quoted input and output exceed this model's limits.")
     rates = rates_for(model, now, tokens, settings)
@@ -44,38 +43,41 @@ def ceiling_for(model, tokens, output, now, settings):
     input_rate = max(rates["input"], rates["cache_read"], *(rates[key] for key in CACHE_WRITES))
     with localcontext() as context:
         context.prec = 60
-        return (tokens * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
+        ceiling = (tokens * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
+    return ceiling, pricing_revision(model, rates)
 
 
-def signature(settings, key, model, body, output, claims):
-    url, _, payload = openai_responses.request_for(model, body, output, settings)
-    return hmac.digest(settings.token.encode(), canonical(["sol-quote-v1", key, claims, url, payload]), "sha256").hex()
+def payload_fingerprint(settings, model, body, requested, url, payload):
+    return hmac.digest(settings.token.encode(), canonical(
+        ["quote-payload-v2", model.id, body, requested, url, payload]
+    ), "sha256").hex()
 
 
-async def issue_quote(client, settings, key, model, body, requested, clock):
+def signature(settings, key, claims, fingerprint, ceiling):
+    return hmac.digest(settings.token.encode(), canonical(
+        ["authorization-quote-v2", key, claims, fingerprint, format(ceiling, "f")]
+    ), "sha256").hex()
+
+
+async def issue_quote(client, settings, key, model, body, requested, clock, adapter):
     output = output_limit(model, body, requested)
-    url, headers, _ = openai_responses.request_for(model, body, output, settings)
-    try:
-        response = await client.post(url + "/input_tokens", headers=headers,
-                                     json=openai_responses.input_payload(model, body), timeout=4)
-        response.raise_for_status()
-        tokens = count(response.json()["input_tokens"])
-        if tokens is None or tokens == 0:
-            raise ValueError("Invalid provider input token count")
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.") from None
+    url, headers, payload = adapter.request_for(model, body, output, settings)
+    tokens = await adapter.count_input(client, url, headers, payload)
     now = clock()
-    ceiling = ceiling_for(model, tokens, output, now, settings)
+    ceiling, revision = quoted_price(model, tokens, output, now, settings)
     expires = int(now.timestamp()) + QUOTE_TTL
-    claims = f"{expires}.{tokens}.{pricing_revision(model)}"
+    quote_id = uuid4().hex
+    fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
+    claims = f"{expires}.{tokens}.{revision}{quote_id}"
     return {
+        "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
-        "expires_at": expires, "quote": claims + "." + signature(settings, key, model, body, output, claims),
+        "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
 
 
-def verify_quote(token, settings, key, model, body, requested, budget, now):
+def verify_quote(token, settings, key, model, body, requested, budget, now, adapter):
     if not token:
         raise GatewayError(400, "quote_required", "Request a quote before dispatching this Sol request.")
     match = TOKEN.fullmatch(token)
@@ -84,13 +86,15 @@ def verify_quote(token, settings, key, model, body, requested, budget, now):
     expires, tokens = int(match[1]), int(match[2])
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
-    if match[3] != pricing_revision(model):
-        raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
     output = output_limit(model, body, requested)
-    expected = signature(settings, key, model, body, output, token.rsplit(".", 1)[0])
+    ceiling, revision = quoted_price(model, tokens, output, now, settings)
+    if match[3][:32] != revision:
+        raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
+    url, _, payload = adapter.request_for(model, body, output, settings)
+    fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
+    expected = signature(settings, key, token.rsplit(".", 1)[0], fingerprint, ceiling)
     if not hmac.compare_digest(match[4], expected):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
-    ceiling = ceiling_for(model, tokens, output, now, settings)
     if budget < ceiling:
         raise GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this quote.")
-    return output, ceiling, tokens, expires
+    return output, ceiling, tokens, expires, match[3][32:]

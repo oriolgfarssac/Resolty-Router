@@ -21,7 +21,7 @@ from monitoring import ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
-from quotes import QUOTE_HEADER, issue_quote, verify_quote
+from quotes import QUOTE_HEADER, canonical, issue_quote, verify_quote
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -284,6 +284,19 @@ class Gateway:
             raise invalid("Provide up to four explicit fallback model identifiers.")
         started = utcnow()
         settings = self.settings
+        quoted = model_id == openai_responses.SOL_MODEL and not has_image
+        budget_text = format(budget, "f") if budget is not None else None
+        if budget_text and "." in budget_text:
+            budget_text = budget_text.rstrip("0").rstrip(".")
+        fields = [model_id, body, requested, budget_text, fallbacks]
+        secret = settings.token.encode()
+        legacy = hmac.digest(secret, encode(fields).encode(), "sha256").hex()
+        fingerprint = hmac.digest(secret, canonical(fields), "sha256").hex() if quoted else legacy
+        # Recovery precedes quote and catalog checks. Keep exact legacy replays valid.
+        prior = await self.ledger.get_by_key(key)
+        if prior is not None:
+            raise duplicate_error(prior["id"], prior["fingerprint"] in (fingerprint, legacy))
+
         primary = settings.models.get(model_id)
         if primary is None:
             raise GatewayError(404, "model_not_found", "The model is outside the gateway allowlist.")
@@ -298,19 +311,8 @@ class Gateway:
             raise GatewayError(402, "budget_required", "Paid inference requires an authorized USD budget.")
         if primary.tier == "free" and budget not in (None, 0):
             raise invalid("Free inference must use a zero or omitted budget.")
-        budget_text = format(budget, "f") if budget is not None else None
-        if budget_text and "." in budget_text:
-            budget_text = budget_text.rstrip("0").rstrip(".")
-        fingerprint = hmac.digest(settings.token.encode(), encode(
-            [model_id, body, requested, budget_text, fallbacks]
-        ).encode(), "sha256").hex()
         request_id = "gen-" + uuid4().hex
-        # Return the original identity even when the model or pricing was disabled after dispatch.
-        prior = await self.ledger.get_by_key(key)
-        if prior is not None:
-            raise duplicate_error(prior["id"], prior["fingerprint"] == fingerprint)
 
-        quoted = model_id == openai_responses.SOL_MODEL and not has_image
         if quote_token is not None and not quoted:
             raise GatewayError(409, "quote_mismatch", "The quote is for a different model or payload.")
         if quoted and fallbacks:
@@ -332,12 +334,12 @@ class Gateway:
                 continue
             quote_fields = {}
             if model.id == openai_responses.SOL_MODEL and not has_image:
-                if not quoted or model.provider != "openai":
+                if not quoted or not openai_responses.supports_quotes(model):
                     continue
-                output, ceiling, tokens, expires = verify_quote(
-                    quote_token, settings, key, model, body, requested, budget, utcnow()
+                output, ceiling, tokens, expires, quote_id = verify_quote(
+                    quote_token, settings, key, model, body, requested, budget, utcnow(), openai_responses
                 )
-                quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires}
+                quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
             else:
                 output, ceiling = budgeted_output(model, requested, budget)
             if not output:
@@ -396,6 +398,7 @@ def generation_data(record):
         "calculated_cost": usage.get("calculated_cost"), "provider_reported_cost": usage.get("provider_reported_cost"),
         "observed_cost": usage.get("observed_cost"), "billing_status": status,
         "cost_source": usage.get("cost_source"), "pricing_version": record["pricing"]["version"],
+        "quote_id": record.get("quote_id"),
         "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
         "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
     }
@@ -484,9 +487,9 @@ def create_app(settings=None, *, transport=None, ledger=None):
         if not IDEMPOTENCY.fullmatch(key):
             raise invalid("Send the inference Idempotency-Key when requesting a quote.")
         model = settings.models.get(model_id)
-        if model is None or model.provider != "openai" or not settings.usable(model, utcnow()):
+        if model is None or not openai_responses.supports_quotes(model) or not settings.usable(model, utcnow()):
             raise GatewayError(503, "model_unavailable", "The quoted model is currently unavailable.")
-        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow)
+        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, openai_responses)
         return JSONResponse(data, headers=HEADERS)
 
     @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])

@@ -1,9 +1,15 @@
+import httpx
+
 from pricing import Usage, count
-from protocol import read_json, sse_data
+from protocol import GatewayError, read_json, sse_data
 from providers.base import Event, choice, mapping
 
 SOL_MODEL = "openai/gpt-6.2-sol"
 URL = "https://api.openai.com/v1/responses"
+
+
+def supports_quotes(model):
+    return (model.id, model.provider, model.native) == (SOL_MODEL, "openai", "gpt-6.2-sol")
 
 
 def input_payload(model, body):
@@ -23,10 +29,25 @@ def request_for(model, body, output, settings):
     return URL, headers, payload
 
 
+async def count_input(client, url, headers, payload):
+    # Count the identical input used by Responses, including its message boundaries.
+    counting_payload = {key: payload[key] for key in ("model", "input", "truncation")}
+    try:
+        response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=4)
+        response.raise_for_status()
+        tokens = count(response.json()["input_tokens"])
+        if not tokens:
+            raise ValueError("Invalid provider input token count")
+        return tokens
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.") from None
+
+
 def usage_from(response):
     raw = mapping(response.get("usage"))
     prompt = mapping(raw.get("input_tokens_details"))
     output = mapping(raw.get("output_tokens_details"))
+    cached = count(prompt.get("cached_tokens"))
     write = count(prompt.get("cache_write_tokens"))
     details = mapping(prompt.get("cache_write_tokens_details"))
     writes = {key: quantity for key, field in (
@@ -37,9 +58,9 @@ def usage_from(response):
         writes["cache_write_30m"] = write
     return Usage(
         input=count(raw.get("input_tokens")), output=count(raw.get("output_tokens")),
-        cached=count(prompt.get("cached_tokens")), reasoning=count(output.get("reasoning_tokens")),
+        cached=cached, reasoning=count(output.get("reasoning_tokens")),
         total=count(raw.get("total_tokens")), writes=writes,
-        missing_dimensions=(write is not None and write != sum(writes.values()))
+        missing_dimensions=cached is None or write is None or write != sum(writes.values())
         or response.get("service_tier") not in (None, "default"),
     )
 

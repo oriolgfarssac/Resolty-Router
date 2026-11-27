@@ -57,9 +57,67 @@ For plain-text `openai/gpt-6.2-sol`, send the same chat JSON and `Idempotency-Ke
 
 The OpenAI project key used for staging needs access to both Responses and its input-token count endpoint.
 
-The quote includes `max_cost_usd` as an exact decimal string, `input_tokens`, `max_output_tokens`, `pricing_version`, `expires_at` as UNIX seconds, and an opaque signed `quote`. The counted input selects the standard or long-context rate. The ceiling prices each input token at the highest applicable ordinary, cached or cache-write rate and reserves for the full output limit, including billable reasoning. In the mocked nine-input-token example, 2,048 output tokens give a ceiling of $0.020525. [OpenAI Sol pricing](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Responses output limit](https://developers.openai.com/api/reference/resources/responses/methods/create)
+**Old vs. new hold.** For 2,048 output tokens, the old path reserved `(922000 × $10 + 2048 × $15) / 1000000 = $9.25072`. It applied the highest cache-write and output rates across the entire input capacity. The request-specific path uses the actual counted input to select the rate tier. At nine mocked input tokens, it reserves `(9 × $5 + 2048 × $10) / 1000000 = $0.020525`. Each input token is priced at the highest applicable ordinary, cached, or cache-write rate. The output cap includes billable reasoning. [OpenAI Sol pricing](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Responses output limit](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-Reserve the quoted amount through the app's EUR wallet, then send the same payload and request key to `POST /v1/chat/completions` with `X-Resolty-Quote` set to the signed quote and `X-Resolty-Budget-USD` covering its ceiling. Quotes expire after 90 seconds. The Gateway checks the signature, request key, provider payload, pricing revision, expiry, and budget before generation. A quote rejection requires a fresh quote. An already-admitted duplicate still returns the original generation ID. If provider usage exceeds the quoted token limits, settlement stays pending.
+#### Quote and dispatch example
+
+Send this JSON to `POST /v1/chat/quote` and reuse it for `POST /v1/chat/completions`.
+
+```json
+{
+  "model": "openai/gpt-6.2-sol",
+  "messages": [{"role": "user", "content": "Hi"}],
+  "stream": true,
+  "max_tokens": 2048
+}
+```
+
+| Header | Quote request | Completion request |
+| --- | --- | --- |
+| `Authorization` | `Bearer <GATEWAY_API_TOKEN>` | Same |
+| `Content-Type` | `application/json` | Same |
+| `Idempotency-Key` | The app's stable request UUID | Same UUID |
+| `X-Resolty-Quote` | Omit | The opaque `quote` string from the response |
+| `X-Resolty-Budget-USD` | Omit | Exact decimal USD authorization at least as large as `max_cost_usd` |
+
+Example `200` quote for nine mocked input tokens. The signature and timestamp shown here are illustrative.
+
+```json
+{
+  "quote_id": "abcdef0123456789abcdef0123456789",
+  "model": "openai/gpt-6.2-sol",
+  "input_tokens": 9,
+  "max_output_tokens": 2048,
+  "max_cost_usd": "0.020525",
+  "currency": "USD",
+  "pricing_version": "2026-11-27",
+  "expires_at": 1795780890,
+  "payload_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "quote": "1795780890.9.00000000000000000000000000000000abcdef0123456789abcdef0123456789.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+```
+
+- Treat `input_tokens` as the input cap for this quote. Omitted `stream` defaults to `false`. Omit both output fields for the 1,024-token default, or supply either `max_tokens` or `max_completion_tokens` in the supported range of 16 to 128,000. The gateway forwards the quoted cap as-is and checks the combined input and output against the model’s limits.
+- Reserve `max_cost_usd` through the existing wallet. Use decimal arithmetic and round up at the wallet's currency conversion boundary. Amounts are JSON strings in USD. The budget header accepts finite nonnegative decimals with up to 24 fractional places, including exponent notation. Sol inference requires a positive budget.
+- The quote expires when the gateway clock reaches `expires_at` (Unix seconds), issued with a 90-second lifetime. The signature binds the request key, unique quote ID, expiry, counted input, effective pricing revision and ceiling, and the complete normalized inference and provider payloads. Canonical JSON uses sorted object keys with array order and text preserved. Defaults and equivalent output-field aliases are normalized. Formatting differences in JSON source have no effect. The keyed payload fingerprint is for correlation; send back the signed `quote` itself. Production instances share the gateway secret. A quote issued before a quote format update must be refreshed for new inference.
+- On `409 duplicate_request`, read `X-Request-ID` and call `GET /v1/generation?id=<id>`. A replay of the same normalized inference, budget, and request key recovers the original ID even after expiry. A payload or budget change under the same accepted key returns `idempotency_conflict`. Admission is atomic in the production ledger. The quote endpoint itself creates no generation.
+- For streaming, read SSE choice deltas and the final usage chunk with `choices: []`, then `[DONE]`. For JSON responses read `usage`. Settle from exact `usage.cost` or generation `data.total_cost` only with `billing_status: "actual"`. Generation lookup includes the `quote_id` for correlation. The final cost comes from the provider-reported input, cache, and output counts at the recorded prices. Missing usage, incomplete billing dimensions, or a provider report outside the quoted limits keeps the hold pending. The gateway adds no markup.
+
+Errors use `{"error":{"code":409,"type":"quote_expired","message":"The authorization quote has expired."}}`. The numeric `code` is the HTTP status.
+
+| HTTP | Error type | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request`, `quote_required` | Unsupported payload or missing quote on completion |
+| 401 | `unauthorized` | Gateway authentication failed |
+| 402 | `budget_required`, `budget_insufficient` | Missing budget or budget below the quoted ceiling |
+| 404 | `model_not_found`, `generation_not_found` | Unknown model or generation |
+| 409 | `quote_mismatch`, `quote_expired`, `quote_stale` | Quote is invalid for new inference. Obtain a fresh quote |
+| 409 | `duplicate_request`, `idempotency_conflict` | Accepted request replay or conflicting request-key reuse |
+| 413 | `body_too_large` | Request body exceeds the gateway limit |
+| 429 | `gateway_rate_limited`, `provider_rate_limited` | Request or provider limit reached |
+| 503 | `quote_unavailable`, `model_unavailable`, `ledger_unavailable`, `provider_spending_limit` | Quote, model, or ledger unavailable, or spending cap reached |
+
+The enforceable ceiling covers standard-tier Sol text inference at the verified registry prices. The gateway pins the service tier and disables truncation. Quoted requests support plain string messages and default sampling. Tools, images, alternate service tiers, and fallback providers cannot be included in a Sol quote. Account-specific charges and external billing changes are outside this contract. Input counting failures stop the request before inference.
 
 The current Resolty rollout keeps the Sol quote route behind the app's staging-only text-model allowlist. Use the existing full-context admission path for the Gateway's other models and its legacy vision requests. Coordinate the Gateway and app updates with the staging allowlist empty, then re-enable Sol after both updates and the app's request-quote migration are ready.
 
@@ -83,6 +141,7 @@ const response = await fetch(process.env.RESOLTY_GATEWAY_URL + "/v1/chat/complet
     "Content-Type": "application/json",
     "Idempotency-Key": requestId,
     "X-Resolty-Budget-USD": walletAuthorizationUsd,
+    ...(solQuote ? { "X-Resolty-Quote": solQuote.quote } : {}),
   },
   body: JSON.stringify({ model, messages, stream: true, max_tokens: outputTokens }),
   signal,

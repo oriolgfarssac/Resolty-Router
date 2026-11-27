@@ -110,6 +110,26 @@ def test_sol_quote_selects_the_applicable_pricing_tier(settings, tokens, amount)
         assert Decimal(get_quote(api)["max_cost_usd"]) == Decimal(amount)
 
 
+def test_sol_quotes_bind_system_instructions_and_output_limit(settings):
+    def counter(request):
+        payload = json.loads(request.content)
+        return httpx.Response(200, json={"input_tokens": 9 if len(payload["input"]) == 1 else 29})
+
+    with client(settings, counter) as api:
+        quote = get_quote(api)
+        second = get_quote(api)
+        instructions = {"role": "system", "content": "Treat this as a short support conversation."}
+        instructed = get_quote(api, {**SOL, "messages": [instructions, *SOL["messages"]]})
+        longer_output = get_quote(api, {**SOL, "max_tokens": 4096})
+        assert quote["quote_id"] != second["quote_id"] and quote["quote"] != second["quote"]
+        assert quote["payload_fingerprint"] == second["payload_fingerprint"]
+        assert instructed["payload_fingerprint"] != quote["payload_fingerprint"]
+        assert instructed["input_tokens"] == 29
+        assert Decimal(instructed["max_cost_usd"]) == Decimal("0.020625")
+        assert longer_output["payload_fingerprint"] != quote["payload_fingerprint"]
+        assert Decimal(longer_output["max_cost_usd"]) == Decimal("0.041005")
+
+
 def test_sol_quote_is_verified_before_dispatch(settings, monkeypatch):
     now = datetime(2026, 11, 27, 12, tzinfo=timezone.utc)
     monkeypatch.setattr("main.utcnow", lambda: now)
@@ -129,6 +149,8 @@ def test_sol_quote_is_verified_before_dispatch(settings, monkeypatch):
             ({**SOL, "model": PAYLOAD["model"]}, headers, "quote_mismatch"),
             (SOL, {**headers, "Idempotency-Key": "another"}, "quote_mismatch"),
             (SOL, {**headers, "X-Resolty-Quote": "forged"}, "quote_mismatch"),
+            (SOL, {**headers, "X-Resolty-Quote": quote["quote"][:-1] +
+                   ("a" if quote["quote"][-1] != "a" else "b")}, "quote_mismatch"),
             (SOL, {**headers, "X-Resolty-Budget-USD": "0.020524"}, "budget_insufficient"),
             (SOL, PAID, "quote_required"),
         ]:
@@ -144,8 +166,10 @@ def test_sol_quote_is_verified_before_dispatch(settings, monkeypatch):
 
 
 @pytest.mark.parametrize("interrupted", [False, True])
-def test_quoted_sol_stream_reuses_counted_input_and_keeps_idempotency(settings, interrupted):
+def test_quoted_sol_stream_reuses_counted_input_and_recovers_after_expiry(settings, interrupted, monkeypatch):
     calls = []
+    now = datetime(2026, 11, 27, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr("main.utcnow", lambda: now)
     provider_response = {
         "id": "resp-sol", "model": "gpt-6.2-sol", "service_tier": "default", "status": "completed",
         "usage": {"input_tokens": 9, "output_tokens": 3, "total_tokens": 12,
@@ -179,12 +203,17 @@ def test_quoted_sol_stream_reuses_counted_input_and_keeps_idempotency(settings, 
             assert usage["completion_tokens_details"]["reasoning_tokens"] == 2
             assert Decimal(usage["cost"]) == Decimal("0.0000457")
         request_id = response.headers["X-Request-ID"]
-        duplicate = api.post("/v1/chat/completions", headers=headers, json=SOL)
+        now += timedelta(seconds=91)
+        reordered = {**SOL, "messages": [{"content": "Hi", "role": "user"}]}
+        duplicate = api.post("/v1/chat/completions", headers=headers, json=reordered)
         assert duplicate.status_code == 409 and duplicate.headers["X-Request-ID"] == request_id
+        changed = api.post("/v1/chat/completions", headers=headers, json={**SOL, "max_tokens": 32})
+        assert changed.json()["error"]["type"] == "idempotency_conflict"
         assert len(calls) == 2
         assert calls[0][1] == {key: calls[1][1][key] for key in ("model", "input", "truncation")}
         assert calls[1][1]["max_output_tokens"] == quote["max_output_tokens"]
         generation = api.get("/v1/generation", headers=AUTH, params={"id": request_id}).json()["data"]
+        assert generation["quote_id"] == quote["quote_id"]
         assert generation["total_cost"] == usage["cost"]
 
 
@@ -195,14 +224,18 @@ def test_sol_quote_fails_closed_when_provider_count_is_unavailable(settings):
         assert response.json()["error"]["type"] == "quote_unavailable"
 
 
-def test_sol_usage_above_the_quoted_count_stays_pending(settings):
+@pytest.mark.parametrize(("input_tokens", "input_details"), [
+    (10, {"cached_tokens": 0, "cache_write_tokens": 0}),
+    (9, {"cached_tokens": 0}),
+])
+def test_sol_incomplete_or_out_of_bounds_usage_stays_pending(settings, input_tokens, input_details):
     def endpoint(request):
         if request.url.path == "/v1/responses/input_tokens":
             return httpx.Response(200, json={"input_tokens": 9})
         return httpx.Response(200, json={
-            "id": "resp-drift", "model": "gpt-6.2-sol", "status": "completed",
+            "id": "resp-incomplete-billing", "model": "gpt-6.2-sol", "status": "completed",
             "output": [{"type": "message", "content": [{"type": "output_text", "text": "Hi!"}]}],
-            "usage": {"input_tokens": 10, "output_tokens": 3},
+            "usage": {"input_tokens": input_tokens, "output_tokens": 3, "input_tokens_details": input_details},
         })
 
     with client(settings, endpoint) as api:
@@ -211,7 +244,7 @@ def test_sol_usage_above_the_quoted_count_stays_pending(settings):
         response = api.post("/v1/chat/completions", headers=headers, json=payload)
         assert response.status_code == 200
         usage = response.json()["usage"]
-        assert usage["prompt_tokens"] == 10
+        assert usage["prompt_tokens"] == input_tokens
         assert usage["billing_status"] == "pending_reconciliation"
         assert usage["cost"] is None
 
@@ -354,6 +387,58 @@ def test_concurrent_duplicates_dispatch_once(settings):
             original = await first
             assert duplicate.status_code == 409
             assert duplicate.headers["x-request-id"] == original.headers["x-request-id"]
+    asyncio.run(exercise())
+
+
+def test_sol_quote_is_usable_across_instances_and_simultaneous_duplicates_dispatch_once(settings):
+    async def exercise():
+        reads = 0
+        both_checked = asyncio.Event()
+        calls = []
+
+        class ConcurrentLedger(MemoryLedger):
+            async def get_by_key(self, key):
+                nonlocal reads
+                value = await super().get_by_key(key)
+                reads += 1
+                if reads == 2:
+                    both_checked.set()
+                await both_checked.wait()
+                return value
+
+        def endpoint(request):
+            calls.append(request.url.path)
+            if request.url.path == "/v1/responses/input_tokens":
+                return httpx.Response(200, json={"input_tokens": 9})
+            return httpx.Response(200, json={
+                "id": "resp-once", "model": "gpt-6.2-sol", "status": "completed", "service_tier": "default",
+                "output": [{"type": "message", "content": [{"type": "output_text", "text": "Hi!"}]}],
+                "usage": {"input_tokens": 9, "output_tokens": 3,
+                          "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+            })
+
+        ledger = ConcurrentLedger()
+        first = create_app(settings, transport=httpx.MockTransport(endpoint), ledger=ledger)
+        second = create_app(settings, transport=httpx.MockTransport(endpoint), ledger=ledger)
+        payload = {**SOL, "stream": False}
+        async with (
+            first.router.lifespan_context(first), second.router.lifespan_context(second),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=first), base_url="http://one") as one,
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=second), base_url="http://two") as two,
+        ):
+            quote = (await one.post("/v1/chat/quote", headers=PAID, json=payload)).json()
+            headers = {**quote_headers(quote), "X-Resolty-Budget-USD": "4.90"}
+            results = await asyncio.wait_for(asyncio.gather(*(
+                instance.post("/v1/chat/completions", headers=headers, json=payload)
+                for instance in (one, two)
+            )), timeout=3)
+        actual, duplicate = sorted(results, key=lambda response: response.status_code)
+        assert actual.status_code == 200
+        assert actual.json()["usage"]["billing_status"] == "actual"
+        assert duplicate.status_code == 409 and duplicate.headers["X-Request-ID"] == actual.headers["X-Request-ID"]
+        assert calls == ["/v1/responses/input_tokens", "/v1/responses"]
+        assert next(iter(ledger.records.values()))["ceiling"] == "0.020525"
+
     asyncio.run(exercise())
 
 
