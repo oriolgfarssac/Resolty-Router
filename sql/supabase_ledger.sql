@@ -10,6 +10,10 @@ create table if not exists resolty_gateway.requests (
     data jsonb not null
 );
 
+-- Ledger rows are accessed through the server-only RPC below.
+alter table resolty_gateway.requests enable row level security;
+revoke all on table resolty_gateway.requests from public, anon, authenticated, service_role;
+
 create index if not exists gateway_requests_created on resolty_gateway.requests (created_at);
 create index if not exists gateway_requests_provider_created on resolty_gateway.requests (provider, created_at);
 
@@ -106,6 +110,6 @@ begin
 end;
 $$;
 
-revoke all on schema resolty_gateway from public, anon, authenticated;
+revoke all on schema resolty_gateway from public, anon, authenticated, service_role;
 revoke all on function public.resolty_gateway_ledger(text, jsonb) from public, anon, authenticated;
 grant execute on function public.resolty_gateway_ledger(text, jsonb) to service_role;
