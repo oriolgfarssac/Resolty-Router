@@ -20,7 +20,8 @@ from ledger import MemoryLedger, SupabaseLedger
 from monitoring import ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
-from providers import anthropic, google, openai_compatible
+from providers import anthropic, google, openai_compatible, openai_responses
+from quotes import QUOTE_HEADER, issue_quote, verify_quote
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -91,7 +92,8 @@ class Inference:
         self.output = output
         self.started = started
         self.deadline = asyncio.get_running_loop().time() + gateway.settings.timeout
-        self.adapter = ADAPTERS[PROVIDERS[model.provider].adapter]
+        self.adapter = (openai_responses if "quoted_input_tokens" in record
+                        else ADAPTERS[PROVIDERS[model.provider].adapter])
         self.response = None
         self.usage = Usage()
         self.finish_reason = None
@@ -114,6 +116,8 @@ class Inference:
         return {**HEADERS, "X-Request-ID": self.record["id"]}
 
     async def open(self):
+        if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
+            raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
         url, headers, payload = self.adapter.request_for(
             self.model, self.body, self.output, self.gateway.settings
         )
@@ -167,7 +171,7 @@ class Inference:
             status = "pending_reconciliation"
             if rejected:
                 status = "rejected"
-            elif completed:
+            elif completed and self.quoted_usage_within_limits():
                 calculated, cost = price_usage(
                     self.model, self.usage, self.started, utcnow(), self.gateway.settings
                 )
@@ -196,6 +200,16 @@ class Inference:
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
             })
             return usage
+
+    def quoted_usage_within_limits(self):
+        if "quoted_input_tokens" not in self.record:
+            return True
+        if not self.usage.valid:
+            return False
+        if self.usage.input > self.record["quoted_input_tokens"] or self.usage.output > self.output:
+            LOG.error("Provider usage exceeded the quoted token limits for %s", self.record["id"])
+            return False
+        return True
 
     async def nonstream(self):
         async with asyncio.timeout_at(self.deadline):
@@ -264,6 +278,7 @@ class Gateway:
             raise invalid("Send a stable Idempotency-Key for this inference.")
         budget = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
         fallback = request.headers.get("X-Resolty-Fallback-Models", "")
+        quote_token = request.headers.get(QUOTE_HEADER)
         fallbacks = [item.strip() for item in fallback.split(",")] if fallback else []
         if len(fallbacks) > 4 or any(not MODEL_ID.fullmatch(item) for item in fallbacks):
             raise invalid("Provide up to four explicit fallback model identifiers.")
@@ -295,6 +310,12 @@ class Gateway:
         if prior is not None:
             raise duplicate_error(prior["id"], prior["fingerprint"] == fingerprint)
 
+        quoted = model_id == openai_responses.SOL_MODEL and not has_image
+        if quote_token is not None and not quoted:
+            raise GatewayError(409, "quote_mismatch", "The quote is for a different model or payload.")
+        if quoted and fallbacks:
+            raise invalid("Quoted inference must use the quoted model.")
+
         failure = GatewayError(503, "model_unavailable", "No authorized model is currently available.")
         for model in candidates:
             if not settings.usable(model, started):
@@ -309,7 +330,16 @@ class Gateway:
             if retry:
                 failure = GatewayError(*UNAVAILABLE, {"Retry-After": str(retry)})
                 continue
-            output, ceiling = budgeted_output(model, requested, budget)
+            quote_fields = {}
+            if model.id == openai_responses.SOL_MODEL and not has_image:
+                if not quoted or model.provider != "openai":
+                    continue
+                output, ceiling, tokens, expires = verify_quote(
+                    quote_token, settings, key, model, body, requested, budget, utcnow()
+                )
+                quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires}
+            else:
+                output, ceiling = budgeted_output(model, requested, budget)
             if not output:
                 failure = GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this model.")
                 continue
@@ -319,6 +349,7 @@ class Gateway:
                 "authorized_budget_usd": budget_text,
                 "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
                 "timeout": settings.timeout,
+                **quote_fields,
             }
             admitted = await self.ledger.claim(
                 record, settings.rpm, model.rpm, model.daily, settings.monthly_limits.get(model.provider)
@@ -441,6 +472,22 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def providers(request: Request):
         gateway = request.app.state.gateway
         return JSONResponse({"data": await gateway.status.overview(gateway.ledger)}, headers=HEADERS)
+
+    @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
+    async def quote(request: Request):
+        gateway = request.app.state.gateway
+        settings = gateway.settings
+        model_id, body, requested, has_image = validate(await body_from(request, settings.max_body_bytes))
+        if model_id != openai_responses.SOL_MODEL or has_image or request.headers.get("X-Resolty-Fallback-Models"):
+            raise invalid("Quotes are available for plain text GPT-6.2 Sol requests.")
+        key = request.headers.get("Idempotency-Key", "")
+        if not IDEMPOTENCY.fullmatch(key):
+            raise invalid("Send the inference Idempotency-Key when requesting a quote.")
+        model = settings.models.get(model_id)
+        if model is None or model.provider != "openai" or not settings.usable(model, utcnow()):
+            raise GatewayError(503, "model_unavailable", "The quoted model is currently unavailable.")
+        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow)
+        return JSONResponse(data, headers=HEADERS)
 
     @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])
     async def chat(request: Request):

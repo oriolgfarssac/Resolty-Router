@@ -1,7 +1,7 @@
 import asyncio
 import json
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import httpx
@@ -14,6 +14,7 @@ from main import ADAPTERS, create_app
 from pricing import Usage, price_usage
 from protocol import frame
 from providers import anthropic, google, openai_compatible
+from providers.openai_responses import SOL_MODEL
 
 TOKEN = "test-server-secret"
 PAYLOAD = {"model": "openai/gpt-4o-mini", "messages": [{"role": "user", "content": "test prompt"}]}
@@ -61,6 +62,158 @@ def chunks():
 def events(response):
     return [json.loads(line[6:]) for line in response.text.splitlines()
             if line.startswith("data: ") and not line.endswith("[DONE]")]
+
+
+SOL = {"model": SOL_MODEL, "messages": [{"role": "user", "content": "Hi"}],
+       "stream": True, "max_tokens": 2048}
+
+
+def get_quote(api, payload=SOL, headers=PAID):
+    response = api.post("/v1/chat/quote", headers=headers, json=payload)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def quote_headers(quote, headers=PAID):
+    return {**headers, "X-Resolty-Quote": quote["quote"], "X-Resolty-Budget-USD": quote["max_cost_usd"]}
+
+
+def test_sol_counts_final_input_and_quotes_exact_usd(settings):
+    calls = []
+    ledger = MemoryLedger()
+
+    def endpoint(request):
+        assert request.url.path == "/v1/responses/input_tokens"
+        assert request.headers["authorization"] == "Bearer openai-server-key"
+        payload = json.loads(request.content)
+        calls.append(payload)
+        return httpx.Response(200, json={"input_tokens": 9 if len(payload["input"]) == 1 else 109})
+
+    with client(settings, endpoint, ledger) as api:
+        assert api.post("/v1/chat/quote", json=SOL).status_code == 401
+        small = get_quote(api)
+        history = [{"role": "user", "content": "Please remember these facts."},
+                   {"role": "assistant", "content": "Those details are in the conversation."}]
+        large = get_quote(api, {**SOL, "messages": history + SOL["messages"]})
+        assert calls[0] == {"model": "gpt-6.2-sol", "input": SOL["messages"], "truncation": "disabled"}
+        assert calls[1]["input"] == history + SOL["messages"]
+        assert small["max_cost_usd"] == "0.020525"
+        assert large["max_cost_usd"] == "0.021025"
+        assert small["pricing_version"] == settings.models[SOL_MODEL].version
+        assert small["max_output_tokens"] == SOL["max_tokens"]
+        assert not ledger.records
+
+
+@pytest.mark.parametrize(("tokens", "amount"), [(272000, "1.38048"), (272001, "2.75073")])
+def test_sol_quote_selects_the_applicable_pricing_tier(settings, tokens, amount):
+    with client(settings, lambda _: httpx.Response(200, json={"input_tokens": tokens})) as api:
+        assert Decimal(get_quote(api)["max_cost_usd"]) == Decimal(amount)
+
+
+def test_sol_quote_is_verified_before_dispatch(settings, monkeypatch):
+    now = datetime(2026, 11, 27, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr("main.utcnow", lambda: now)
+    ledger = MemoryLedger()
+
+    def endpoint(request):
+        assert request.url.path == "/v1/responses/input_tokens"
+        return httpx.Response(200, json={"input_tokens": 9})
+
+    with client(settings, endpoint, ledger) as api:
+        quote = get_quote(api)
+        headers = quote_headers(quote)
+        for body, changed_headers, code in [
+            ({**SOL, "messages": [{"role": "user", "content": "Changed"}]}, headers, "quote_mismatch"),
+            ({**SOL, "max_tokens": 64}, headers, "quote_mismatch"),
+            ({**SOL, "stream": False}, headers, "quote_mismatch"),
+            ({**SOL, "model": PAYLOAD["model"]}, headers, "quote_mismatch"),
+            (SOL, {**headers, "Idempotency-Key": "another"}, "quote_mismatch"),
+            (SOL, {**headers, "X-Resolty-Quote": "forged"}, "quote_mismatch"),
+            (SOL, {**headers, "X-Resolty-Budget-USD": "0.020524"}, "budget_insufficient"),
+            (SOL, PAID, "quote_required"),
+        ]:
+            response = api.post("/v1/chat/completions", headers=changed_headers, json=body)
+            assert response.json()["error"]["type"] == code
+        original = settings.models[SOL_MODEL]
+        settings.models[SOL_MODEL] = replace(original, version="updated")
+        assert api.post("/v1/chat/completions", headers=headers, json=SOL).json()["error"]["type"] == "quote_stale"
+        settings.models[SOL_MODEL] = original
+        now += timedelta(seconds=91)
+        assert api.post("/v1/chat/completions", headers=headers, json=SOL).json()["error"]["type"] == "quote_expired"
+        assert not ledger.records
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_quoted_sol_stream_reuses_counted_input_and_keeps_idempotency(settings, interrupted):
+    calls = []
+    provider_response = {
+        "id": "resp-sol", "model": "gpt-6.2-sol", "service_tier": "default", "status": "completed",
+        "usage": {"input_tokens": 9, "output_tokens": 3, "total_tokens": 12,
+                  "input_tokens_details": {"cached_tokens": 2, "cache_write_tokens": 3,
+                                           "cache_write_tokens_details": {"ttl_30m_tokens": 3}},
+                  "output_tokens_details": {"reasoning_tokens": 2}},
+    }
+
+    def endpoint(request):
+        calls.append((request.url.path, json.loads(request.content)))
+        if request.url.path == "/v1/responses/input_tokens":
+            return httpx.Response(200, json={"input_tokens": 9})
+        assert request.url.path == "/v1/responses"
+        return httpx.Response(200, text=frame({"type": "response.created", "response": provider_response})
+                              + frame({"type": "response.output_text.delta", "delta": "Hello!"})
+                              + ("" if interrupted else frame({"type": "response.completed", "response": provider_response})))
+
+    with client(settings, endpoint) as api:
+        quote = get_quote(api)
+        headers = quote_headers(quote)
+        response = api.post("/v1/chat/completions", headers=headers, json=SOL)
+        assert response.status_code == 200
+        assert response.text.endswith("data: [DONE]\n\n")
+        data = events(response)
+        assert data[1]["choices"][0]["delta"]["content"] == "Hello!"
+        usage = data[-1]["usage"]
+        if interrupted:
+            assert usage["billing_status"] == "pending_reconciliation" and usage["cost"] is None
+        else:
+            assert usage["billing_status"] == "actual"
+            assert usage["completion_tokens_details"]["reasoning_tokens"] == 2
+            assert Decimal(usage["cost"]) == Decimal("0.0000457")
+        request_id = response.headers["X-Request-ID"]
+        duplicate = api.post("/v1/chat/completions", headers=headers, json=SOL)
+        assert duplicate.status_code == 409 and duplicate.headers["X-Request-ID"] == request_id
+        assert len(calls) == 2
+        assert calls[0][1] == {key: calls[1][1][key] for key in ("model", "input", "truncation")}
+        assert calls[1][1]["max_output_tokens"] == quote["max_output_tokens"]
+        generation = api.get("/v1/generation", headers=AUTH, params={"id": request_id}).json()["data"]
+        assert generation["total_cost"] == usage["cost"]
+
+
+def test_sol_quote_fails_closed_when_provider_count_is_unavailable(settings):
+    with client(settings, lambda _: httpx.Response(503)) as api:
+        response = api.post("/v1/chat/quote", headers=PAID, json=SOL)
+        assert response.status_code == 503
+        assert response.json()["error"]["type"] == "quote_unavailable"
+
+
+def test_sol_usage_above_the_quoted_count_stays_pending(settings):
+    def endpoint(request):
+        if request.url.path == "/v1/responses/input_tokens":
+            return httpx.Response(200, json={"input_tokens": 9})
+        return httpx.Response(200, json={
+            "id": "resp-drift", "model": "gpt-6.2-sol", "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "Hi!"}]}],
+            "usage": {"input_tokens": 10, "output_tokens": 3},
+        })
+
+    with client(settings, endpoint) as api:
+        payload = {**SOL, "stream": False}
+        headers = quote_headers(get_quote(api, payload))
+        response = api.post("/v1/chat/completions", headers=headers, json=payload)
+        assert response.status_code == 200
+        usage = response.json()["usage"]
+        assert usage["prompt_tokens"] == 10
+        assert usage["billing_status"] == "pending_reconciliation"
+        assert usage["cost"] is None
 
 
 def test_health_catalog_auth_validation_and_budget(settings):

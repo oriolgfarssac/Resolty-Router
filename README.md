@@ -25,6 +25,7 @@ Install `requirements.txt` in the runtime environment. Set variables through the
 | `GET /health` | Minimal liveness response for the deployment platform |
 | `GET /v1/models` | Available allowlisted models with OpenRouter-style model, capability, limit, and pricing fields |
 | `POST /v1/chat/completions` | JSON completion or Server-Sent Events |
+| `POST /v1/chat/quote` | Count and authorize the exact input for a plain-text GPT-6.2 Sol request |
 | `GET /v1/generation?id=gen-...` | Durable usage and reconciliation status by gateway generation ID |
 | `GET /internal/providers` | Provider account and gateway spending data |
 
@@ -50,8 +51,22 @@ Chat usage contains `prompt_tokens`, `completion_tokens`, `total_tokens`, cached
 
 ## Wallet integration
 
+### Request-specific Sol quote
+
+For plain-text `openai/gpt-6.2-sol`, send the same chat JSON and `Idempotency-Key` to `POST /v1/chat/quote` before reserving funds. The Gateway uses OpenAI's Responses input-token endpoint with the same model and message list it will send for generation. The count includes message formatting and all history in that list. The quote endpoint counts tokens without starting a generation or creating a ledger hold. If counting is unavailable, the request stops before inference. [OpenAI token counting](https://developers.openai.com/api/docs/guides/token-counting)
+
+The OpenAI project key used for staging needs access to both Responses and its input-token count endpoint.
+
+The quote includes `max_cost_usd` as an exact decimal string, `input_tokens`, `max_output_tokens`, `pricing_version`, `expires_at` as UNIX seconds, and an opaque signed `quote`. The counted input selects the standard or long-context rate. The ceiling prices each input token at the highest applicable ordinary, cached or cache-write rate and reserves for the full output limit, including billable reasoning. In the mocked nine-input-token example, 2,048 output tokens give a ceiling of $0.020525. [OpenAI Sol pricing](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Responses output limit](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+Reserve the quoted amount through the app's EUR wallet, then send the same payload and request key to `POST /v1/chat/completions` with `X-Resolty-Quote` set to the signed quote and `X-Resolty-Budget-USD` covering its ceiling. Quotes expire after 90 seconds. The Gateway checks the signature, request key, provider payload, pricing revision, expiry, and budget before generation. A quote rejection requires a fresh quote. An already-admitted duplicate still returns the original generation ID. If provider usage exceeds the quoted token limits, settlement stays pending.
+
+The current Resolty rollout keeps the Sol quote route behind the app's staging-only text-model allowlist. Use the existing full-context admission path for the Gateway's other models and its legacy vision requests. Coordinate the Gateway and app updates with the staging allowlist empty, then re-enable Sol after both updates and the app's request-quote migration are ready.
+
+### Wallet flow
+
 1. Select an allowlisted model using the application's existing logic. In a transaction, reserve workspace funds for an upper-bound USD authorization and record the exchange rate, the reserved amount, and the existing request UUID. Use the UUID as the gateway's idempotency key. For an authorized fallback list, reserve enough for whichever permitted route may be selected.
-2. Send that UUID and the exact USD authorization from the server. The gateway budgets against the model's documented maximum input, highest applicable rate, and output cap. It lowers the requested output limit when the authorized amount covers a smaller response and sends 402 when it cannot safely admit one. This can require a larger hold than a typical short prompt costs. It avoids depending on an estimated token count for admission. The gateway also checks any provider-level monthly cap atomically.
+2. Send that UUID and the exact USD authorization from the server. Use the request-specific quote for plain-text Sol. For the full-context path, the Gateway budgets against the documented maximum input, highest applicable rate, and output cap. It can lower the requested output limit and sends 402 when the budget cannot cover a response. The Gateway checks provider-level monthly caps atomically.
 3. Persist the gateway request ID from the header as soon as it arrives. Read final usage from the JSON response, the terminal usage event, or the generation endpoint. With `billing_status: actual`, use the existing settlement transaction to charge the exact cost at the stored exchange rate and release the unused hold. With `rejected`, release the hold. With `running` or `pending_reconciliation`, keep the hold until the application has enough evidence to settle or release it. Use the same wallet request UUID for concurrent or retried settlement.
 4. On a lost response, resend the same payload and headers with the same idempotency key. A 409 `duplicate_request` returns the original generation ID. The response content is ephemeral, so recovery uses generation metadata. A 409 `idempotency_conflict` indicates the same key was reused for different inference inputs or authorization. A stale running record becomes visible as pending after the request deadline and a short grace period.
 
@@ -111,7 +126,7 @@ Set the healthcheck path to `/health` and verify authenticated generation and le
 The sibling Resolty repository was inspected. Its OpenRouter adapter in `lib/ai/openrouter.ts` currently streams from `/chat/completions`, discovers models with `/models`, obtains venue quotes from `/models/{model}/endpoints`, and reconciles via `/generation`. It reads `gen-...` IDs, model slugs, `choices[0].delta.content`, finish reasons, usage cache and reasoning details, and `usage.cost` or `data.total_cost`. The wallet converts provider USD to EUR using the request's stored exchange rate. The chat route already distinguishes auto from manual routing and holds funds before inference.
 
 - [x] Mocked tests cover the gateway's four requested routes, JSON and SSE shapes, usage, errors, cancellation, idempotency, and the free-to-paid boundary.
-- [ ] In Resolty, choose the gateway for an explicit subset of model IDs and introduce a gateway quote using the conservative admission formula above. The direct providers use their own prices and standard endpoint policies. Keep the existing OpenRouter quote path for remaining catalog entries.
+- [x] Resolty's staging-only Sol path requests a Gateway quote for its final text context and retains OpenRouter pricing for the remaining app routes.
 - [ ] In the gateway branch of `completionPayload`, send the wallet budget and stable ID as headers and omit the OpenRouter-specific `provider` object. The gateway accepts the existing usage option, empty transforms, and disabled web and compression plugins.
 - [ ] Route plain text and verified inline image inputs through the gateway first. Keep OpenRouter handling for PDF parser plugins, web search and citations, image generation, and unregistered model IDs. Hosted tools and additional usage charges require a verified pricing and request translation path before gateway admission.
 - [ ] Validate app parsing and native model IDs, compare upstream invoice data for each enabled paid model, and confirm free plans and privacy settings, including plan and quota exhaustion.
