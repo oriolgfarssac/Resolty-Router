@@ -7,6 +7,7 @@ from config import MODEL_ID, money
 from protocol import GatewayError, read_json
 
 IMAGE = re.compile(r"^data:image/(?:jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)$")
+PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
@@ -77,7 +78,7 @@ def validate(data):
         raise invalid("Provide between 1 and 256 messages.")
     user_message = False
     conversation_started = False
-    has_image = False
+    media = set()
     for message in messages:
         if not isinstance(message, dict) or set(message) != {"role", "content"}:
             raise invalid("Each message must contain role and content.")
@@ -93,7 +94,7 @@ def validate(data):
             raise invalid("The conversation must begin with a user message.")
         conversation_started = True
         user_message |= role == "user"
-        has_image |= validate_content(content, role)
+        media.update(validate_content(content, role))
     if not user_message:
         raise invalid("A user message is required.")
 
@@ -104,7 +105,7 @@ def validate(data):
             if type(value) not in {int, Decimal} or not 0 <= value <= maximum or (key == "top_p" and value == 0):
                 raise invalid(f"Invalid {key}.")
             body[key] = float(value)
-    return model_id, body, output, has_image
+    return model_id, body, output, media
 
 
 def validate_text(value):
@@ -119,30 +120,47 @@ def validate_text(value):
 def validate_content(content, role):
     if isinstance(content, str):
         validate_text(content)
-        return False
+        return set()
     if not isinstance(content, list) or not 1 <= len(content) <= 32:
         raise invalid("Message content must be text or an array of supported parts.")
-    has_image = False
+    media = set()
     for part in content:
         if not isinstance(part, dict):
             raise invalid("Invalid content part.")
         if part.get("type") == "text" and set(part) == {"type", "text"}:
             validate_text(part["text"])
             continue
-        if role != "user" or part.get("type") != "image_url" or set(part) != {"type", "image_url"}:
+        if role != "user":
+            raise invalid("Unsupported content part.")
+        if part.get("type") == "file" and set(part) == {"type", "file"}:
+            file = part["file"]
+            if not isinstance(file, dict) or set(file) != {"filename", "file_data"}:
+                raise invalid("Invalid document part.")
+            name, data = file["filename"], file["file_data"]
+            validate_text(name)
+            if not name.strip() or name in {".", ".."} or len(name) > 180 or re.search(r"[\x00-\x1f\x7f/\\]", name):
+                raise invalid("Provide a PDF filename without a path.")
+            if not decode_attachment(data, PDF, "PDF document").startswith(b"%PDF-"):
+                raise invalid("Invalid PDF document.")
+            media.add("pdf")
+            continue
+        if part.get("type") != "image_url" or set(part) != {"type", "image_url"}:
             raise invalid("Unsupported content part.")
         image = part.get("image_url")
         if not isinstance(image, dict) or set(image) - {"url", "detail"} or image.get("detail", "auto") not in (
             "auto", "low", "high"
         ):
             raise invalid("Invalid image part.")
-        url = image.get("url")
-        match = IMAGE.fullmatch(url) if isinstance(url, str) else None
-        if not match:
-            raise invalid("Use an inline base64 JPEG, PNG, GIF or WebP image.")
-        try:
-            base64.b64decode(match[1], validate=True)
-        except (ValueError, binascii.Error):
-            raise invalid("Invalid base64 image.") from None
-        has_image = True
-    return has_image
+        decode_attachment(image.get("url"), IMAGE, "JPEG, PNG, GIF or WebP image")
+        media.add("image")
+    return media
+
+
+def decode_attachment(value, pattern, description):
+    match = pattern.fullmatch(value) if isinstance(value, str) else None
+    if not match:
+        raise invalid(f"Use an inline base64 {description}.")
+    try:
+        return base64.b64decode(match[1], validate=True)
+    except binascii.Error:
+        raise invalid(f"Invalid base64 {description}.") from None

@@ -28,7 +28,8 @@ def request_for(model, body, output, settings):
                 if part["type"] == "text":
                     parts.append({"text": part["text"]})
                 else:
-                    media, data = part["image_url"]["url"].split(",", 1)
+                    inline = part["file"]["file_data"] if part["type"] == "file" else part["image_url"]["url"]
+                    media, data = inline.split(",", 1)
                     parts.append({"inlineData": {"mimeType": media[5:].split(";")[0], "data": data}})
         payload["contents"].append({"role": "model" if role == "assistant" else "user", "parts": parts})
     if system:

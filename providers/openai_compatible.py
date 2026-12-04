@@ -14,6 +14,8 @@ def request_for(model, body, output, settings):
     url = spec.url
     if model.provider == "cloudflare":
         url = url.format(account=settings.cloudflare_account)
+    if model.provider == "alibaba":
+        url = url.format(workspace=settings.dashscope_workspace)
     payload = {**body, "model": model.native, spec.cap_field: output}
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
@@ -25,6 +27,8 @@ def request_for(model, body, output, settings):
         payload["service_tier"] = "standard_only"
     if model.provider == "xai":
         payload["service_tier"] = "default"
+    if model.provider == "alibaba":
+        payload["enable_thinking"] = False
     if model.provider == "openrouter":
         rates = bound_rates(model)
         payload.update(

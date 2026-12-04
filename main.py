@@ -92,8 +92,7 @@ class Inference:
         self.output = output
         self.started = started
         self.deadline = asyncio.get_running_loop().time() + gateway.settings.timeout
-        self.adapter = (openai_responses if "quoted_input_tokens" in record
-                        else ADAPTERS[PROVIDERS[model.provider].adapter])
+        self.adapter = adapter_for(model)
         self.response = None
         self.usage = Usage()
         self.finish_reason = None
@@ -137,6 +136,10 @@ class Inference:
         payload = event.payload or {}
         upstream_id = normalize_id(payload.get("id"))
         upstream_model = normalize_id(payload.get("model"))
+        if self.adapter is openai_responses and upstream_model and not re.fullmatch(
+            re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2})?", upstream_model
+        ):
+            raise ValueError("OpenAI returned a different model than the authorized model.")
         new = {}
         if upstream_id and self.upstream_id is None:
             self.upstream_id = upstream_id
@@ -204,9 +207,10 @@ class Inference:
     def quoted_usage_within_limits(self):
         if "quoted_input_tokens" not in self.record:
             return True
-        if not self.usage.valid:
+        if not self.usage.valid or (self.adapter is openai_responses and not self.upstream_model):
             return False
-        if self.usage.input > self.record["quoted_input_tokens"] or self.usage.output > self.output:
+        if (self.usage.input > self.record["quoted_input_tokens"]
+                or self.usage.output > self.output + self.model.thinking_bound):
             LOG.error("Provider usage exceeded the quoted token limits for %s", self.record["id"])
             return False
         return True
@@ -265,6 +269,17 @@ def inference_error(exc):
     return GatewayError(502, "provider_error", "The provider response failed. Check generation status before retrying.")
 
 
+def adapter_for(model):
+    if model.id in openai_responses.RESPONSES_MODELS:
+        if not openai_responses.supports_quotes(model):
+            raise GatewayError(503, "model_unavailable", "The configured OpenAI model identity does not match.")
+        return openai_responses
+    return ADAPTERS[PROVIDERS[model.provider].adapter]
+
+
+MEDIA_UNSUPPORTED = "This model does not support one or more attached media types through the gateway."
+
+
 class Gateway:
     def __init__(self, client, settings, ledger):
         self.client = client
@@ -272,7 +287,7 @@ class Gateway:
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
 
-    async def admit(self, request, model_id, body, requested, has_image):
+    async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
         if not IDEMPOTENCY.fullmatch(key):
             raise invalid("Send a stable Idempotency-Key for this inference.")
@@ -284,18 +299,22 @@ class Gateway:
             raise invalid("Provide up to four explicit fallback model identifiers.")
         started = utcnow()
         settings = self.settings
-        quoted = model_id == openai_responses.SOL_MODEL and not has_image
+        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
         fields = [model_id, body, requested, budget_text, fallbacks]
         secret = settings.token.encode()
-        legacy = hmac.digest(secret, encode(fields).encode(), "sha256").hex()
-        fingerprint = hmac.digest(secret, canonical(fields), "sha256").hex() if quoted else legacy
+        def request_fingerprint(normalize):
+            data = canonical(fields) if normalize else encode(fields).encode()
+            return hmac.digest(secret, data, "sha256").hex()
+
+        fingerprint = request_fingerprint(quoted)
         # Recovery precedes quote and catalog checks. Keep exact legacy replays valid.
         prior = await self.ledger.get_by_key(key)
         if prior is not None:
-            raise duplicate_error(prior["id"], prior["fingerprint"] in (fingerprint, legacy))
+            same = prior["fingerprint"] == fingerprint or prior["fingerprint"] == request_fingerprint(not quoted)
+            raise duplicate_error(prior["id"], same)
 
         primary = settings.models.get(model_id)
         if primary is None:
@@ -309,12 +328,10 @@ class Gateway:
                 candidates.append(model)
         if primary.tier == "paid" and (budget is None or budget <= 0):
             raise GatewayError(402, "budget_required", "Paid inference requires an authorized USD budget.")
-        if primary.tier == "free" and budget not in (None, 0):
+        if primary.tier == "free" and (budget not in (None, 0) or quoted):
             raise invalid("Free inference must use a zero or omitted budget.")
         request_id = "gen-" + uuid4().hex
 
-        if quote_token is not None and not quoted:
-            raise GatewayError(409, "quote_mismatch", "The quote is for a different model or payload.")
         if quoted and fallbacks:
             raise invalid("Quoted inference must use the quoted model.")
 
@@ -322,8 +339,8 @@ class Gateway:
         for model in candidates:
             if not settings.usable(model, started):
                 continue
-            if has_image and "image" not in model.capabilities:
-                failure = invalid("This model does not support images through the gateway.")
+            if media - set(model.capabilities):
+                failure = invalid(MEDIA_UNSUPPORTED)
                 continue
             if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
                 failure = invalid("This model does not accept gateway sampling overrides.")
@@ -333,11 +350,11 @@ class Gateway:
                 failure = GatewayError(*UNAVAILABLE, {"Retry-After": str(retry)})
                 continue
             quote_fields = {}
-            if model.id == openai_responses.SOL_MODEL and not has_image:
-                if not quoted or not openai_responses.supports_quotes(model):
-                    continue
+            if model.id in openai_responses.RESPONSES_MODELS and not quoted:
+                continue
+            if quoted:
                 output, ceiling, tokens, expires, quote_id = verify_quote(
-                    quote_token, settings, key, model, body, requested, budget, utcnow(), openai_responses
+                    quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
                 )
                 quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
             else:
@@ -480,16 +497,20 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def quote(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
-        model_id, body, requested, has_image = validate(await body_from(request, settings.max_body_bytes))
-        if model_id != openai_responses.SOL_MODEL or has_image or request.headers.get("X-Resolty-Fallback-Models"):
-            raise invalid("Quotes are available for plain text GPT-6.2 Sol requests.")
+        model_id, body, requested, media = validate(await body_from(request, settings.max_body_bytes))
+        if request.headers.get("X-Resolty-Fallback-Models"):
+            raise invalid("Quotes require one model without fallbacks.")
         key = request.headers.get("Idempotency-Key", "")
         if not IDEMPOTENCY.fullmatch(key):
             raise invalid("Send the inference Idempotency-Key when requesting a quote.")
         model = settings.models.get(model_id)
-        if model is None or not openai_responses.supports_quotes(model) or not settings.usable(model, utcnow()):
+        if model is None or not settings.usable(model, utcnow()):
             raise GatewayError(503, "model_unavailable", "The quoted model is currently unavailable.")
-        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, openai_responses)
+        if model.tier != "paid":
+            raise invalid("Free models do not require a wallet quote.")
+        if media - set(model.capabilities):
+            raise invalid(MEDIA_UNSUPPORTED)
+        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model))
         return JSONResponse(data, headers=HEADERS)
 
     @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])

@@ -1,6 +1,6 @@
 # Resolty Gateway
 
-Resolty's backend sends an authenticated chat request to the gateway. FastAPI validates the request, selects an allowlisted model, reserves space under the provider spending limit, and dispatches through a shared HTTPX client. The shared chat adapter covers eight providers. Anthropic Messages and Gemini GenerateContent have separate translations. Providers are configured server-side. The application retains its existing user, workspace, conversation, wallet, and model-selection flows.
+Resolty's backend sends an authenticated chat request to the gateway. FastAPI validates the request, selects an allowlisted model, reserves space under the provider spending limit, and dispatches through a shared HTTPX client. The gateway uses OpenAI Responses for GPT-6.2 Sol and Astra, Anthropic Messages for Claude, Gemini GenerateContent for Gemini, and a shared Chat Completions adapter for compatible providers. Providers are configured server-side. The application retains its existing user, workspace, conversation, wallet, and model-selection flows.
 
 The gateway records usage in the existing Resolty Supabase project. The ledger stores request and provider IDs, an HMAC for duplicate detection, the applicable pricing snapshot, token counts, and cost metadata. It stores no prompts or output text. The wallet stays in the application and settles the raw USD inference cost. Its existing recharge markup stays in the recharge flow.
 
@@ -25,7 +25,7 @@ Install `requirements.txt` in the runtime environment. Set variables through the
 | `GET /health` | Minimal liveness response for the deployment platform |
 | `GET /v1/models` | Available allowlisted models with OpenRouter-style model, capability, limit, and pricing fields |
 | `POST /v1/chat/completions` | JSON completion or Server-Sent Events |
-| `POST /v1/chat/quote` | Count and authorize the exact input for a plain-text GPT-6.2 Sol request |
+| `POST /v1/chat/quote` | Authorize a paid chat request, with provider-counted input on GPT-6.2 Sol and Astra |
 | `GET /v1/generation?id=gen-...` | Durable usage and reconciliation status by gateway generation ID |
 | `GET /internal/providers` | Provider account and gateway spending data |
 
@@ -51,11 +51,9 @@ Chat usage contains `prompt_tokens`, `completion_tokens`, `total_tokens`, cached
 
 ## Wallet integration
 
-### Request-specific Sol quote
+### Signed paid chat quotes
 
-For plain-text `openai/gpt-6.2-sol`, send the same chat JSON and `Idempotency-Key` to `POST /v1/chat/quote` before reserving funds. The Gateway uses OpenAI's Responses input-token endpoint with the same model and message list it will send for generation. The count includes message formatting and all history in that list. The quote endpoint counts tokens without starting a generation or creating a ledger hold. If counting is unavailable, the request stops before inference. [OpenAI token counting](https://developers.openai.com/api/docs/guides/token-counting)
-
-The OpenAI project key used for staging needs access to both Responses and its input-token count endpoint.
+For paid chat, send the same chat JSON and `Idempotency-Key` to `POST /v1/chat/quote` before reserving funds. For Sol and Astra, the Gateway sends the same native model, messages, file bytes, image bytes, and truncation policy to OpenAI’s Responses input-token endpoint and to generation. The count includes formatting and prior turns in that payload. If OpenAI cannot count the request, quoting fails before inference. Other paid models use a conservative full-context ceiling at the highest applicable rates, with any separate reasoning allowance included. Quoting starts no generation and creates no ledger hold. [OpenAI token counting](https://developers.openai.com/api/docs/guides/token-counting)
 
 **Old vs. new hold.** For 2,048 output tokens, the old path reserved `(922000 × $10 + 2048 × $15) / 1000000 = $9.25072`. It applied the highest cache-write and output rates across the entire input capacity. The request-specific path uses the actual counted input to select the rate tier. At nine mocked input tokens, it reserves `(9 × $5 + 2048 × $10) / 1000000 = $0.020525`. Each input token is priced at the highest applicable ordinary, cached, or cache-write rate. The output cap includes billable reasoning. [OpenAI Sol pricing](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Responses output limit](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
@@ -87,6 +85,7 @@ Example `200` quote for nine mocked input tokens. The signature and timestamp sh
   "quote_id": "abcdef0123456789abcdef0123456789",
   "model": "openai/gpt-6.2-sol",
   "input_tokens": 9,
+  "input_token_basis": "provider_count",
   "max_output_tokens": 2048,
   "max_cost_usd": "0.020525",
   "currency": "USD",
@@ -97,8 +96,8 @@ Example `200` quote for nine mocked input tokens. The signature and timestamp sh
 }
 ```
 
-- Treat `input_tokens` as the input cap for this quote. Omitted `stream` defaults to `false`. Omit both output fields for the 1,024-token default, or supply either `max_tokens` or `max_completion_tokens` in the supported range of 16 to 128,000. The gateway forwards the quoted cap as-is and checks the combined input and output against the model’s limits.
-- Reserve `max_cost_usd` through the existing wallet. Use decimal arithmetic and round up at the wallet's currency conversion boundary. Amounts are JSON strings in USD. The budget header accepts finite nonnegative decimals with up to 24 fractional places, including exponent notation. Sol inference requires a positive budget.
+- Treat `input_tokens` as the input cap for this quote. Omitted `stream` defaults to `false`. Omit both output fields for the 1,024-token default, or supply either `max_tokens` or `max_completion_tokens` within the model's limit. Sol and Astra support 16 to 128,000, subject to their combined context limit. Other paid models report `input_token_basis: context_limit` and use their registry output caps. The Gateway forwards the quoted output limit as-is.
+- Reserve `max_cost_usd` through the existing wallet. Use decimal arithmetic and round up at the wallet's currency conversion boundary. Amounts are JSON strings in USD. The budget header accepts finite nonnegative decimals with up to 24 fractional places, including exponent notation. Paid inference requires a positive budget.
 - The quote expires when the gateway clock reaches `expires_at` (Unix seconds), issued with a 90-second lifetime. The signature binds the request key, unique quote ID, expiry, counted input, effective pricing revision and ceiling, and the complete normalized inference and provider payloads. Canonical JSON uses sorted object keys with array order and text preserved. Defaults and equivalent output-field aliases are normalized. Formatting differences in JSON source have no effect. The keyed payload fingerprint is for correlation; send back the signed `quote` itself. Production instances share the gateway secret. A quote issued before a quote format update must be refreshed for new inference.
 - On `409 duplicate_request`, read `X-Request-ID` and call `GET /v1/generation?id=<id>`. A replay of the same normalized inference, budget, and request key recovers the original ID even after expiry. A payload or budget change under the same accepted key returns `idempotency_conflict`. Admission is atomic in the production ledger. The quote endpoint itself creates no generation.
 - For streaming, read SSE choice deltas and the final usage chunk with `choices: []`, then `[DONE]`. For JSON responses read `usage`. Settle from exact `usage.cost` or generation `data.total_cost` only with `billing_status: "actual"`. Generation lookup includes the `quote_id` for correlation. The final cost comes from the provider-reported input, cache, and output counts at the recorded prices. Missing usage, incomplete billing dimensions, or a provider report outside the quoted limits keeps the hold pending. The gateway adds no markup.
@@ -117,14 +116,32 @@ Errors use `{"error":{"code":409,"type":"quote_expired","message":"The authoriza
 | 429 | `gateway_rate_limited`, `provider_rate_limited` | Request or provider limit reached |
 | 503 | `quote_unavailable`, `model_unavailable`, `ledger_unavailable`, `provider_spending_limit` | Quote, model, or ledger unavailable, or spending cap reached |
 
-The enforceable ceiling covers standard-tier Sol text inference at the verified registry prices. The gateway pins the service tier and disables truncation. Quoted requests support plain string messages and default sampling. Tools, images, alternate service tiers, and fallback providers cannot be included in a Sol quote. Account-specific charges and external billing changes are outside this contract. Input counting failures stop the request before inference.
+### Documents and images
 
-The current Resolty rollout keeps the Sol quote route behind the app's staging-only text-model allowlist. Use the existing full-context admission path for the Gateway's other models and its legacy vision requests. Coordinate the Gateway and app updates with the staging allowlist empty, then re-enable Sol after both updates and the app's request-quote migration are ready.
+See each model's `architecture.input_modalities` in `/v1/models`. Sol, Astra, Claude Haiku, Claude Sonnet, and Gemini Flash support inline PDF and images. Mistral Small, Grok, Qwen Flash, Llama Scout, and GPT-4o mini also support image input. Sol and Astra require a quote for either attachment type. Chat requests allow one model per signed quote. Use native PDFs for documents and inline JPEG, PNG, GIF or WebP for images subject to the selected provider's format limits. The Resolty attachment picker sends PDF, PNG, JPEG, and WebP.
+
+A user message can contain these `content` parts. Replace the illustrative base64 with the actual file bytes.
+
+```json
+[
+  {"type":"text","text":"Compare the PDF with the screenshot."},
+  {"type":"file","file":{"filename":"report.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjc="}},
+  {"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo=","detail":"auto"}}
+]
+```
+
+`GATEWAY_MAX_BODY_BYTES` applies to the whole serialized JSON body and defaults to 2 MiB. Base64 adds roughly one third to the upload size. The host can impose a smaller cap. Vercel's default function payload limit is 4.5 MB. Set the Gateway limit within the host's configured ceiling and use smaller files if either limit is reached. [Vercel function limits](https://vercel.com/docs/functions/limitations)
+
+The Gateway pins standard-tier OpenAI Responses with truncation disabled. Provider model IDs are exposed as `provider_model` in completion responses and generation lookup. For Sol and Astra, an unexpected OpenAI model identity stops the stream or completion and leaves its usage pending. External file URLs, hosted tools and image generation are outside this chat endpoint.
+
+### Resolty rollout
+
+Use the app's `RESOLTY_GATEWAY_MODEL_ALLOWLIST` and its production opt-in to select direct routes. With the new app migration applied, all paid chat models in the app catalog can use this contract when the Router advertises them and the selected provider credentials are configured. Free chat, web search and image generation use the app's OpenRouter paths.
 
 ### Wallet flow
 
 1. Select an allowlisted model using the application's existing logic. In a transaction, reserve workspace funds for an upper-bound USD authorization and record the exchange rate, the reserved amount, and the existing request UUID. Use the UUID as the gateway's idempotency key. For an authorized fallback list, reserve enough for whichever permitted route may be selected.
-2. Send that UUID and the exact USD authorization from the server. Use the request-specific quote for plain-text Sol. For the full-context path, the Gateway budgets against the documented maximum input, highest applicable rate, and output cap. It can lower the requested output limit and sends 402 when the budget cannot cover a response. The Gateway checks provider-level monthly caps atomically.
+2. Send that UUID and the exact USD authorization from the server. For a signed quote, send the original serialized payload and quote with the reserved USD budget. Clients using legacy unquoted paid admission on other models can receive a lower output cap or a 402. The Gateway checks provider-level monthly caps atomically.
 3. Persist the gateway request ID from the header as soon as it arrives. Read final usage from the JSON response, the terminal usage event, or the generation endpoint. With `billing_status: actual`, use the existing settlement transaction to charge the exact cost at the stored exchange rate and release the unused hold. With `rejected`, release the hold. With `running` or `pending_reconciliation`, keep the hold until the application has enough evidence to settle or release it. Use the same wallet request UUID for concurrent or retried settlement.
 4. On a lost response, resend the same payload and headers with the same idempotency key. A 409 `duplicate_request` returns the original generation ID. The response content is ephemeral, so recovery uses generation metadata. A 409 `idempotency_conflict` indicates the same key was reused for different inference inputs or authorization. A stale running record becomes visible as pending after the request deadline and a short grace period.
 
@@ -141,9 +158,9 @@ const response = await fetch(process.env.RESOLTY_GATEWAY_URL + "/v1/chat/complet
     "Content-Type": "application/json",
     "Idempotency-Key": requestId,
     "X-Resolty-Budget-USD": walletAuthorizationUsd,
-    ...(solQuote ? { "X-Resolty-Quote": solQuote.quote } : {}),
+    "X-Resolty-Quote": quote.quote,
   },
-  body: JSON.stringify({ model, messages, stream: true, max_tokens: outputTokens }),
+  body: quotedRequestBody,
   signal,
 });
 const gatewayGenerationId = response.headers.get("X-Request-ID");
@@ -161,6 +178,9 @@ The source and verification date for each model are in [`models.json`](models.js
 | Mistral | Set `MISTRAL_API_KEY`. The gateway uses standard capacity and caps Mistral Small 4 output at 32,768 tokens. [Chat API](https://docs.mistral.ai/api/endpoint/chat), [pricing](https://docs.mistral.ai/inference/pricing) |
 | DeepSeek | Set `DEEPSEEK_API_KEY`. For China public holidays supply the verified UTC dates and calendar coverage. Unconfirmed weekday peak windows and requests crossing rate boundaries remain pending. [Chat API](https://api-docs.deepseek.com/api/create-chat-completion/), [pricing](https://api-docs.deepseek.com/quick_start/pricing/) |
 | xAI | Set `XAI_API_KEY`. The shared adapter uses the legacy Chat Completions API and reads exact provider cost ticks. [Chat API](https://docs.x.ai/developers/rest-api-reference/inference/chat-completions), [pricing](https://docs.x.ai/developers/pricing), [cost tracking](https://docs.x.ai/developers/cost-tracking) |
+| DeepInfra | Set `DEEPINFRA_API_KEY` for DeepSeek V4 Flash and Llama 4 Scout. Uses standard processing without explicit cache retention. [DeepSeek V4 Flash](https://deepinfra.com/deepseek-ai/DeepSeek-V4-Flash) · [Llama 4 Scout](https://deepinfra.com/llama) |
+| Together AI | Set `TOGETHER_API_KEY` for DeepSeek V4 Pro 0813. [Model and pricing](https://www.together.ai/models/deepseek-v4-pro-0813) |
+| Alibaba Cloud Model Studio | Set `DASHSCOPE_API_KEY` and `DASHSCOPE_WORKSPACE_ID` for a US (Virginia) workspace. Qwen 3.8 Flash uses non-thinking chat and implicit caching. [Model and pricing](https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash) · [Endpoint regions](https://www.alibabacloud.com/help/en/model-studio/base-url) |
 | Groq | Set `GROQ_API_KEY`. Choose the registry entry matching the account plan. [Chat API](https://console.groq.com/docs/api-reference), [model pricing](https://console.groq.com/docs/models), [free quotas](https://console.groq.com/docs/rate-limits) |
 | Cloudflare Workers AI | Set `CLOUDFLARE_API_TOKEN` with Workers AI permission and `CLOUDFLARE_ACCOUNT_ID` for a Free-plan account before enabling the free route. Cloudflare enforces its shared daily neuron quota. [Chat API](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/), [quota and pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) |
 | NVIDIA NIM | Set `NVIDIA_API_KEY` and explicitly enable the trial entry for development. The hosted trial route is blocked in production. [Hosted API](https://docs.api.nvidia.com/nim/reference/llm-apis), [trial terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) |
@@ -182,13 +202,7 @@ Set the healthcheck path to `/health` and verify authenticated generation and le
 
 ## Resolty compatibility checklist
 
-The sibling Resolty repository was inspected. Its OpenRouter adapter in `lib/ai/openrouter.ts` currently streams from `/chat/completions`, discovers models with `/models`, obtains venue quotes from `/models/{model}/endpoints`, and reconciles via `/generation`. It reads `gen-...` IDs, model slugs, `choices[0].delta.content`, finish reasons, usage cache and reasoning details, and `usage.cost` or `data.total_cost`. The wallet converts provider USD to EUR using the request's stored exchange rate. The chat route already distinguishes auto from manual routing and holds funds before inference.
-
-- [x] Mocked tests cover the gateway's four requested routes, JSON and SSE shapes, usage, errors, cancellation, idempotency, and the free-to-paid boundary.
-- [x] Resolty's staging-only Sol path requests a Gateway quote for its final text context and retains OpenRouter pricing for the remaining app routes.
-- [ ] In the gateway branch of `completionPayload`, send the wallet budget and stable ID as headers and omit the OpenRouter-specific `provider` object. The gateway accepts the existing usage option, empty transforms, and disabled web and compression plugins.
-- [ ] Route plain text and verified inline image inputs through the gateway first. Keep OpenRouter handling for PDF parser plugins, web search and citations, image generation, and unregistered model IDs. Hosted tools and additional usage charges require a verified pricing and request translation path before gateway admission.
-- [ ] Validate app parsing and native model IDs, compare upstream invoice data for each enabled paid model, and confirm free plans and privacy settings, including plan and quota exhaustion.
-- [ ] On staging, exercise reserve/settle with concurrent requests, duplicate UUIDs across workers, a lost response, client disconnect, a provider rejection, slow or missing usage, and a gateway restart. Verify the existing Supabase and wallet transaction behavior before cutover.
-
-The gateway is implemented as a runnable migration candidate. Live provider behavior, the hosted Supabase/PostgREST deployment, and the Resolty wallet cutover require staging validation. The gateway's request subset currently covers a single text completion, selected inline images, standard-tier pricing, and provider-reported reasoning where available.
+- [x] Mocked tests cover exact Sol and Astra attachment quotes, direct provider model IDs, signed paid budgets, streaming, missing usage, and duplicate recovery.
+- [x] The app quotes final messages and attachments before it reserves funds. It sends the same serialized payload on dispatch and reconciles against the recorded service.
+- [ ] Verify configured keys and model availability in the deployed Router catalog. In staging, send Sol text, a PDF and an image, then compare the reported provider model and actual cost with provider usage.
+- [ ] Repeat staging checks for each paid chat model you enable. Confirm final token counts, budget settlement, and no retry after an ambiguous dispatch. This step requires real provider credentials and an approved billable smoke test.

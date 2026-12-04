@@ -36,6 +36,7 @@ def settings(monkeypatch):
     active = Settings()
     active.keys = {name: f"{name}-server-key" for name in PROVIDERS}
     active.cloudflare_account = "a" * 32
+    active.dashscope_workspace = "llm-example"
     return active
 
 
@@ -222,6 +223,139 @@ def test_sol_quote_fails_closed_when_provider_count_is_unavailable(settings):
         response = api.post("/v1/chat/quote", headers=PAID, json=SOL)
         assert response.status_code == 503
         assert response.json()["error"]["type"] == "quote_unavailable"
+
+
+def attached_payload(model=SOL_MODEL):
+    return {"model": model, "messages": [{"role": "user", "content": [
+        {"type": "text", "text": "Describe these files."},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}},
+        {"type": "file", "file": {"filename": "notes.pdf", "file_data": "data:application/pdf;base64,JVBERi0xLjc="}},
+    ]}], "max_tokens": 64}
+
+
+@pytest.mark.parametrize("native", ["gpt-6.2-sol", "gpt-6.2-astra"])
+def test_openai_quotes_and_dispatches_the_same_image_and_pdf(settings, native):
+    calls = []
+
+    def endpoint(request):
+        payload = json.loads(request.content)
+        assert payload["model"] == native
+        calls.append(payload)
+        if request.url.path == "/v1/responses/input_tokens":
+            return httpx.Response(200, json={"input_tokens": 300})
+        assert request.url.path == "/v1/responses"
+        return httpx.Response(200, json={
+            "id": "resp-attachments", "model": native, "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "Reviewed both files."}]}],
+            "usage": {"input_tokens": 300, "output_tokens": 11,
+                      "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+        })
+
+    payload = attached_payload("openai/" + native)
+    with client(settings, endpoint) as api:
+        entry = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == payload["model"])
+        assert entry["architecture"]["input_modalities"] == ["text", "image", "pdf"]
+        quote = get_quote(api, payload)
+        assert quote["input_token_basis"] == "provider_count"
+        headers = quote_headers(quote)
+        modified = attached_payload("openai/" + native)
+        modified["messages"][0]["content"][-1]["file"]["file_data"] = "data:application/pdf;base64,JVBERi0xLjg="
+        response = api.post("/v1/chat/completions", headers=headers, json=modified)
+        assert response.json()["error"]["type"] == "quote_mismatch"
+        assert len(calls) == 1
+        response = api.post("/v1/chat/completions", headers=headers, json=payload)
+        assert response.status_code == 200
+        assert response.json()["provider_model"] == native
+        assert response.json()["usage"]["billing_status"] == "actual"
+    assert calls[0]["input"] == calls[1]["input"]
+    parts = calls[1]["input"][0]["content"]
+    assert [part["type"] for part in parts] == ["input_text", "input_image", "input_file"]
+    assert parts[-1]["file_data"] == payload["messages"][0]["content"][-1]["file"]["file_data"]
+
+
+def test_wrong_openai_response_model_is_not_settled(settings):
+    def endpoint(request):
+        if request.url.path == "/v1/responses/input_tokens":
+            return httpx.Response(200, json={"input_tokens": 9})
+        return httpx.Response(200, json={"model": "gpt-6.2-astra", "status": "completed", "output": []})
+
+    with client(settings, endpoint) as api:
+        payload = {**SOL, "stream": False}
+        result = api.post("/v1/chat/completions", headers=quote_headers(get_quote(api, payload)), json=payload)
+        assert result.status_code == 502
+        generation = api.get("/v1/generation", headers=AUTH, params={"id": result.headers["X-Request-ID"]})
+        assert generation.json()["data"]["billing_status"] == "pending_reconciliation"
+
+
+@pytest.mark.parametrize(("model", "host"), [
+    ("anthropic/claude-sonnet-5.5", "api.anthropic.com"),
+    ("google/gemini-3.8-flash", "generativelanguage.googleapis.com"),
+])
+def test_native_pdf_routes_use_a_signed_full_context_ceiling(settings, model, host):
+    calls = []
+
+    def endpoint(request):
+        assert request.url.host == host
+        calls.append(json.loads(request.content))
+        if host == "api.anthropic.com":
+            assert calls[0]["messages"][0]["content"][-1]["source"]["media_type"] == "application/pdf"
+            return httpx.Response(200, json={"id": "claude", "model": "claude-sonnet-5-5", "stop_reason": "end_turn",
+                                             "content": [{"type": "text", "text": "Done."}],
+                                             "usage": {"input_tokens": 20, "output_tokens": 3}})
+        assert calls[0]["contents"][0]["parts"][-1]["inlineData"]["mimeType"] == "application/pdf"
+        return httpx.Response(200, json={"responseId": "gemini", "modelVersion": "gemini-3.8-flash",
+                                         "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "Done."}]}}],
+                                         "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 3}})
+
+    with client(settings, endpoint) as api:
+        payload = attached_payload(model)
+        quote = get_quote(api, payload)
+        assert quote["input_token_basis"] == "context_limit"
+        assert not calls
+        assert api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": "0.01"},
+                        json=payload).status_code == 402
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
+        assert response.json()["usage"]["billing_status"] == "actual"
+        assert len(calls) == 1
+
+
+def test_unsupported_or_external_attachments_fail_before_contacting_the_provider(settings):
+    with client(settings, lambda _: pytest.fail("Upstream was called")) as api:
+        assert api.post("/v1/chat/quote", headers=PAID, json=attached_payload(PAYLOAD["model"])).status_code == 400
+        payload = attached_payload()
+        payload["messages"][0]["content"][1]["image_url"]["url"] = "https://example.test/image.png"
+        assert api.post("/v1/chat/quote", headers=PAID, json=payload).status_code == 400
+        payload = attached_payload()
+        payload["messages"][0]["content"][-1]["file"]["file_data"] = "data:application/pdf;base64,YQ=="
+        assert api.post("/v1/chat/quote", headers=PAID, json=payload).status_code == 400
+
+
+@pytest.mark.parametrize(("id", "host", "native"), [
+    ("meta-llama/llama-4-scout", "api.deepinfra.com", "meta-llama/Llama-4-Scout-17B-16E-Instruct"),
+    ("deepseek/deepseek-v4-flash", "api.deepinfra.com", "deepseek-ai/DeepSeek-V4-Flash"),
+    ("deepseek/deepseek-v4-pro-0813", "api.together.ai", "deepseek-ai/DeepSeek-V4-Pro-0813"),
+    ("qwen/qwen3.8-flash", "llm-example.us-east-1.maas.aliyuncs.com", "qwen3.8-flash"),
+])
+def test_additional_catalog_models_stream_from_their_configured_providers(settings, id, host, native):
+    def endpoint(request):
+        assert request.url.host == host
+        body = json.loads(request.content)
+        assert body["model"] == native and body["max_tokens"] == 64
+        if id.startswith("qwen/"):
+            assert body["enable_thinking"] is False
+            assert body["stream_options"]["include_usage"] is True
+        usage = {**FINAL_USAGE, "prompt_tokens_details": {"cached_tokens": 0}}
+        response = frame({"model": native, "choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})
+        response += frame({"model": native, "choices": [], "usage": usage}) + "data: [DONE]\n\n"
+        return httpx.Response(200, content=response)
+
+    with client(settings, endpoint) as api:
+        payload = {**PAYLOAD, "model": id, "stream": True, "max_tokens": 64}
+        quote = get_quote(api, payload)
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
+        assert response.status_code == 200
+        assert events(response)[-1]["provider_model"] == native
+        assert events(response)[-1]["usage"]["billing_status"] == "actual"
 
 
 @pytest.mark.parametrize(("input_tokens", "input_details"), [

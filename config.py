@@ -33,6 +33,10 @@ PROVIDERS = {
     "cloudflare": Provider("https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
                            "CLOUDFLARE_API_TOKEN"),
     "nvidia": Provider("https://integrate.api.nvidia.com/v1/chat/completions", "NVIDIA_API_KEY", trial_only=True),
+    "deepinfra": Provider("https://api.deepinfra.com/v1/openai/chat/completions", "DEEPINFRA_API_KEY"),
+    "together": Provider("https://api.together.ai/v1/chat/completions", "TOGETHER_API_KEY"),
+    "alibaba": Provider("https://{workspace}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+                        "DASHSCOPE_API_KEY", stream_usage=True),
     "openrouter": Provider("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
 }
 
@@ -80,7 +84,7 @@ class Model:
             "id": self.id, "name": self.name, "context_length": self.context,
             "architecture": {
                 "modality": "text+image->text" if "image" in self.capabilities else "text->text",
-                "input_modalities": [kind for kind in ("text", "image") if kind in self.capabilities],
+                "input_modalities": [kind for kind in ("text", "image", "pdf") if kind in self.capabilities],
                 "output_modalities": ["text"],
             },
             "top_provider": {
@@ -160,6 +164,7 @@ class Settings:
             raise ValueError("Production requires a strong gateway token and a durable HTTPS ledger")
         self.keys = {name: os.getenv(provider.key_env) for name, provider in PROVIDERS.items()}
         self.cloudflare_account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
+        self.dashscope_workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")
         self.approved_free = set(env_json("GATEWAY_APPROVED_FREE_MODELS", "[]"))
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
@@ -192,6 +197,8 @@ class Settings:
         if model.retires_at and now.date().isoformat() >= model.retires_at:
             return False
         if model.provider == "cloudflare" and not re.fullmatch(r"[0-9a-fA-F]{32}", self.cloudflare_account):
+            return False
+        if model.provider == "alibaba" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", self.dashscope_workspace):
             return False
         if self.production and PROVIDERS[model.provider].trial_only:
             return False

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from decimal import localcontext
 from uuid import uuid4
 
-from pricing import CACHE_WRITES, MILLION, rates_for
+from pricing import MILLION, bound_rates, input_rate_bound, rates_for
 from protocol import GatewayError
 from validation import invalid
 
@@ -24,23 +24,23 @@ def pricing_revision(model, rates):
     return hashlib.sha256(canonical([asdict(model), rates])).hexdigest()[:32]
 
 
-def output_limit(model, body, requested):
-    if any(not isinstance(message["content"], str) for message in body["messages"]):
-        raise invalid("Quoted Sol requests require plain text messages.")
-    if "temperature" in body or "top_p" in body or not 16 <= requested <= model.max_output:
-        raise invalid("Quoted Sol requests require a supported output limit and default sampling.")
+def output_limit(model, body, requested, counted):
+    if not (16 if counted else 1) <= requested <= model.max_output:
+        raise invalid("The requested output limit is outside the quoted model's supported range.")
+    if not model.accepts_sampling and ("temperature" in body or "top_p" in body):
+        raise invalid("The quoted model requires default sampling.")
     return requested
 
 
-def quoted_price(model, tokens, output, now, settings):
-    if tokens > (model.max_input or model.context) or tokens + output > model.context:
+def quoted_price(model, tokens, output, now, settings, counted):
+    if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
         raise invalid("The quoted input and output exceed this model's limits.")
-    rates = rates_for(model, now, tokens, settings)
+    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model)
     if rates is None:
         raise GatewayError(503, "quote_unavailable", "Model pricing is temporarily unavailable.")
     # The exact input count selects the price tier. Reserve at the highest
     # applicable cached, uncached, or write rate for every input token.
-    input_rate = max(rates["input"], rates["cache_read"], *(rates[key] for key in CACHE_WRITES))
+    input_rate = input_rate_bound(rates)
     with localcontext() as context:
         context.prec = 60
         ceiling = (tokens * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
@@ -60,11 +60,12 @@ def signature(settings, key, claims, fingerprint, ceiling):
 
 
 async def issue_quote(client, settings, key, model, body, requested, clock, adapter):
-    output = output_limit(model, body, requested)
+    counter = getattr(adapter, "count_input", None)
+    output = output_limit(model, body, requested, counter is not None)
     url, headers, payload = adapter.request_for(model, body, output, settings)
-    tokens = await adapter.count_input(client, url, headers, payload)
+    tokens = await counter(client, url, headers, payload) if counter else model.max_input or model.context
     now = clock()
-    ceiling, revision = quoted_price(model, tokens, output, now, settings)
+    ceiling, revision = quoted_price(model, tokens, output, now, settings, counter is not None)
     expires = int(now.timestamp()) + QUOTE_TTL
     quote_id = uuid4().hex
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
@@ -73,21 +74,25 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
+        "input_token_basis": "provider_count" if counter else "context_limit",
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
 
 
 def verify_quote(token, settings, key, model, body, requested, budget, now, adapter):
     if not token:
-        raise GatewayError(400, "quote_required", "Request a quote before dispatching this Sol request.")
+        raise GatewayError(400, "quote_required", "Request a quote before dispatching this model.")
     match = TOKEN.fullmatch(token)
     if not match:
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     expires, tokens = int(match[1]), int(match[2])
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
-    output = output_limit(model, body, requested)
-    ceiling, revision = quoted_price(model, tokens, output, now, settings)
+    counted = hasattr(adapter, "count_input")
+    if not counted and tokens != (model.max_input or model.context):
+        raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
+    output = output_limit(model, body, requested, counted)
+    ceiling, revision = quoted_price(model, tokens, output, now, settings, counted)
     if match[3][:32] != revision:
         raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
     url, _, payload = adapter.request_for(model, body, output, settings)

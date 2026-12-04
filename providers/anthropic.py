@@ -8,6 +8,17 @@ FINISH = {
 }
 
 
+def input_part(part):
+    if part["type"] == "text":
+        return part
+    document = part["type"] == "file"
+    inline = part["file"]["file_data"] if document else part["image_url"]["url"]
+    metadata, data = inline.split(",", 1)
+    return {"type": "document" if document else "image", "source": {
+        "type": "base64", "media_type": metadata[5:].split(";", 1)[0], "data": data,
+    }}
+
+
 def request_for(model, body, output, settings):
     headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
     payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
@@ -18,14 +29,7 @@ def request_for(model, body, output, settings):
             system.append(content)
             continue
         if isinstance(content, list):
-            content = [
-                part if part["type"] == "text" else {
-                    "type": "image", "source": {
-                        "type": "base64", "media_type": part["image_url"]["url"].split(";", 1)[0][5:],
-                        "data": part["image_url"]["url"].split(",", 1)[1],
-                    },
-                } for part in content
-            ]
+            content = [input_part(part) for part in content]
         payload["messages"].append({"role": role, "content": content})
     if system:
         payload["system"] = "\n\n".join(system)

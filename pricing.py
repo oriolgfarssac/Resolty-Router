@@ -83,6 +83,10 @@ def bound_rates(model):
     return {key: max(rates.get(key, ZERO) for rates in variants) for key in PRICE_FIELDS}
 
 
+def input_rate_bound(rates):
+    return max(rates["input"], rates["cache_read"], *(rates[key] for key in CACHE_WRITES))
+
+
 def budgeted_output(model, requested, budget):
     rates = bound_rates(model)
     maximum = min(requested, model.max_output)
@@ -90,7 +94,7 @@ def budgeted_output(model, requested, budget):
         return maximum, ZERO
     if budget is None:
         return 0, ZERO
-    input_rate = max(rates["input"], rates["cache_read"], *(rates[key] for key in CACHE_WRITES))
+    input_rate = input_rate_bound(rates)
     with localcontext() as context:
         context.prec = 60
         input_bound = model.max_input or model.context

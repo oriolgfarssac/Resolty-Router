@@ -5,15 +5,34 @@ from protocol import GatewayError, read_json, sse_data
 from providers.base import Event, choice, mapping
 
 SOL_MODEL = "openai/gpt-6.2-sol"
+RESPONSES_MODELS = {SOL_MODEL: "gpt-6.2-sol", "openai/gpt-6.2-astra": "gpt-6.2-astra"}
 URL = "https://api.openai.com/v1/responses"
 
 
 def supports_quotes(model):
-    return (model.id, model.provider, model.native) == (SOL_MODEL, "openai", "gpt-6.2-sol")
+    return model.provider == "openai" and RESPONSES_MODELS.get(model.id) == model.native
+
+
+def input_part(part):
+    if part["type"] == "text":
+        return {"type": "input_text", "text": part["text"]}
+    if part["type"] == "file":
+        file = part["file"]
+        filename = file["filename"]
+        if not filename.lower().endswith(".pdf"):
+            filename += ".pdf"
+        return {"type": "input_file", "filename": filename, "file_data": file["file_data"]}
+    image = part["image_url"]
+    return {"type": "input_image", "image_url": image["url"], "detail": image.get("detail", "auto")}
 
 
 def input_payload(model, body):
-    return {"model": model.native, "input": body["messages"], "truncation": "disabled"}
+    messages = [
+        {**message, "content": [input_part(part) for part in message["content"]]}
+        if isinstance(message["content"], list) else message
+        for message in body["messages"]
+    ]
+    return {"model": model.native, "input": messages, "truncation": "disabled"}
 
 
 def request_for(model, body, output, settings):
@@ -33,7 +52,7 @@ async def count_input(client, url, headers, payload):
     # Count the identical input used by Responses, including its message boundaries.
     counting_payload = {key: payload[key] for key in ("model", "input", "truncation")}
     try:
-        response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=4)
+        response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=12)
         response.raise_for_status()
         tokens = count(response.json()["input_tokens"])
         if not tokens:
