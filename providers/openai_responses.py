@@ -7,6 +7,8 @@ from providers.base import Event, choice, mapping
 SOL_MODEL = "openai/gpt-6.2-sol"
 RESPONSES_MODELS = {SOL_MODEL: "gpt-6.2-sol", "openai/gpt-6.2-astra": "gpt-6.2-astra"}
 URL = "https://api.openai.com/v1/responses"
+CACHE_PREFIX_BYTES = 4096
+MAX_CACHE_BREAKPOINTS = 4
 
 
 def supports_quotes(model):
@@ -27,11 +29,25 @@ def input_part(part):
 
 
 def input_payload(model, body):
-    messages = [
-        {**message, "content": [input_part(part) for part in message["content"]]}
-        if isinstance(message["content"], list) else message
-        for message in body["messages"]
-    ]
+    messages = []
+    prefix_bytes = 0
+    cache_breakpoints = 0
+    last_index = len(body["messages"]) - 1
+    for index, message in enumerate(body["messages"]):
+        role, content = message["role"], message["content"]
+        if isinstance(content, list):
+            messages.append({"role": role, "content": [input_part(part) for part in content]})
+            # Leave any later multimodal prefix uncached as well.
+            cache_breakpoints = MAX_CACHE_BREAKPOINTS
+            continue
+        if index < last_index and cache_breakpoints < MAX_CACHE_BREAKPOINTS:
+            prefix_bytes += len(content.encode("utf-8"))
+            if role == "user" and prefix_bytes >= CACHE_PREFIX_BYTES:
+                content = [{"type": "input_text", "text": content,
+                            "prompt_cache_breakpoint": {"mode": "explicit"}}]
+                cache_breakpoints += 1
+                prefix_bytes = 0
+        messages.append({"role": role, "content": content})
     return {"model": model.native, "input": messages, "truncation": "disabled"}
 
 

@@ -14,7 +14,7 @@ from main import ADAPTERS, create_app
 from pricing import Usage, price_usage
 from protocol import frame
 from providers import anthropic, google, openai_compatible
-from providers.openai_responses import SOL_MODEL
+from providers.openai_responses import SOL_MODEL, request_for as openai_request
 
 TOKEN = "test-server-secret"
 PAYLOAD = {"model": "openai/gpt-4o-mini", "messages": [{"role": "user", "content": "test prompt"}]}
@@ -109,6 +109,29 @@ def test_sol_counts_final_input_and_quotes_exact_usd(settings):
 def test_sol_quote_selects_the_applicable_pricing_tier(settings, tokens, amount):
     with client(settings, lambda _: httpx.Response(200, json={"input_tokens": tokens})) as api:
         assert Decimal(get_quote(api)["max_cost_usd"]) == Decimal(amount)
+
+
+def test_sol_caches_only_reusable_text_prefixes(settings):
+    model = settings.models[SOL_MODEL]
+    reference = {"role": "user", "content": "Project reference. " * 300}
+    reply = {"role": "assistant", "content": "I reviewed the reference."}
+    current = {"role": "user", "content": "Which constraint applies?"}
+    body = {"messages": [reference, reply, current], "stream": True}
+    _, _, initial = openai_request(model, body, 2048, settings)
+    assert initial["input"][0]["content"] == [{
+        "type": "input_text", "text": reference["content"], "prompt_cache_breakpoint": {"mode": "explicit"},
+    }]
+    assert initial["input"][-1] == current
+    assert initial["prompt_cache_options"] == {"mode": "explicit", "ttl": "30m"}
+
+    _, _, continued = openai_request(model, {**body, "messages": body["messages"] + [reply, current]}, 2048, settings)
+    assert continued["input"][:3] == initial["input"]
+    _, _, short = openai_request(model, {"messages": [current], "stream": True}, 2048, settings)
+    assert short["input"] == [current]
+
+    many = [reference, reply] * 5 + [current]
+    _, _, capped = openai_request(model, {**body, "messages": many}, 2048, settings)
+    assert sum(isinstance(message["content"], list) for message in capped["input"]) == 4
 
 
 def test_sol_quotes_bind_system_instructions_and_output_limit(settings):
