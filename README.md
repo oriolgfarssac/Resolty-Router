@@ -136,7 +136,15 @@ The Gateway pins standard-tier OpenAI Responses with truncation disabled. Provid
 
 ### Resolty rollout
 
-Use the app's `RESOLTY_GATEWAY_MODEL_ALLOWLIST` and its production opt-in to select direct routes. With the new app migration applied, all paid chat models in the app catalog can use this contract when the Router advertises them and the selected provider credentials are configured. Free chat, web search and image generation use the app's OpenRouter paths.
+Release the database and Router before the app. The complete production checklist, including PowerShell and SQL verification, is under **Resolty Gateway → Production rollout** in the Resolty app repo’s `documentation.md`.
+
+| Where | What to set or apply |
+| --- | --- |
+| Production Supabase | Keep the existing Router ledger. Use [`sql/supabase_ledger.sql`](sql/supabase_ledger.sql) for a fresh ledger. Apply `20261204120000_gateway_quoted_chat_attachments.sql` from the app repo after its earlier Gateway migrations. |
+| Router Vercel Production | Set `GATEWAY_ENV=production`, `GATEWAY_API_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `OPENAI_API_KEY`. Deploy the attachment-capable Router, then check authenticated `/v1/models` for `openai/gpt-6.2-sol` with `text`, `image`, and `pdf` inputs. |
+| App Vercel Production | Set `APP_URL=https://app.resolty.com`, `RESOLTY_GATEWAY_URL=https://resoltyrouter.vercel.app`, `RESOLTY_GATEWAY_TOKEN` to the exact Router token, `RESOLTY_GATEWAY_MODEL_ALLOWLIST=openai/gpt-6.2-sol`, and `RESOLTY_GATEWAY_PRODUCTION_ENABLED=true`. Deploy the updated app. |
+
+After the Sol smoke test, add the other provider keys on the Router, verify each model in `/v1/models`, and add its ID to the app’s comma-separated allowlist. Built-in paid models with a configured key are already enabled through the Router unless disabled explicitly. `GATEWAY_ENABLE_MODELS` is needed for registry entries that ship disabled. Free chat, web search, and image generation use the app's OpenRouter paths.
 
 ### Wallet flow
 
