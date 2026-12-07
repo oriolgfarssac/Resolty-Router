@@ -25,6 +25,8 @@ FINAL_USAGE = {
     "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15,
     "prompt_tokens_details": {"cached_tokens": 2}, "completion_tokens_details": {"reasoning_tokens": 1},
 }
+PDF_TOOL = {"title": "Planificació", "sections": [{"heading": "Introducció", "paragraphs": ["Bon dia."],
+            "bullets": [], "table": [], "page_break": False}]}
 
 
 @pytest.fixture
@@ -73,6 +75,137 @@ def get_quote(api, payload=SOL, headers=PAID):
     response = api.post("/v1/chat/quote", headers=headers, json=payload)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+@pytest.mark.parametrize("arguments, expected_file", [(PDF_TOOL, True), ({"title": "Incomplete"}, False)])
+def test_sol_document_quote_stream_and_settlement(settings, arguments, expected_file):
+    seen = []
+
+    def endpoint(request):
+        body = json.loads(request.content)
+        seen.append((request.url.path, body))
+        assert body["tools"][0]["name"] == "generate_pdf" and body["parallel_tool_calls"] is False
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 130})
+        response = {
+            "id": "resp-artifact", "model": "gpt-6.2-sol", "status": "completed",
+            "usage": {"input_tokens": 130, "output_tokens": 80,
+                      "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+            "output": [{"type": "function_call", "name": "generate_pdf", "arguments": json.dumps(arguments)}],
+        }
+        return httpx.Response(200, content=frame({"type": "response.completed", "response": response}))
+
+    with client(settings, endpoint) as api:
+        body = {**SOL, "artifact_tool": "generate_pdf"}
+        quote = get_quote(api, body)
+        headers = quote_headers(quote)
+        changed = api.post("/v1/chat/completions", headers=headers, json={**body, "artifact_tool": "generate_docx"})
+        assert changed.status_code == 409
+        result = api.post("/v1/chat/completions", headers=headers, json=body)
+        messages = events(result)
+        artifacts = [event["artifact"] for event in messages if "artifact" in event]
+        assert bool(artifacts) == expected_file
+        if expected_file:
+            assert artifacts[0]["base64"].startswith("JVBERi0")
+            assert artifacts[0]["mime"] == "application/pdf"
+        else:
+            assert messages[-1]["error"]["type"] == "artifact_generation_failed"
+        assert [event["usage"]["billing_status"] for event in messages if "usage" in event] == ["actual"]
+        replay = api.post("/v1/chat/completions", headers=headers, json=body)
+        assert replay.status_code == 409
+        trace = api.get("/v1/generation", params={"id": result.headers["X-Request-ID"]}, headers=AUTH).json()["data"]
+        assert trace["artifact_tool"] == "generate_pdf" and trace["artifact_count"] == int(expected_file)
+        assert len(seen) == 2 and seen[0][1]["tool_choice"] == seen[1][1]["tool_choice"]
+
+
+@pytest.mark.parametrize("provider, model", [
+    ("anthropic", "anthropic/claude-sonnet-5.5"), ("google", "google/gemini-3.8-flash"),
+    ("mistral", "mistralai/mistral-small-2603"), ("groq", "openai/gpt-oss-20b"),
+    ("deepseek", "deepseek/deepseek-v4.1-flash"), ("alibaba", "qwen/qwen3.8-flash"),
+])
+def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkeypatch):
+    if provider == "deepseek":
+        monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 7, 12, tzinfo=timezone.utc))
+    arguments = {"title": "Nota", "text": "Dilluns"}
+
+    def endpoint(request):
+        payload = json.loads(request.content)
+        assert payload["tools"]
+        if provider == "anthropic":
+            assert payload["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
+            assert payload["tools"][0]["strict"] is True
+            frames = [
+                {"type": "message_start", "message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 20}}},
+                {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "name": "generate_text_file", "input": {}}},
+                {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(arguments)}},
+                {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 25}},
+                {"type": "message_stop"},
+            ]
+        elif provider == "google":
+            frames = [{"candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"functionCall": {"name": "generate_text_file", "args": arguments}}]}}],
+                "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 25}}]
+        else:
+            encoded = json.dumps(arguments)
+            assert payload["tool_choice"]["function"]["name"] == "generate_text_file"
+            if provider == "deepseek":
+                assert payload["thinking"] == {"type": "disabled"}
+            if provider == "alibaba":
+                assert payload["enable_thinking"] is False
+            frames = [
+                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "generate_text_file",
+                  "arguments": encoded[:10]}}]}, "finish_reason": None}]},
+                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": encoded[10:]}}]},
+                  "finish_reason": "tool_calls"}], "usage": FINAL_USAGE},
+            ]
+        return httpx.Response(200, content="".join(map(frame, frames)) + "data: [DONE]\n\n")
+
+    with client(settings, endpoint) as api:
+        body = {**SOL, "model": model, "artifact_tool": "generate_text_file"}
+        result = api.post("/v1/chat/completions", headers=quote_headers(get_quote(api, body)), json=body)
+        assert result.status_code == 200
+        chunks = events(result)
+        assert chunks[-1]["artifact"]["name"] == "nota.txt"
+        assert next(row["usage"] for row in chunks if "usage" in row)["billing_status"] == "actual"
+
+
+def test_protected_availability_probes_are_cached_and_never_treat_metadata_as_inference(settings):
+    calls = []
+
+    def endpoint(request):
+        calls.append(request)
+        if request.url.host == "api.openai.com":
+            return httpx.Response(200, json={"id": request.url.path.rsplit("/", 1)[-1]})
+        if request.url.host == "api.deepseek.com":
+            return httpx.Response(200, json={"is_available": False})
+        return httpx.Response(401)
+
+    with client(settings, endpoint) as api:
+        assert api.get("/internal/availability?refresh=true").status_code == 401
+        listed = api.get("/v1/models", headers=AUTH).json()["data"]
+        assert next(model for model in listed if model["id"] == SOL_MODEL)["availability"] == "unverified"
+        assert calls == []
+        statuses = api.get("/internal/availability?refresh=true", headers=AUTH).json()["data"]
+        initial = len(calls)
+        assert statuses[SOL_MODEL]["status"] == "metadata_accessible"
+        assert statuses["anthropic/claude-haiku-5.5"]["status"] == "credential_invalid"
+        assert statuses["deepseek/deepseek-v4.1-flash"]["status"] == "provider_billing_unavailable"
+        assert statuses["meta-llama/llama-4-scout"]["status"] == "unverified"
+        api.get("/internal/availability?refresh=true", headers=AUTH)
+        assert len(calls) == initial
+
+
+def test_quote_preflight_distinguishes_budget_pressure_and_counted_input_reduction(settings):
+    with client(settings, lambda _: httpx.Response(200, json={"input_tokens": 130})) as api:
+        payload = {**SOL, "max_tokens": 16, "artifact_tool": "generate_pdf"}
+        squeezed = get_quote(api, payload, {**PAID, "X-Resolty-Budget-USD": "0.0007"})
+        status = squeezed["budget_preflight"]
+        assert status["fits"] is False
+        assert status["estimated_input_tokens_to_remove"] == 22
+        assert status["suggestions"][0] == "reduce_input"
+        near = get_quote(api, payload, {**PAID, "X-Resolty-Budget-USD": "0.0009"})
+        assert near["budget_preflight"]["fits"] is True
+        assert near["budget_preflight"]["consumes_most_of_budget"] is True
 
 
 def quote_headers(quote, headers=PAID):

@@ -38,8 +38,12 @@ def upstream_error(response):
         return GatewayError(429, "provider_rate_limited", "The provider rate limit or quota was reached.", headers, True)
     if status in {400, 413, 422}:
         return GatewayError(400, "provider_rejected", "The provider rejected the request parameters or context.", safe_release=True)
-    if status in {401, 402, 403, 404}:
-        return GatewayError(503, "provider_unavailable", "The provider is unavailable for this model.", safe_release=True)
+    if status == 401:
+        return GatewayError(503, "provider_authentication_failed", "The provider rejected the Router credential.", safe_release=True)
+    if status == 402:
+        return GatewayError(503, "provider_billing_unavailable", "Provider billing is unavailable for this model.", safe_release=True)
+    if status in {403, 404}:
+        return GatewayError(503, "provider_model_access_denied", "The provider did not grant access to this model.", safe_release=True)
     return GatewayError(502, "provider_error", "The provider could not complete the request.")
 
 

@@ -4,6 +4,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from config import MODEL_ID, money
+from artifact_tools import TOOLS
 from protocol import GatewayError, read_json
 
 IMAGE = re.compile(r"^data:image/(?:jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)$")
@@ -11,7 +12,7 @@ PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n", "transforms", "plugins"}
+          "top_p", "usage", "stream_options", "n", "transforms", "plugins", "artifact_tool"}
 
 
 def invalid(message):
@@ -99,6 +100,11 @@ def validate(data):
         raise invalid("A user message is required.")
 
     body = {"messages": messages, "stream": stream}
+    if "artifact_tool" in data:
+        tool = data["artifact_tool"]
+        if not isinstance(tool, str) or tool not in TOOLS or not stream:
+            raise invalid("Select one supported artifact tool with streaming enabled.")
+        body["artifact_tool"] = tool
     for key, maximum in (("temperature", 2), ("top_p", 1)):
         if key in data:
             value = data[key]

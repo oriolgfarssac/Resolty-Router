@@ -341,6 +341,7 @@
   },
   {
     "id": "groq/gpt-oss-20b:free",
+    "creator": "openai",
     "provider": "groq",
     "native": "openai/gpt-oss-20b",
     "name": "GPT-OSS 20B on Groq (Free plan)",
@@ -367,6 +368,7 @@
   },
   {
     "id": "cloudflare/gpt-oss-20b:free",
+    "creator": "openai",
     "provider": "cloudflare",
     "native": "@cf/openai/gpt-oss-20b",
     "name": "GPT-OSS 20B on Workers AI (Free plan)",
@@ -391,6 +393,7 @@
   },
   {
     "id": "nvidia/llama-3.1-8b-instruct:free",
+    "creator": "meta-llama",
     "provider": "nvidia",
     "native": "meta/llama-3.1-8b-instruct",
     "name": "Llama 3.1 8B Instruct (NIM trial)",

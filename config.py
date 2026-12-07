@@ -73,6 +73,19 @@ class Model:
     max_input: int | None = None
     thinking_bound: int = 0
     retires_at: str | None = None
+    creator: str | None = None
+
+    @property
+    def model_creator(self):
+        return self.creator or self.id.split("/", 1)[0]
+
+    @property
+    def artifact_support(self):
+        return self.tier == "paid" and (
+            self.provider in {"anthropic", "google", "mistral", "deepseek", "alibaba"}
+            or self.provider == "openai" and self.native in {"gpt-6.2-sol", "gpt-6.2-astra"}
+            or self.provider == "groq" and self.native == "openai/gpt-oss-20b"
+        )
 
     def catalog_entry(self, rates):
         from pricing import MILLION
@@ -100,8 +113,19 @@ class Model:
                 "input_cache_write": str(rates["cache_write_5m"] / MILLION),
                 "input_cache_write_1h": str(rates["cache_write_1h"] / MILLION),
             },
-            "provider": self.provider, "tier": self.tier, "pricing_source": self.source,
+            "provider": self.provider, "model_creator": self.model_creator, "tier": self.tier, "pricing_source": self.source,
             "pricing_version": self.version, "pricing_updated": self.updated,
+            "capabilities": {
+                "tool_calling": self.artifact_support,
+                "document_generation": self.artifact_support,
+                "spreadsheet_generation": self.artifact_support,
+                "charts": self.artifact_support,
+                "structured_output": False,
+                "web_search": False,
+                "image_generation": False,
+                "image_editing": False,
+                "multimodal_input": "image" in self.capabilities or "pdf" in self.capabilities,
+            },
         }
 
     @property
@@ -190,24 +214,27 @@ class Settings:
             raise ValueError("Invalid gateway limits")
 
     def usable(self, model, now):
-        if model.id in self.disabled_models or not (model.enabled or model.id in self.enabled_models):
-            return False
-        if not model.pricing or not self.keys[model.provider]:
-            return False
+        return self.configuration_status(model, now) == "configured"
+
+    def configuration_status(self, model, now):
         if model.retires_at and now.date().isoformat() >= model.retires_at:
-            return False
+            return "model_deprecated"
+        if model.id in self.disabled_models or not (model.enabled or model.id in self.enabled_models):
+            return "model_disabled"
+        if not model.pricing or not self.keys[model.provider]:
+            return "credential_missing" if not self.keys[model.provider] else "pricing_unavailable"
         if model.provider == "cloudflare" and not re.fullmatch(r"[0-9a-fA-F]{32}", self.cloudflare_account):
-            return False
+            return "configuration_incomplete"
         if model.provider == "alibaba" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", self.dashscope_workspace):
-            return False
+            return "configuration_incomplete"
         if self.production and PROVIDERS[model.provider].trial_only:
-            return False
+            return "model_disabled"
         if model.tier == "free":
             if self.production and model.id not in self.approved_free:
-                return False
+                return "model_disabled"
             if model.provider in {"groq", "cloudflare"} and model.provider not in self.free_plan_providers:
-                return False
+                return "model_disabled"
         elif model.provider in self.free_plan_providers:
-            return False
-        return True
+            return "model_disabled"
+        return "configured"
 

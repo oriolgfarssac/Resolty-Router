@@ -1,7 +1,8 @@
 import httpx
 
+from artifact_tools import tool_schema
 from pricing import Usage, count
-from protocol import GatewayError, read_json, sse_data
+from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
 
 SOL_MODEL = "openai/gpt-6.2-sol"
@@ -61,14 +62,21 @@ def request_for(model, body, output, settings):
         "service_tier": "default",
         "prompt_cache_options": {"mode": "explicit", "ttl": "30m"},
     }
+    if name := body.get("artifact_tool"):
+        payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
+                       tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
     return URL, headers, payload
 
 
 async def count_input(client, url, headers, payload):
     # Count the identical input used by Responses, including its message boundaries.
     counting_payload = {key: payload[key] for key in ("model", "input", "truncation")}
+    if "tools" in payload:
+        counting_payload.update({key: payload[key] for key in ("tools", "tool_choice", "parallel_tool_calls")})
     try:
         response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=12)
+        if response.status_code in {401, 402, 403, 404, 429}:
+            raise upstream_error(response)
         response.raise_for_status()
         tokens = count(response.json()["input_tokens"])
         if not tokens:
@@ -143,8 +151,10 @@ async def stream(response, _):
             yield Event({"choices": [choice("delta", {field: data["delta"]})]})
         elif kind in {"response.completed", "response.incomplete"}:
             result = data["response"]
+            calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
+                     if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result))
+                        usage_from(result), tool_calls=calls)
             yield Event(terminal=True)
             return
         elif kind in {"error", "response.failed"}:

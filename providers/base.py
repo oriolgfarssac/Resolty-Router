@@ -9,6 +9,7 @@ class Event:
     payload: dict[str, Any] | None = None
     usage: Usage | None = None
     terminal: bool = False
+    tool_calls: list[tuple[str, str]] | None = None
 
 
 def mapping(value):

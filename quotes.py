@@ -3,7 +3,7 @@ import hmac
 import json
 import re
 from dataclasses import asdict
-from decimal import localcontext
+from decimal import Decimal, ROUND_CEILING, localcontext
 from uuid import uuid4
 
 from pricing import MILLION, bound_rates, input_rate_bound, rates_for
@@ -59,7 +59,7 @@ def signature(settings, key, claims, fingerprint, ceiling):
     ), "sha256").hex()
 
 
-async def issue_quote(client, settings, key, model, body, requested, clock, adapter):
+async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None):
     counter = getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     url, headers, payload = adapter.request_for(model, body, output, settings)
@@ -70,13 +70,34 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     quote_id = uuid4().hex
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     claims = f"{expires}.{tokens}.{revision}{quote_id}"
-    return {
+    response = {
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
         "input_token_basis": "provider_count" if counter else "context_limit",
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
+    if available is not None:
+        response["budget_preflight"] = budget_preflight(model, tokens, now, settings, ceiling, available, counter is not None)
+    return response
+
+
+def budget_preflight(model, tokens, now, settings, ceiling, available, counted):
+    fits = available >= ceiling
+    advice = []
+    reduction = None
+    if not fits:
+        advice = ["reduce_output_limit", "choose_a_lower_cost_compatible_model"]
+        if counted:
+            rate = input_rate_bound(rates_for(model, now, tokens, settings))
+            with localcontext() as context:
+                context.prec = 60
+                needed = int(((ceiling - available) * MILLION / rate).to_integral_value(rounding=ROUND_CEILING))
+            if 0 < needed < tokens:
+                reduction = needed
+                advice.insert(0, "reduce_input")
+    return {"fits": fits, "consumes_most_of_budget": fits and ceiling >= available * Decimal("0.8"),
+            "estimated_input_tokens_to_remove": reduction, "suggestions": advice}
 
 
 def verify_quote(token, settings, key, model, body, requested, budget, now, adapter):

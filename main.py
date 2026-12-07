@@ -16,8 +16,9 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, Settings
+from artifact_tools import ArtifactError, render
 from ledger import MemoryLedger, SupabaseLedger
-from monitoring import ProviderStatus
+from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
@@ -100,6 +101,8 @@ class Inference:
         self.upstream_model = None
         self.closed = False
         self.dispatched = False
+        self.artifact = None
+        self.artifact_error = None
 
     @property
     def info(self):
@@ -125,6 +128,11 @@ class Inference:
         self.response = await self.gateway.client.send(request, stream=True)
         self.gateway.status.note(self.model.provider, self.response)
         if not self.response.is_success:
+            code = self.response.status_code
+            observed = AVAILABILITY_ERRORS.get(code, "provider_temporarily_unavailable" if code >= 500 else None)
+            if observed:
+                self.gateway.status.observe_model(self.model, observed, "inference",
+                                                  authenticated=False if code == 401 else None)
             raise upstream_error(self.response)
         request_id = normalize_id(self.response.headers.get("x-request-id") or self.response.headers.get("request-id"))
         if request_id:
@@ -195,12 +203,17 @@ class Inference:
                 billing["observed_cost"] = billing["cost"]
                 billing["cost"] = billing["cost_source"] = None
                 LOG.error("Provider cost exceeded the admitted ceiling for %s (%s)", self.record["id"], self.model.provider)
+            elif status == "actual":
+                self.gateway.status.observe_model(self.model, "operational", "inference",
+                                                  authenticated=True, model_access=True, billing_available=True)
             usage = {**self.usage.openai(billing["cost"]), **billing}
             await self.gateway.ledger.update(self.record["id"], {
                 "state": "finished", "billing": billing, "usage": usage,
                 "finish_reason": self.finish_reason, "stream_complete": completed,
                 "upstream_dispatched": self.dispatched,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
+                **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
+                   if "artifact_tool" in self.body else {}),
             })
             return usage
 
@@ -229,7 +242,11 @@ class Inference:
         parser = self.adapter.stream(self.response, self.model.provider)
         terminal = False
         error = None
+        tool = self.body.get("artifact_tool")
+        calls = []
         try:
+            if tool:
+                yield frame({**self.info, "artifact_progress": "generating"})
             while True:
                 try:
                     async with asyncio.timeout_at(self.deadline):
@@ -237,14 +254,32 @@ class Inference:
                         await self.observe(event)
                 except StopAsyncIteration:
                     break
+                if tool and event.tool_calls:
+                    calls.extend(event.tool_calls[:2])
+                    if len(calls) > 2:
+                        calls = calls[:2]
                 if event.terminal:
                     terminal = True
                     break
                 choices = (event.payload or {}).get("choices")
                 if choices:
+                    if tool:
+                        choices = [{**choice, "delta": {}} for choice in choices]
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:
                 raise ValueError("Incomplete provider stream")
+            if tool:
+                yield frame({**self.info, "artifact_progress": "rendering"})
+                try:
+                    if len(calls) != 1 or calls[0][0] != tool or self.finish_reason not in {"stop", "tool_calls"}:
+                        raise ArtifactError("The model did not return one complete document.")
+                    async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time() + 8)):
+                        self.artifact = await anyio.to_thread.run_sync(
+                            render, tool, calls[0][1], abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
+                        )
+                except Exception as exc:
+                    self.artifact_error = "artifact_generation_failed"
+                    LOG.warning("Artifact rendering failed for %s (%s)", self.record["id"], type(exc).__name__)
         except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, AttributeError, GatewayError) as exc:
             error = inference_error(exc)
         finally:
@@ -258,6 +293,11 @@ class Inference:
             yield frame({**error.payload(), **self.info})
         if usage is not None:
             yield frame(self.response_payload([], usage))
+        if self.artifact_error:
+            failure = GatewayError(422, self.artifact_error, "The file could not be generated. Try a shorter or simpler document.")
+            yield frame({**failure.payload(), **self.info})
+        if self.artifact is not None and error is None:
+            yield frame({**self.info, "artifact": self.artifact})
         yield "data: [DONE]\n\n"
 
 
@@ -286,6 +326,7 @@ class Gateway:
         self.settings = settings
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
+        self.renderer_slots = anyio.CapacityLimiter(2)
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -299,7 +340,7 @@ class Gateway:
             raise invalid("Provide up to four explicit fallback model identifiers.")
         started = utcnow()
         settings = self.settings
-        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS
+        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS or "artifact_tool" in body
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
@@ -342,6 +383,8 @@ class Gateway:
             if media - set(model.capabilities):
                 failure = invalid(MEDIA_UNSUPPORTED)
                 continue
+            if "artifact_tool" in body and not model.artifact_support:
+                raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
             if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
                 failure = invalid("This model does not accept gateway sampling overrides.")
                 continue
@@ -364,10 +407,11 @@ class Gateway:
                 continue
             record = {
                 "id": request_id, "key": key, "fingerprint": fingerprint, "model": model.id,
-                "provider": model.provider, "requested_model": model_id, "ceiling": str(ceiling),
+                "provider": model.provider, "model_creator": model.model_creator, "requested_model": model_id, "ceiling": str(ceiling),
                 "authorized_budget_usd": budget_text,
                 "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
                 "timeout": settings.timeout,
+                **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
                 **quote_fields,
             }
             admitted = await self.ledger.claim(
@@ -416,6 +460,12 @@ def generation_data(record):
         "observed_cost": usage.get("observed_cost"), "billing_status": status,
         "cost_source": usage.get("cost_source"), "pricing_version": record["pricing"]["version"],
         "quote_id": record.get("quote_id"),
+        "model_creator": record.get("model_creator") or record["pricing"].get("creator") or record["model"].split("/", 1)[0],
+        "routing_service": "gateway", "inference_route": "brokered" if record["provider"] == "openrouter" else "direct",
+        "requested_model": record.get("requested_model"),
+        "fallback_used": record["model"] != record.get("requested_model", record["model"]),
+        "artifact_tool": record.get("artifact_tool"), "artifact_count": record.get("artifact_count", 0),
+        "artifact_error": record.get("artifact_error"),
         "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
         "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
     }
@@ -458,10 +508,12 @@ def create_app(settings=None, *, transport=None, ledger=None):
 
     @app.get("/v1/models", dependencies=[Depends(authorized)])
     async def models(request: Request):
-        settings = request.app.state.gateway.settings
+        gateway = request.app.state.gateway
+        settings = gateway.settings
         now = utcnow()
         data = [
-            model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model))
+            {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
+             "availability": gateway.status.model_status(model, now)["status"]}
             for model in settings.models.values() if settings.usable(model, now)
         ]
         return JSONResponse({"object": "list", "data": data}, headers=HEADERS)
@@ -493,6 +545,12 @@ def create_app(settings=None, *, transport=None, ledger=None):
         gateway = request.app.state.gateway
         return JSONResponse({"data": await gateway.status.overview(gateway.ledger)}, headers=HEADERS)
 
+    @app.get("/internal/availability", dependencies=[Depends(authorized)])
+    async def availability(request: Request, refresh: bool = False):
+        gateway = request.app.state.gateway
+        return JSONResponse({"data": await gateway.status.model_diagnostics(utcnow(), refresh),
+                             "vercel_ai_gateway": "integration_not_implemented"}, headers=HEADERS)
+
     @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
     async def quote(request: Request):
         gateway = request.app.state.gateway
@@ -510,7 +568,10 @@ def create_app(settings=None, *, transport=None, ledger=None):
             raise invalid("Free models do not require a wallet quote.")
         if media - set(model.capabilities):
             raise invalid(MEDIA_UNSUPPORTED)
-        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model))
+        if "artifact_tool" in body and not model.artifact_support:
+            raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
+        available = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
+        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model), available)
         return JSONResponse(data, headers=HEADERS)
 
     @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])

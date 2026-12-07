@@ -1,5 +1,6 @@
+from artifact_tools import MAX_ARGUMENTS, tool_schema
 from pricing import Usage, count
-from protocol import read_json, sse_data
+from protocol import encode, read_json, sse_data
 from providers.base import Event, choice, mapping
 
 FINISH = {
@@ -31,6 +32,13 @@ def request_for(model, body, output, settings):
         if isinstance(content, list):
             content = [input_part(part) for part in content]
         payload["messages"].append({"role": role, "content": content})
+    if name := body.get("artifact_tool"):
+        tool = tool_schema(name)
+        payload["tools"] = [{"name": name, "description": tool["description"], "input_schema": tool["parameters"],
+                             "strict": True}]
+        # Sonnet 5.5 rejects forced tool choice even with adaptive thinking.
+        payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+        system.append(f"Use {name} exactly once to create the requested file. Put the complete file content in the tool arguments.")
     if system:
         payload["system"] = "\n\n".join(system)
     # Anthropic accepts either sampling control, with availability depending on the model.
@@ -70,6 +78,7 @@ def complete(data, _):
 
 async def stream(response, _):
     raw_usage = {}
+    tool_inputs = {}
     async for raw in sse_data(response):
         data = read_json(raw)
         kind = data.get("type")
@@ -80,6 +89,12 @@ async def stream(response, _):
                          "choices": [choice("delta", {"role": "assistant"})]}, usage_from(raw_usage))
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
+            if delta.get("type") == "tool_use" and len(tool_inputs) < 2:
+                tool_inputs[data["index"]] = (delta.get("name"), "", delta.get("input", {}))
+            if delta.get("type") == "input_json_delta" and data.get("index") in tool_inputs:
+                name, arguments, initial = tool_inputs[data["index"]]
+                if len(arguments) <= MAX_ARGUMENTS:
+                    tool_inputs[data["index"]] = (name, arguments + delta["partial_json"][:MAX_ARGUMENTS + 1], initial)
             fields = {dst: delta[src] for src, dst in (("text", "content"), ("thinking", "reasoning"))
                       if isinstance(delta.get(src), str) and delta[src]}
             if fields:
@@ -89,7 +104,8 @@ async def stream(response, _):
             reason = FINISH.get(mapping(data.get("delta")).get("stop_reason"))
             yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage))
         elif kind == "message_stop":
-            yield Event(terminal=True)
+            yield Event(terminal=True, tool_calls=[(name, arguments or encode(initial))
+                                                   for name, arguments, initial in tool_inputs.values()])
             return
         elif kind == "error":
             raise ValueError("Anthropic stream error")

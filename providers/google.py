@@ -1,5 +1,8 @@
+import json
+
+from artifact_tools import tool_schema
 from pricing import Usage, count
-from protocol import read_json, sse_data
+from protocol import invalid_constant, sse_data
 from providers.base import Event, choice, mapping
 
 FINISH = {
@@ -35,6 +38,11 @@ def request_for(model, body, output, settings):
     if system:
         payload["systemInstruction"] = {"parts": system}
     payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low", "includeThoughts": True}
+    if name := body.get("artifact_tool"):
+        tool = tool_schema(name)
+        payload["tools"] = [{"functionDeclarations": [{"name": name, "description": tool["description"],
+                                                        "parametersJsonSchema": tool["parameters"]}]}]
+        payload["toolConfig"] = {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [name]}}
     return url, headers, payload
 
 
@@ -55,8 +63,12 @@ def translate(data, key):
     if data.get("error"):
         raise ValueError("Gemini provider error")
     choices = []
+    calls = []
     for item in data.get("candidates", []):
         parts = mapping(item.get("content")).get("parts", [])
+        if key == "delta":
+            calls.extend((part["functionCall"].get("name"), json.dumps(part["functionCall"].get("args", {})))
+                         for part in parts if isinstance(part.get("functionCall"), dict))
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         thinking = "".join(p.get("text", "") for p in parts if p.get("thought"))
         message = {"role": "assistant"}
@@ -69,7 +81,7 @@ def translate(data, key):
         choices.append(choice(key, {"role": "assistant", "content": ""}, "content_filter"))
     finished = any(item["finish_reason"] for item in choices)
     return Event({"id": data.get("responseId"), "model": data.get("modelVersion"), "choices": choices},
-                 usage_from(mapping(data.get("usageMetadata")), finished), key == "message")
+                 usage_from(mapping(data.get("usageMetadata")), finished), key == "message", tool_calls=calls)
 
 
 def complete(data, _):
@@ -79,7 +91,9 @@ def complete(data, _):
 async def stream(response, _):
     finished = False
     async for raw in sse_data(response):
-        event = translate(read_json(raw), "delta")
+        if raw == "[DONE]":
+            break
+        event = translate(json.loads(raw, parse_constant=invalid_constant), "delta")
         finished |= any(item["finish_reason"] for item in event.payload["choices"])
         yield event
     if finished:

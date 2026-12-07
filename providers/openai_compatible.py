@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from artifact_tools import MAX_ARGUMENTS, tool_schema
 from config import PROVIDERS
 from pricing import Usage, bound_rates, count, reported_money
 from protocol import read_json, sse_data
@@ -16,7 +17,8 @@ def request_for(model, body, output, settings):
         url = url.format(account=settings.cloudflare_account)
     if model.provider == "alibaba":
         url = url.format(workspace=settings.dashscope_workspace)
-    payload = {**body, "model": model.native, spec.cap_field: output}
+    payload = {key: value for key, value in body.items() if key != "artifact_tool"}
+    payload.update({"model": model.native, spec.cap_field: output})
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
     if model.provider == "openai":
@@ -25,6 +27,13 @@ def request_for(model, body, output, settings):
             payload["prompt_cache_options"] = {"ttl": "30m", "mode": "explicit"}
     if model.provider == "mistral":
         payload["service_tier"] = "standard_only"
+    if name := body.get("artifact_tool"):
+        payload.update(tools=[{"type": "function", "function": tool_schema(name)}],
+                       tool_choice={"type": "function", "function": {"name": name}})
+        if model.provider == "deepseek":
+            payload["thinking"] = {"type": "disabled"}
+        else:
+            payload["parallel_tool_calls"] = False
     if model.provider == "xai":
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
@@ -127,9 +136,10 @@ def complete(data, provider):
 
 
 async def stream(response, provider):
+    tool_calls = {}
     async for raw in sse_data(response):
         if raw.strip() == "[DONE]":
-            yield Event(terminal=True)
+            yield Event(terminal=True, tool_calls=list(tool_calls.values()))
             return
         data = read_json(raw)
         if data.get("error"):
@@ -138,6 +148,16 @@ async def stream(response, provider):
         for item in data.get("choices") or []:
             if item.get("error") or item.get("finish_reason") in ERROR_FINISH:
                 raise ValueError("Provider stream error")
-            choices.append({**item, "delta": normalize_content(item.get("delta") or {})})
+            delta = normalize_content(item.get("delta") or {})
+            for part in delta.pop("tool_calls", []) or []:
+                index = part.get("index")
+                if type(index) is not int or index not in (0, 1):
+                    raise ValueError("Invalid streamed tool call index")
+                function = mapping(part.get("function"))
+                name, arguments = tool_calls.get(index, ("", ""))
+                if len(arguments) <= MAX_ARGUMENTS:
+                    tool_calls[index] = (name + function.get("name", "")[:101],
+                                         arguments + function.get("arguments", "")[:MAX_ARGUMENTS + 1])
+            choices.append({**item, "delta": delta})
         yield Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
                     usage_from(data, provider))

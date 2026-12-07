@@ -4,6 +4,7 @@ import re
 import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
 
 import httpx
 
@@ -27,6 +28,18 @@ LIMIT_PATTERN = (
     "anthropic-ratelimit-requests-reset", "anthropic-ratelimit-tokens-limit",
     "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset",
 )
+METADATA_URL = {
+    "openai": "https://api.openai.com/v1/models/",
+    "anthropic": "https://api.anthropic.com/v1/models/",
+    "google": "https://generativelanguage.googleapis.com/v1beta/models/",
+    "mistral": "https://api.mistral.ai/v1/models/",
+    "groq": "https://api.groq.com/openai/v1/models/",
+}
+AVAILABILITY_ERRORS = {
+    401: "credential_invalid", 402: "provider_billing_unavailable",
+    403: "model_access_denied", 404: "model_access_denied", 429: "provider_rate_limited",
+}
+CHECK_TTL = 120
 
 
 async def json_get(client, url, key, *, params=None, headers=None):
@@ -49,6 +62,72 @@ class ProviderStatus:
         self.headers = {}
         self.cooldowns = {}
         self.low_balance_alerts = set()
+        self.availability = {}
+        self.probe_lock = asyncio.Lock()
+        self.probes = asyncio.Semaphore(5)
+
+    def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
+        checked = datetime.now(timezone.utc)
+        self.availability[model.id] = (time.monotonic() + CHECK_TTL, {
+            "status": status, "evidence": evidence, "checked_at": checked.isoformat(),
+            "authenticated": authenticated, "model_access": model_access, "billing_available": billing_available,
+        })
+
+    def model_status(self, model, now):
+        configured = self.settings.configuration_status(model, now)
+        if configured != "configured":
+            return {"status": configured}
+        cached = self.availability.get(model.id)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        return {"status": "unverified"}
+
+    async def probe_model(self, model, now):
+        if self.model_status(model, now)["status"] != "unverified":
+            return
+        url = METADATA_URL.get(model.provider)
+        if not url and model.provider != "deepseek":
+            return
+        key = self.settings.keys[model.provider]
+        headers = {"Authorization": f"Bearer {key}"}
+        if model.provider == "anthropic":
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        elif model.provider == "google":
+            headers = {"x-goog-api-key": key}
+        if url:
+            url += quote(model.native, safe="")
+        else:
+            url = BALANCE_CONFIG["deepseek"][0]
+        try:
+            async with self.probes:
+                response = await self.client.get(url, headers=headers, timeout=4)
+            if response.is_success:
+                data = read_json(response.content)
+                if model.provider == "deepseek":
+                    billing = mapping(data).get("is_available")
+                    status = "provider_billing_unavailable" if billing is False else "metadata_accessible"
+                    self.observe_model(model, status, "billing_api", authenticated=True,
+                                       billing_available=billing if isinstance(billing, bool) else None)
+                    return
+                reported_id = mapping(data).get("name") if model.provider == "google" else mapping(data).get("id")
+                if reported_id in {model.native, "models/" + model.native}:
+                    self.observe_model(model, "metadata_accessible", "model_metadata", authenticated=True)
+                    return
+            status = AVAILABILITY_ERRORS.get(response.status_code, "provider_temporarily_unavailable")
+            self.observe_model(model, status, "model_metadata",
+                               authenticated=False if response.status_code == 401 else None)
+        except (httpx.HTTPError, ValueError):
+            self.observe_model(model, "provider_temporarily_unavailable", "model_metadata")
+
+    async def model_diagnostics(self, now, refresh):
+        if refresh:
+            async with self.probe_lock:
+                await asyncio.gather(*(self.probe_model(model, now) for model in self.settings.models.values()))
+        return {model.id: {
+            "provider": model.provider, "native_model": model.native,
+            "credential_configured": bool(self.settings.keys[model.provider]),
+            **self.model_status(model, now),
+        } for model in self.settings.models.values()}
 
     def note(self, provider, response):
         limits = {key: response.headers[key] for key in LIMIT_PATTERN if key in response.headers
