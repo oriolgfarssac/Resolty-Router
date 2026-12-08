@@ -129,7 +129,12 @@ class Inference:
         )
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         self.dispatched = True
-        self.response = await self.gateway.client.send(request, stream=True)
+        try:
+            self.response = await self.gateway.client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            # No connection was established for the upstream request.
+            self.dispatched = False
+            raise
         self.gateway.status.note(self.model.provider, self.response)
         if not self.response.is_success:
             code = self.response.status_code
@@ -176,7 +181,7 @@ class Inference:
             data["usage"] = usage
         return data
 
-    async def finalize(self, completed=False, rejected=False):
+    async def finalize(self, completed=False, rejected=False, failure=None):
         if self.closed:
             return None
         self.closed = True
@@ -213,10 +218,14 @@ class Inference:
                 self.gateway.status.observe_model(self.model, "operational", "inference",
                                                   authenticated=True, model_access=True, billing_available=True)
             usage = {**self.usage.openai(billing["cost"]), **billing}
+            if failure:
+                LOG.warning("Generation %s ended with %s (%s)", self.record["id"], failure, billing["billing_status"])
             await self.gateway.ledger.update(self.record["id"], {
                 "state": "finished", "billing": billing, "usage": usage,
                 "finish_reason": self.finish_reason, "stream_complete": completed,
                 "upstream_dispatched": self.dispatched,
+                "provider_http_status": self.response.status_code if self.response is not None else None,
+                "failure_code": failure or self.artifact_error,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
                 **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
                    if "artifact_tool" in self.body else {}),
@@ -292,7 +301,8 @@ class Inference:
             with anyio.CancelScope(shield=True):
                 await parser.aclose()
                 try:
-                    usage = await self.finalize(completed=terminal and bool(self.finish_reason) and error is None)
+                    usage = await self.finalize(completed=terminal and bool(self.finish_reason) and error is None,
+                                                failure=error.code if error else "provider_stream_interrupted" if not terminal else None)
                 except GatewayError as exc:
                     error, usage = exc, None
         if error is not None:
@@ -496,6 +506,9 @@ def generation_data(record):
         "id": record["id"], "model": record["model"], "provider_name": record["provider"],
         "provider_generation_id": record.get("provider_generation_id"), "provider_model": record.get("provider_model"),
         "provider_request_id": record.get("provider_request_id"),
+        "upstream_dispatched": record.get("upstream_dispatched"),
+        "provider_http_status": record.get("provider_http_status"),
+        "failure_code": record.get("failure_code"),
         "native_tokens_prompt": usage.get("prompt_tokens"), "native_tokens_completion": usage.get("completion_tokens"),
         "native_tokens_cached": prompt.get("cached_tokens"), "native_tokens_reasoning": completion.get("reasoning_tokens"),
         "native_tokens_cache_write": {key: value for key, value in prompt.items() if key.startswith("cache_write_")},
@@ -644,14 +657,14 @@ def create_app(settings=None, *, transport=None, ledger=None):
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, TimeoutError, GatewayError) as exc:
             error = inference_error(exc)
             try:
-                await inference.finalize(rejected=error.safe_release or not inference.dispatched)
+                await inference.finalize(rejected=error.safe_release or not inference.dispatched, failure=error.code)
             except GatewayError as ledger_error:
                 error = ledger_error
             error.headers.update(inference.headers)
             raise error from None
         except BaseException:
             try:
-                await inference.finalize(rejected=not inference.dispatched)
+                await inference.finalize(rejected=not inference.dispatched, failure="request_interrupted")
             except GatewayError:
                 LOG.error("Could not finalize generation %s", inference.record["id"])
             raise

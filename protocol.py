@@ -1,6 +1,8 @@
 import json
 from decimal import Decimal
 
+import httpx
+
 
 class GatewayError(Exception):
     def __init__(self, status, code, message, headers=None, safe_release=False):
@@ -41,7 +43,7 @@ async def upstream_error(response):
             async for chunk in response.aiter_bytes(chunk_size=8192):
                 payload = read_json(chunk) if len(chunk) < 8192 else None
                 break
-        except ValueError:
+        except (ValueError, httpx.HTTPError):
             pass
         error = payload.get("error") if isinstance(payload, dict) else None
         if isinstance(error, dict):

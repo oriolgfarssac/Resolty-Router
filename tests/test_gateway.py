@@ -131,6 +131,9 @@ def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkey
 
     def endpoint(request):
         payload = json.loads(request.content)
+        if request.url.path.endswith(":countTokens"):
+            assert payload["generateContentRequest"]["tools"]
+            return httpx.Response(200, json={"totalTokens": 20})
         assert payload["tools"]
         if provider == "anthropic":
             assert payload["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
@@ -451,12 +454,18 @@ def test_wrong_openai_response_model_is_not_settled(settings):
     ("anthropic/claude-sonnet-5.5", "api.anthropic.com"),
     ("google/gemini-3.8-flash", "generativelanguage.googleapis.com"),
 ])
-def test_native_pdf_routes_use_a_signed_full_context_ceiling(settings, model, host):
+def test_native_pdf_routes_use_a_signed_ceiling(settings, model, host):
     calls = []
 
     def endpoint(request):
         assert request.url.host == host
-        calls.append(json.loads(request.content))
+        payload = json.loads(request.content)
+        if request.url.path.endswith(":countTokens"):
+            counted = payload["generateContentRequest"]
+            assert counted["model"] == "models/gemini-3.8-flash"
+            assert counted["contents"][0]["parts"][-1]["inlineData"]["mimeType"] == "application/pdf"
+            return httpx.Response(200, json={"totalTokens": 20})
+        calls.append(payload)
         if host == "api.anthropic.com":
             assert calls[0]["messages"][0]["content"][-1]["source"]["media_type"] == "application/pdf"
             return httpx.Response(200, json={"id": "claude", "model": "claude-sonnet-5-5", "stop_reason": "end_turn",
@@ -470,13 +479,68 @@ def test_native_pdf_routes_use_a_signed_full_context_ceiling(settings, model, ho
     with client(settings, endpoint) as api:
         payload = attached_payload(model)
         quote = get_quote(api, payload)
-        assert quote["input_token_basis"] == "context_limit"
+        assert quote["input_token_basis"] == ("context_limit" if host == "api.anthropic.com" else "provider_count")
         assert not calls
         assert api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": "0.01"},
                         json=payload).status_code == 402
         response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
         assert response.json()["usage"]["billing_status"] == "actual"
         assert len(calls) == 1
+
+
+def test_gemini_quote_counts_native_input_and_fails_closed_when_google_rejects_it(settings, monkeypatch):
+    monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 8, 15, tzinfo=timezone.utc))
+    requests = []
+    ledger = MemoryLedger()
+
+    def endpoint(request):
+        requests.append(request)
+        assert request.url.path.endswith(":countTokens")
+        payload = json.loads(request.content)["generateContentRequest"]
+        assert payload["model"] == "models/gemini-3.8-flash"
+        assert payload["systemInstruction"] == {"parts": [{"text": "Be concise."}]}
+        assert payload["contents"][0]["parts"] == [{"text": "Hi"}]
+        return httpx.Response(200, json={"totalTokens": 23}) if len(requests) == 1 else httpx.Response(401)
+
+    body = {**SOL, "model": "google/gemini-3.8-flash", "messages":
+            [{"role": "system", "content": "Be concise."}, *SOL["messages"]]}
+    with client(settings, endpoint, ledger) as api:
+        quote = get_quote(api, body)
+        assert quote["input_token_basis"] == "provider_count"
+        assert quote["input_tokens"] == 23
+        # The quote still covers the full registered reasoning ceiling.
+        assert Decimal(quote["max_cost_usd"]) == Decimal("0.25345725")
+        failed = api.post("/v1/chat/quote", headers=PAID, json=body)
+        assert failed.status_code == 503
+        assert failed.json()["error"]["type"] == "provider_authentication_failed"
+        assert asyncio.run(ledger.get_by_key("one")) is None
+
+
+@pytest.mark.parametrize(("failure", "dispatched", "billing", "status", "code"), [
+    ("connect", False, "rejected", None, "provider_error"),
+    ("timeout", True, "pending_reconciliation", None, "provider_timeout"),
+    ("auth", True, "rejected", 401, "provider_authentication_failed"),
+    ("quota", True, "rejected", 429, "provider_rate_limited"),
+    ("ambiguous", True, "pending_reconciliation", 503, "provider_temporarily_unavailable"),
+])
+def test_generation_receipt_tracks_safe_rejection_and_ambiguous_dispatch(settings, failure, dispatched, billing, status, code):
+    def endpoint(request):
+        if failure == "connect":
+            raise httpx.ConnectError("no connection", request=request)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("response missing", request=request)
+        return httpx.Response(status, json={"error": {"message": "private provider detail"}})
+
+    with client(settings, endpoint) as api:
+        response = api.post("/v1/chat/completions", headers=PAID, json={**PAYLOAD, "stream": True})
+        assert response.json()["error"]["type"] == code
+        assert "private provider detail" not in response.text
+        receipt = api.get("/v1/generation", params={"id": response.headers["X-Request-ID"]}, headers=AUTH).json()["data"]
+        assert receipt["upstream_dispatched"] is dispatched
+        assert receipt["billing_status"] == billing
+        assert receipt["provider_http_status"] == status
+        assert receipt["failure_code"] == code
+        assert receipt["total_cost"] is None
 
 
 def test_unsupported_or_external_attachments_fail_before_contacting_the_provider(settings):

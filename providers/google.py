@@ -1,8 +1,10 @@
 import json
 
+import httpx
+
 from artifact_tools import tool_schema
 from pricing import Usage, count
-from protocol import invalid_constant, sse_data
+from protocol import GatewayError, invalid_constant, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
 
 FINISH = {
@@ -44,6 +46,27 @@ def request_for(model, body, output, settings):
                                                         "parametersJsonSchema": tool["parameters"]}]}]
         payload["toolConfig"] = {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [name]}}
     return url, headers, payload
+
+
+async def count_input(client, url, headers, payload):
+    model_url = url.rsplit(":", 1)[0]
+    model = "models/" + model_url.rsplit("/", 1)[-1]
+    try:
+        # Count native messages, instructions, tools and inline media in the same request shape.
+        response = await client.post(model_url + ":countTokens", headers=headers,
+                                     json={"generateContentRequest": {"model": model, **payload}}, timeout=10)
+        if not response.is_success:
+            error = await upstream_error(response)
+            if error.code in {"provider_authentication_failed", "provider_model_access_denied",
+                              "provider_billing_unavailable", "provider_rate_limited"}:
+                raise error
+        response.raise_for_status()
+        tokens = count(read_json(response.content)["totalTokens"])
+        if tokens:
+            return tokens
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        pass
+    raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.")
 
 
 def usage_from(raw, finished=False):
