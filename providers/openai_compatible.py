@@ -149,5 +149,7 @@ async def stream(response, provider):
                     tool_calls[index] = (name + function.get("name", "")[:101],
                                          arguments + function.get("arguments", "")[:MAX_ARGUMENTS + 1])
             choices.append({**item, "delta": delta})
+        usage = usage_from(data, provider)
+        final_usage = usage and data.get("choices") == [] and (provider == "openai" or usage.reported_cost is not None)
         yield Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
-                    usage_from(data, provider))
+                    usage, usage_final=bool(final_usage))

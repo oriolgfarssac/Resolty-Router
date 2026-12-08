@@ -10,7 +10,9 @@ from providers.base import Event, choice, mapping
 FINISH = {
     "STOP": "stop", "MAX_TOKENS": "length", "SAFETY": "content_filter",
     "RECITATION": "content_filter", "PROHIBITED_CONTENT": "content_filter",
-    "BLOCKLIST": "content_filter", "SPII": "content_filter", "OTHER": "stop",
+    "BLOCKLIST": "content_filter", "SPII": "content_filter", "IMAGE_SAFETY": "content_filter",
+    "MALFORMED_FUNCTION_CALL": "invalid_tool_call", "UNEXPECTED_TOOL_CALL": "invalid_tool_call",
+    "MISSING_THOUGHT_SIGNATURE": "invalid_tool_call", "OTHER": "provider_incomplete",
 }
 
 
@@ -99,12 +101,15 @@ def translate(data, key):
             message["content"] = text
         if thinking:
             message["reasoning"] = thinking
-        choices.append(choice(key, message, FINISH.get(item.get("finishReason"))))
+        reason = item.get("finishReason")
+        finish = FINISH.get(reason, "provider_incomplete") if reason and reason != "FINISH_REASON_UNSPECIFIED" else None
+        choices.append(choice(key, message, finish))
     if not choices and mapping(data.get("promptFeedback")).get("blockReason"):
         choices.append(choice(key, {"role": "assistant", "content": ""}, "content_filter"))
     finished = any(item["finish_reason"] for item in choices)
     return Event({"id": data.get("responseId"), "model": data.get("modelVersion"), "choices": choices},
-                 usage_from(mapping(data.get("usageMetadata")), finished), key == "message", tool_calls=calls)
+                 usage_from(mapping(data.get("usageMetadata")), finished), key == "message", tool_calls=calls,
+                 usage_final=finished)
 
 
 def complete(data, _):

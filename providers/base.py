@@ -10,6 +10,7 @@ class Event:
     usage: Usage | None = None
     terminal: bool = False
     tool_calls: list[tuple[str, str]] | None = None
+    usage_final: bool = False
 
 
 def mapping(value):

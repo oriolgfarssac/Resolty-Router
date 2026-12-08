@@ -16,7 +16,7 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
-from artifact_tools import ArtifactError, render
+from artifact_tools import MAX_ARGUMENTS, ArtifactError, render
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
@@ -75,7 +75,7 @@ class GatewayStream(StreamingResponse):
             with anyio.CancelScope(shield=True):
                 await self.body_iterator.aclose()
                 try:
-                    await self.inference.finalize(rejected=not self.inference.dispatched)
+                    await self.inference.finalize(rejected=not self.inference.dispatched, failure="request_interrupted")
                 except GatewayError:
                     LOG.error("Could not finalize generation %s", self.inference.record["id"])
 
@@ -96,6 +96,7 @@ class Inference:
         self.adapter = adapter_for(model)
         self.response = None
         self.usage = Usage()
+        self.usage_final = False
         self.finish_reason = None
         self.upstream_id = None
         self.upstream_model = None
@@ -128,6 +129,8 @@ class Inference:
             self.model, self.body, self.output, self.gateway.settings
         )
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
+        # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
+        await self.gateway.ledger.update(self.record["id"], {"execution_status": "running", "upstream_dispatched": True})
         self.dispatched = True
         try:
             self.response = await self.gateway.client.send(request, stream=True)
@@ -150,8 +153,6 @@ class Inference:
             await self.gateway.ledger.update(self.record["id"], {"provider_request_id": request_id})
 
     async def observe(self, event):
-        if event.usage is not None:
-            self.usage = event.usage
         payload = event.payload or {}
         upstream_id = normalize_id(payload.get("id"))
         upstream_model = normalize_id(payload.get("model"))
@@ -159,6 +160,9 @@ class Inference:
             re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2})?", upstream_model
         ):
             raise ValueError("OpenAI returned a different model than the authorized model.")
+        if event.usage is not None and (event.usage_final or not self.usage_final):
+            self.usage = event.usage
+            self.usage_final = event.usage_final
         new = {}
         if upstream_id and self.upstream_id is None:
             self.upstream_id = upstream_id
@@ -193,7 +197,7 @@ class Inference:
             status = "pending_reconciliation"
             if rejected:
                 status = "rejected"
-            elif completed and self.quoted_usage_within_limits():
+            elif (completed or self.usage_final) and self.quoted_usage_within_limits():
                 calculated, cost = price_usage(
                     self.model, self.usage, self.started, utcnow(), self.gateway.settings
                 )
@@ -214,18 +218,30 @@ class Inference:
                 billing["observed_cost"] = billing["cost"]
                 billing["cost"] = billing["cost_source"] = None
                 LOG.error("Provider cost exceeded the admitted ceiling for %s (%s)", self.record["id"], self.model.provider)
-            elif status == "actual":
+            elif status == "actual" and completed:
                 self.gateway.status.observe_model(self.model, "operational", "inference",
                                                   authenticated=True, model_access=True, billing_available=True)
             usage = {**self.usage.openai(billing["cost"]), **billing}
+            failure = failure or self.artifact_error
+            if rejected:
+                execution = "rejected"
+            elif self.finish_reason == "length" and completed and not failure:
+                execution = "truncated"
+            elif completed and not failure and self.finish_reason in {"stop", "tool_calls", "function_call"}:
+                execution = "completed"
+            elif failure == "request_interrupted":
+                execution = "interrupted"
+            else:
+                execution = "failed"
             if failure:
                 LOG.warning("Generation %s ended with %s (%s)", self.record["id"], failure, billing["billing_status"])
             await self.gateway.ledger.update(self.record["id"], {
                 "state": "finished", "billing": billing, "usage": usage,
+                "execution_status": execution,
                 "finish_reason": self.finish_reason, "stream_complete": completed,
                 "upstream_dispatched": self.dispatched,
                 "provider_http_status": self.response.status_code if self.response is not None else None,
-                "failure_code": failure or self.artifact_error,
+                "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
                 **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
                    if "artifact_tool" in self.body else {}),
@@ -259,6 +275,7 @@ class Inference:
         error = None
         tool = self.body.get("artifact_tool")
         calls = []
+        draft = bytearray() if tool else None
         try:
             if tool:
                 yield frame({**self.info, "artifact_progress": "generating"})
@@ -279,6 +296,12 @@ class Inference:
                 choices = (event.payload or {}).get("choices")
                 if choices:
                     if tool:
+                        for item in choices:
+                            value = (item.get("delta") or {}).get("content")
+                            if draft is not None and isinstance(value, str):
+                                draft.extend(value.encode("utf-8"))
+                                if len(draft) > MAX_ARGUMENTS:
+                                    draft = None
                         choices = [{**choice, "delta": {}} for choice in choices]
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:
@@ -286,14 +309,26 @@ class Inference:
             if tool:
                 yield frame({**self.info, "artifact_progress": "rendering"})
                 try:
-                    if len(calls) != 1 or calls[0][0] != tool or self.finish_reason not in {"stop", "tool_calls"}:
+                    if len(calls) == 1 and calls[0][0] == tool and self.finish_reason in {"stop", "tool_calls"}:
+                        arguments = calls[0][1]
+                    elif not calls and draft and self.finish_reason == "stop":
+                        # Recover one complete structured object from the existing paid response.
+                        # The renderer validates the same schema; there is no second inference call.
+                        arguments = draft.decode().strip()
+                        fenced = re.fullmatch(r"```json\s*(\{[\s\S]*\})\s*```", arguments)
+                        if fenced:
+                            arguments = fenced[1]
+                        if not arguments.startswith("{") or not arguments.endswith("}"):
+                            raise ArtifactError("The model did not return structured file content.")
+                    else:
                         raise ArtifactError("The model did not return one complete document.")
                     async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time() + 8)):
+                        await self.gateway.ledger.update(self.record["id"], {"execution_status": "rendering"})
                         latest_user = next(message["content"] for message in reversed(self.body["messages"]) if message["role"] == "user")
                         images = [decode_attachment(part["image_url"]["url"], IMAGE, "image")
                                   for part in latest_user if part["type"] == "image_url"] if isinstance(latest_user, list) else []
                         self.artifact = await anyio.to_thread.run_sync(
-                            render, tool, calls[0][1], images, abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
+                            render, tool, arguments, images, abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
                         )
                 except Exception as exc:
                     self.artifact_error = "artifact_generation_failed"
@@ -463,6 +498,7 @@ class Gateway:
                 continue
             record = {
                 "id": request_id, "key": key, "fingerprint": fingerprint, "model": model.id,
+                "execution_status": "accepted", "upstream_dispatched": False,
                 "provider": model.provider, "model_creator": model.model_creator, "requested_model": model_id, "ceiling": str(ceiling),
                 "authorized_budget_usd": budget_text,
                 "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
@@ -501,8 +537,12 @@ def duplicate_error(request_id, same):
 def generation_data(record):
     usage = record.get("usage") or {}
     status = usage.get("billing_status", "running")
+    execution = record.get("execution_status")
     if status == "running" and time.time() - float(record["created"]) > float(record.get("timeout", 900)) + 15:
         status = "pending_reconciliation"
+        execution = "interrupted"
+    if execution is None:
+        execution = "rejected" if status == "rejected" else "completed" if record.get("stream_complete") else "running" if status == "running" else "interrupted"
     prompt = usage.get("prompt_tokens_details") or {}
     completion = usage.get("completion_tokens_details") or {}
     return {
@@ -512,6 +552,7 @@ def generation_data(record):
         "upstream_dispatched": record.get("upstream_dispatched"),
         "provider_http_status": record.get("provider_http_status"),
         "failure_code": record.get("failure_code"),
+        "execution_status": execution,
         "native_tokens_prompt": usage.get("prompt_tokens"), "native_tokens_completion": usage.get("completion_tokens"),
         "native_tokens_cached": prompt.get("cached_tokens"), "native_tokens_reasoning": completion.get("reasoning_tokens"),
         "native_tokens_cache_write": {key: value for key, value in prompt.items() if key.startswith("cache_write_")},
@@ -584,11 +625,13 @@ def create_app(settings=None, *, transport=None, ledger=None):
         return JSONResponse({"object": "list", "data": data, "unavailable": unavailable}, headers=HEADERS)
 
     @app.get("/v1/generation", dependencies=[Depends(authorized)])
-    async def generation(request: Request, id: str = ""):
-        if not re.fullmatch(r"gen-[a-f0-9]{32}", id):
-            raise invalid("Provide a valid gateway generation ID.")
+    async def generation(request: Request, id: str = "", request_key: str = ""):
+        if bool(id) == bool(request_key) or (id and not re.fullmatch(r"gen-[a-f0-9]{32}", id)) or (
+            request_key and not IDEMPOTENCY.fullmatch(request_key)
+        ):
+            raise invalid("Provide a valid gateway generation ID or request key.")
         gateway = request.app.state.gateway
-        record = await gateway.ledger.get(id)
+        record = await gateway.ledger.get(id) if id else await gateway.ledger.get_by_key(request_key)
         if record is None:
             raise GatewayError(404, "generation_not_found", "No generation exists for this request ID.")
         if (record["provider"] == "openrouter"
@@ -600,7 +643,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
                     "cost": str(usage.reported_cost), "provider_reported_cost": str(usage.reported_cost),
                     "cost_source": "provider_reported",
                 }
-                record = await gateway.ledger.update(id, {"billing": billing, "state": "reconciled",
+                record = await gateway.ledger.update(record["id"], {"billing": billing, "state": "reconciled",
                                                           "usage": {**usage.openai(billing["cost"]), **billing}},
                                                      expected=record["state"])
         return JSONResponse({"data": generation_data(record)}, headers=HEADERS)

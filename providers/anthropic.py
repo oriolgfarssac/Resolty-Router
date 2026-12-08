@@ -102,7 +102,8 @@ async def stream(response, _):
         elif kind == "message_delta":
             raw_usage.update(mapping(data.get("usage")))
             reason = FINISH.get(mapping(data.get("delta")).get("stop_reason"))
-            yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage))
+            yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage),
+                        usage_final=bool(reason and count(mapping(data.get("usage")).get("output_tokens")) is not None))
         elif kind == "message_stop":
             yield Event(terminal=True, tool_calls=[(name, arguments or encode(initial))
                                                    for name, arguments, initial in tool_inputs.values()])

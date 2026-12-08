@@ -12,9 +12,12 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | `POST /v1/chat/quote` | Authenticated, no billable inference. Takes the final paid chat body and `Idempotency-Key`. Returns the signed ceiling and optional diagnostics. |
 | `POST /v1/chat/completions` | Authenticated JSON or event stream. Send the original body, request key, quoted budget, and `X-Resolty-Quote` for paid execution. |
 | `GET /v1/generation?id=gen-…` | Authenticated `{data:{...}}` for recovery, reconciliation, and provider attribution. |
+| `GET /v1/generation?request_key=…` | Same authenticated receipt, found by the exact original `Idempotency-Key` when the generation response header was lost. Supply one lookup parameter. |
 | `GET /internal/providers` | Backend-only spend, pending authorization and available provider account metrics. |
 
 Use `Authorization: Bearer <server-token>` for authenticated endpoints. The catalog's `pricing` fields are exact USD strings per token, with `pricing.request` in USD per request. Use the signed ceiling for a hold. For free models, require `tier: "free"`, check modalities, and exclude `free_price_status: "unavailable"`. An `unverified` entry can be checked using the internal endpoint. The Router always verifies the zero-cost route at admission.
+
+Receipt fields `execution_status`, `finish_reason`, `failure_code`, and `billing_status` represent distinct facts. An interrupted or failed completion may report `billing_status: "actual"` when authoritative provider usage was received. A missing receipt or pending billing status provides no justification for releasing a dispatched paid hold. See the [execution and reconciliation contract](chat-reliability.md#execution-and-billing-contract).
 
 ## Final body and paid quote
 

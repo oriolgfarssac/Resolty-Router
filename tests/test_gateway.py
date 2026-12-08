@@ -162,13 +162,33 @@ def examples():
          {"title": "First print guide | Slide edition", "slides": [slide, {"heading": "Preparation checks", "bullets": section["bullets"], "table": section["table"]}]}),
         ("Export the first print checklist as CSV.", "csv", "08-print-checklist",
          {"title": "First print checklist", "headers": ["Check", "Action"], "rows": section["table"][1:]}),
+        ("Create a professional PDF about Barcelona with actual embedded images.", "pdf", "09-barcelona-guide",
+         {"title": "Barcelona | Architecture and city walks", "sections": [{
+             "heading": "Sagrada Família and the Eixample", "paragraphs": [
+                 "Start with the basilica and use the surrounding streets to see how the landmark sits within the Eixample grid."],
+             "bullets": ["Check official visitor information before making plans."], "table": [["Area", "Look for"],
+                 ["Eixample", "The relationship between formal street grids and individual buildings"]], "page_break": False,
+             "visuals": [{**photo, "title": "Sagrada Família, Barcelona"}, {**diagram, "title": "Suggested visit sequence",
+                          "labels": ["Orient yourself in the Eixample", "View the basilica", "Explore nearby streets"]}],
+         }], "sources": ["Sagrada Família photograph: Ax Ra, Wikimedia Commons, CC0 1.0.",
+                         "https://commons.wikimedia.org/wiki/File:Barcelona_Sagrada_Familia_(233549549).jpeg"]}),
+        ("Create a professional presentation about software development technologies for 2026–2027.", "pptx", "10-software-development-2026-27",
+         {"title": "Software development technologies | 2026–2027", "slides": [
+             {"heading": "Choose tools by the workload", "bullets": ["Separate language, runtime, and delivery decisions.",
+                 "Evaluate maintainability, compatibility, and upgrade costs."], "notes": "Distinguish verified releases from planning assumptions."},
+             {"heading": "Validate a runtime and compiler upgrade", "bullets": ["Compare support windows and compiler migration notes.",
+                 "Run the current test suite before introducing changes."], "notes": "References: https://nodejs.org/en/about/previous-releases and https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html",
+              "visuals": [{**diagram, "title": "Upgrade workflow", "labels": ["Inventory", "Prove compatibility", "Release progressively"]}]},
+             {"heading": "Set evidence-based adoption criteria", "bullets": ["Measure defects, upgrade effort, and performance with a pilot."],
+              "table": [["Evaluate", "Evidence"], ["Runtime", "Support window and cold start"], ["Tooling", "CI duration and compatibility"]]},
+         ]}),
     ]
 
 
 @pytest.mark.parametrize("prompt,extension,filename,arguments", examples())
 def test_artifact_chat_returns_valid_download_and_billable_usage(settings, prompt, extension, filename, arguments):
     picture = BytesIO()
-    example_image = os.getenv("RESOLTY_ARTIFACT_EXAMPLE_IMAGE")
+    example_image = os.getenv("RESOLTY_BARCELONA_EXAMPLE_IMAGE" if filename.startswith("09-") else "RESOLTY_ARTIFACT_EXAMPLE_IMAGE")
     if example_image:
         with Image.open(example_image) as image:
             image.thumbnail((600, 650))
@@ -206,7 +226,7 @@ def test_artifact_chat_returns_valid_download_and_billable_usage(settings, promp
 
     if extension == "pdf":
         pdf = PdfReader(BytesIO(raw))
-        assert len(pdf.pages[0].images) == 2 and "Prepare a first print" in pdf.pages[0].extract_text()
+        assert len(pdf.pages[0].images) == 2 and arguments["sections"][0]["heading"] in pdf.pages[0].extract_text()
     elif extension == "pptx":
         from pptx import Presentation
         deck = Presentation(BytesIO(raw))
@@ -776,11 +796,11 @@ def test_stream_usage_and_incomplete_stream(settings):
         nonlocal calls
         calls += 1
         assert json.loads(request.content)["stream_options"] == {"include_usage": True}
-        suffix = "data: [DONE]\n\n" if calls == 1 else ""
-        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=chunks() + suffix)
+        content = chunks() + "data: [DONE]\n\n" if calls == 1 else chunks() if calls == 2 else chunks().split("\n\n")[0] + "\n\n"
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=content)
 
     with client(settings, upstream) as api:
-        for key, expected in (("one", "actual"), ("two", "pending_reconciliation")):
+        for key, expected in (("one", "actual"), ("two", "actual"), ("three", "pending_reconciliation")):
             response = api.post("/v1/chat/completions", json={**PAYLOAD, "stream": True},
                                 headers={**PAID, "Idempotency-Key": key})
             assert response.status_code == 200 and response.text.endswith("data: [DONE]\n\n")
@@ -790,8 +810,40 @@ def test_stream_usage_and_incomplete_stream(settings):
             assert data[-1]["usage"]["billing_status"] == expected
             assert data[-1]["choices"] == []
             assert (data[-1]["usage"]["cost"] is not None) == (expected == "actual")
-            if expected != "actual":
+            if key != "one":
                 assert data[-2]["error"]["type"] == "provider_error"
+            receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": key}).json()["data"]
+            assert receipt["execution_status"] == ("completed" if key == "one" else "failed")
+            assert receipt["billing_status"] == expected
+
+
+@pytest.mark.parametrize("structured", [True, False])
+def test_missing_artifact_tool_recovers_only_valid_structured_output(settings, structured):
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.path)
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 60})
+        answer = json.dumps(PDF_TOOL) if structured else "from reportlab import pdfgen\n# draft response"
+        return httpx.Response(200, content=(
+            frame({"type": "response.output_text.delta", "delta": answer}) +
+            frame({"type": "response.completed", "response": {
+                "id": "resp-recovery", "model": "gpt-6.2-sol", "status": "completed", "output": [],
+                "usage": {"input_tokens": 60, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+            }})
+        ))
+
+    with client(settings, upstream) as api:
+        payload = {**SOL, "artifact_tool": "generate_pdf"}
+        quote = get_quote(api, payload)
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
+        items = events(response)
+        assert len(calls) == 2  # one token count and one authorized inference
+        assert any("artifact" in item for item in items) == structured
+        assert any(item.get("error", {}).get("type") == "artifact_generation_failed" for item in items) != structured
+        assert any(item.get("usage", {}).get("billing_status") == "actual" for item in items)
+        assert "reportlab import" not in response.text
 
 
 def test_live_stream_arrives_before_completion_and_disconnect_closes_provider(settings):

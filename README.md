@@ -6,6 +6,8 @@ The gateway records usage in the existing Resolty Supabase project. The ledger s
 
 Phase 1 permits direct paid inference and verified zero-cost OpenRouter inference. See the [app integration contract](docs/app-integration.md) and [provider audit](docs/provider-audit.md). The current app still has legacy inference paths that need a separate cutover.
 
+See the [chat reliability release notes](docs/chat-reliability.md) for request stages, receipt recovery, output limits, artifact recovery, and Auto model instructions.
+
 ## Run locally
 
 Use Python 3.11 or later. Python 3.13 was used for the automated checks. In PowerShell, from the gateway directory, run these commands.

@@ -119,6 +119,7 @@ def finish_reason(response):
             return "length"
         if reason == "content_filter":
             return "content_filter"
+        return "provider_incomplete"
     raise ValueError("OpenAI response did not complete")
 
 
@@ -156,8 +157,12 @@ async def stream(response, _):
             calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
                      if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result), tool_calls=calls)
+                        usage_from(result), tool_calls=calls, usage_final=True)
             yield Event(terminal=True)
             return
-        elif kind in {"error", "response.failed"}:
+        elif kind == "response.failed":
+            result = mapping(data.get("response"))
+            yield Event(identity(result), usage_from(result), usage_final=True)
+            raise ValueError("OpenAI response failed")
+        elif kind == "error":
             raise ValueError("OpenAI response failed")
