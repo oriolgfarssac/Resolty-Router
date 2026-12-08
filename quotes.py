@@ -34,7 +34,7 @@ def output_limit(model, body, requested, counted):
 
 def quoted_price(model, tokens, output, now, settings, counted):
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
-        raise invalid("The quoted input and output exceed this model's limits.")
+        raise GatewayError(400, "model_context_limit", "The input and output exceed this model's context limit.")
     rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model)
     if rates is None:
         raise GatewayError(503, "quote_unavailable", "Model pricing is temporarily unavailable.")
@@ -59,9 +59,11 @@ def signature(settings, key, claims, fingerprint, ceiling):
     ), "sha256").hex()
 
 
-async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None):
+async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None, expected_output=None):
     counter = getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
+    if expected_output is not None and not 1 <= expected_output <= output:
+        raise invalid("Expected output tokens must be within the requested output limit.")
     url, headers, payload = adapter.request_for(model, body, output, settings)
     tokens = await counter(client, url, headers, payload) if counter else model.max_input or model.context
     now = clock()
@@ -77,27 +79,52 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "input_token_basis": "provider_count" if counter else "context_limit",
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
+    if expected_output is not None:
+        response["estimated_cost_usd"] = None
+        if counter:
+            rates = rates_for(model, now, tokens, settings)
+            with localcontext() as context:
+                context.prec = 60
+                estimate = (tokens * rates["input"] + (expected_output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
+            response["estimated_cost_usd"] = format(estimate, "f")
+            response["estimated_output_tokens"] = expected_output
     if available is not None:
         response["budget_preflight"] = budget_preflight(model, tokens, now, settings, ceiling, available, counter is not None)
     return response
 
 
 def budget_preflight(model, tokens, now, settings, ceiling, available, counted):
+    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model)
+    rate = input_rate_bound(rates)
+    with localcontext() as context:
+        context.prec = 60
+        fixed = tokens * rate / MILLION + rates["request"]
+        affordable = min(model.max_output, model.context - tokens) if counted else model.max_output
+        if available < fixed:
+            affordable = 0
+        elif rates["output"]:
+            affordable = min(affordable, int((available - fixed) * MILLION / rates["output"]) - model.thinking_bound)
+        affordable = affordable if affordable >= (16 if counted else 1) else 0
+        required_percentage = format((100 * ceiling / available).quantize(Decimal("0.01")), "f") if available else None
+        uses_most = ceiling >= available * Decimal("0.8")
     fits = available >= ceiling
     advice = []
     reduction = None
     if not fits:
-        advice = ["reduce_output_limit", "choose_a_lower_cost_compatible_model"]
-        if counted:
-            rate = input_rate_bound(rates_for(model, now, tokens, settings))
+        advice = ["choose_a_lower_cost_compatible_model"]
+        if affordable > 0:
+            advice.insert(0, "reduce_output_limit")
+        if counted and rate:
             with localcontext() as context:
                 context.prec = 60
                 needed = int(((ceiling - available) * MILLION / rate).to_integral_value(rounding=ROUND_CEILING))
             if 0 < needed < tokens:
                 reduction = needed
                 advice.insert(0, "reduce_input")
-    return {"fits": fits, "consumes_most_of_budget": fits and ceiling >= available * Decimal("0.8"),
-            "estimated_input_tokens_to_remove": reduction, "suggestions": advice}
+    return {"fits": fits, "consumes_most_of_budget": fits and uses_most,
+            "required_budget_percent": required_percentage, "maximum_affordable_output_tokens": affordable,
+            "estimated_input_tokens_to_remove": reduction, "input_reduction_scope": "entire_counted_input" if reduction else None,
+            "suggestions": advice}
 
 
 def verify_quote(token, settings, key, model, body, requested, budget, now, adapter):

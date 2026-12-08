@@ -10,8 +10,9 @@ import httpx
 
 from config import PROVIDERS
 from pricing import Usage, count, reported_money
-from protocol import read_json
+from protocol import GatewayError, read_json
 from providers.base import mapping
+from providers.openrouter_free import verified_routes
 
 BALANCE_CONFIG = {
     "deepseek": ("https://api.deepseek.com/user/balance", "deepseek", None),
@@ -65,6 +66,24 @@ class ProviderStatus:
         self.availability = {}
         self.probe_lock = asyncio.Lock()
         self.probes = asyncio.Semaphore(5)
+        self.free_routes = {}
+        self.free_route_lock = asyncio.Lock()
+
+    def cached_free_routes(self, model):
+        cached = self.free_routes.get(model.id)
+        return cached[1] if cached and cached[0] > time.monotonic() else None
+
+    def free_price_status(self, model):
+        routes = self.cached_free_routes(model)
+        return "unverified" if routes is None else "verified_zero" if routes else "unavailable"
+
+    async def openrouter_routes(self, model):
+        async with self.free_route_lock:
+            routes = self.cached_free_routes(model)
+            if routes is None:
+                routes = await verified_routes(self.client, model, self.settings.keys["openrouter"])
+                self.free_routes[model.id] = (time.monotonic() + (30 if routes else 10), routes)
+            return routes
 
     def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
         checked = datetime.now(timezone.utc)
@@ -83,6 +102,15 @@ class ProviderStatus:
         return {"status": "unverified"}
 
     async def probe_model(self, model, now):
+        if not self.settings.usable(model, now):
+            return
+        if model.provider == "openrouter":
+            try:
+                await self.openrouter_routes(model)
+            except GatewayError as error:
+                status = "credential_invalid" if error.code == "provider_authentication_failed" else error.code
+                self.observe_model(model, status, "free_endpoint_pricing")
+            return
         if self.model_status(model, now)["status"] != "unverified":
             return
         url = METADATA_URL.get(model.provider)
@@ -127,6 +155,7 @@ class ProviderStatus:
             "provider": model.provider, "native_model": model.native,
             "credential_configured": bool(self.settings.keys[model.provider]),
             **self.model_status(model, now),
+            **({"free_price_status": self.free_price_status(model)} if model.provider == "openrouter" else {}),
         } for model in self.settings.models.values()}
 
     def note(self, provider, response):

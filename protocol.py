@@ -30,10 +30,26 @@ def frame(payload):
     return "data: " + encode(payload) + "\n\n"
 
 
-def upstream_error(response):
+async def upstream_error(response):
     status = response.status_code
     retry = response.headers.get("retry-after", "")
     headers = {"Retry-After": retry} if retry.isascii() and retry.isdecimal() and len(retry) < 9 else {}
+    if status in {400, 403, 429}:
+        # Inspect a bounded structured error. Provider text never reaches the client or logs.
+        payload = None
+        try:
+            async for chunk in response.aiter_bytes(chunk_size=8192):
+                payload = read_json(chunk) if len(chunk) < 8192 else None
+                break
+        except ValueError:
+            pass
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(error, dict):
+            values = {value for value in (error.get("code"), error.get("type")) if isinstance(value, str)}
+            if values & {"insufficient_quota", "insufficient_credits", "billing_hard_limit_reached", "payment_required"}:
+                return GatewayError(503, "provider_billing_unavailable", "Provider billing is unavailable for this model.", safe_release=True)
+            if values & {"context_length_exceeded", "context_limit_exceeded"}:
+                return GatewayError(400, "model_context_limit", "The provider rejected the request's input and output context.", safe_release=True)
     if status == 429:
         return GatewayError(429, "provider_rate_limited", "The provider rate limit or quota was reached.", headers, True)
     if status in {400, 413, 422}:
@@ -44,6 +60,9 @@ def upstream_error(response):
         return GatewayError(503, "provider_billing_unavailable", "Provider billing is unavailable for this model.", safe_release=True)
     if status in {403, 404}:
         return GatewayError(503, "provider_model_access_denied", "The provider did not grant access to this model.", safe_release=True)
+    if status >= 500:
+        return GatewayError(503 if status == 503 else 502, "provider_temporarily_unavailable",
+                            "The provider is temporarily unavailable.")
     return GatewayError(502, "provider_error", "The provider could not complete the request.")
 
 

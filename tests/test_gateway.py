@@ -3,12 +3,13 @@ import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from config import PROVIDERS, Settings
+from config import PROVIDERS, Settings, load_models
 from ledger import MemoryLedger
 from main import ADAPTERS, create_app
 from pricing import Usage, price_usage
@@ -152,11 +153,14 @@ def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkey
                 assert payload["thinking"] == {"type": "disabled"}
             if provider == "alibaba":
                 assert payload["enable_thinking"] is False
+            usage = FINAL_USAGE.copy()
+            if provider == "mistral":
+                usage.pop("prompt_tokens_details")
             frames = [
                 {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "generate_text_file",
                   "arguments": encoded[:10]}}]}, "finish_reason": None}]},
                 {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": encoded[10:]}}]},
-                  "finish_reason": "tool_calls"}], "usage": FINAL_USAGE},
+                  "finish_reason": "tool_calls"}], "usage": usage},
             ]
         return httpx.Response(200, content="".join(map(frame, frames)) + "data: [DONE]\n\n")
 
@@ -771,33 +775,89 @@ def test_missing_usage_is_pending_and_provider_cap_holds(settings):
         assert overview["balances"] is None and Decimal(overview["gateway_this_month_usd"]["held"]) > 0
 
 
-def test_free_fallback_must_be_same_tier_and_explicit(settings):
-    groq = "groq/gpt-oss-20b:free"
-    router = "google/gemma-4-26b-a4b-it:free"
-    settings.enabled_models.update({groq, router})
-    # Without a free-plan Groq account, its free registry route is unavailable.
-    calls = []
+def free_metadata(model, prices=None):
+    endpoint = {"model_id": model.native, "tag": model.endpoint or "baidu",
+                "supported_parameters": ["max_tokens"], "max_completion_tokens": model.max_output,
+                "pricing": {"prompt": "0", "completion": "0", "discount": 0} if prices is None else prices}
+    return httpx.Response(200, json={"data": {"id": model.native, "endpoints": [endpoint],
+        "architecture": {"input_modalities": model.capabilities, "output_modalities": ["text"]}}})
 
+
+def test_free_fallback_must_be_same_tier_and_explicit(settings):
+    first = "baidu/ernie-5.5-flash-preview:free"
+    router = "google/gemma-4-26b-a4b-it:free"
+    settings.enabled_models.update({first, router})
+    methods = []
     def upstream(request):
-        calls.append(request)
+        methods.append(request.method)
+        if request.method == "GET":
+            model_id = request.url.path.removesuffix("/endpoints").removeprefix("/api/v1/models/")
+            return free_metadata(settings.models[model_id], {"prompt": "0.01", "completion": "0"} if model_id == first else None)
         body = json.loads(request.content)
         assert request.url.host == "openrouter.ai"
         assert body["model"] == router
-        assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0}
+        assert body["provider"]["max_price"] == {"prompt": 0, "completion": 0, "request": 0, "image": 0}
         assert body["provider"]["allow_fallbacks"] is False and body["provider"]["zdr"] is True
+        assert body["provider"]["only"] == ["google-ai-studio"]
         return httpx.Response(200, json=completion())
 
     with client(settings, upstream) as api:
-        request = {**PAYLOAD, "model": groq}
+        request = {**PAYLOAD, "model": first}
         result = api.post("/v1/chat/completions", headers=FREE, json=request)
-        assert result.status_code == 503
+        assert result.json()["error"]["type"] == "free_pricing_unverified"
         denied = api.post("/v1/chat/completions",
                           headers={**FREE, "X-Resolty-Fallback-Models": PAYLOAD["model"]}, json=request)
-        assert denied.status_code == 400 and not calls
+        assert denied.status_code == 400 and methods == ["GET"]
         result = api.post("/v1/chat/completions",
                           headers={**FREE, "X-Resolty-Fallback-Models": router}, json=request)
         assert result.status_code == 200
         assert result.json()["model"] == router and Decimal(result.json()["usage"]["cost"]) == Decimal(0)
+        generation = api.get("/v1/generation", params={"id": result.headers["x-request-id"]}, headers=AUTH).json()["data"]
+        assert generation["provider_route"] == "google-ai-studio" and generation["fallback_used"] is True
+
+
+@pytest.mark.parametrize("model_id", [
+    "google/gemma-4-26b-a4b-it:free", "nvidia/nemotron-3.5-super-vl:free",
+    "nvidia/nemotron-3.5-lightning:free", "baidu/ernie-5.5-flash-preview:free",
+])
+def test_every_openrouter_free_model_uses_zero_budget_and_handles_quota(settings, model_id):
+    model = settings.models[model_id]
+    settings.enabled_models.add(model_id)
+    calls = []
+
+    def upstream(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            return free_metadata(model)
+        return httpx.Response(429) if calls.count("POST") == 2 else httpx.Response(200, json=completion())
+
+    with client(settings, upstream) as api:
+        body = {**PAYLOAD, "model": model_id}
+        result = api.post("/v1/chat/completions", headers={**FREE, "X-Resolty-Budget-USD": "0"}, json=body)
+        assert result.status_code == 200 and Decimal(result.json()["usage"]["cost"]) == 0
+        quota = api.post("/v1/chat/completions", headers={**FREE, "Idempotency-Key": "again"}, json=body)
+        assert quota.status_code == 429 and quota.json()["error"]["type"] == "provider_rate_limited"
+        assert calls == ["GET", "POST", "POST"]
+
+
+@pytest.mark.parametrize("pricing", [
+    {"prompt": "0", "completion": "0", "image": "0.01"},
+    {"prompt": "0", "completion": "0", "internal_reasoning": "0.01"},
+    {"prompt": "0", "completion": "0", "future_charge": "unknown"},
+    {"prompt": "0"},
+])
+def test_free_suffix_does_not_authorize_unverified_prices(settings, pricing):
+    model = settings.models["google/gemma-4-26b-a4b-it:free"]
+    settings.enabled_models.add(model.id)
+
+    def upstream(request):
+        assert request.method == "GET"
+        return free_metadata(model, pricing)
+
+    with client(settings, upstream) as api:
+        result = api.post("/v1/chat/completions", headers=FREE, json={**PAYLOAD, "model": model.id})
+        assert result.status_code == 503
+        assert result.json()["error"]["type"] == "free_pricing_unverified"
 
 
 def test_openrouter_pending_generation_reconciles(settings):
@@ -810,6 +870,8 @@ def test_openrouter_pending_generation_reconciles(settings):
             return httpx.Response(200, text=frame({"id": provider_id, "choices": [
                 {"index": 0, "delta": {"content": "partial"}, "finish_reason": None}
             ]}), headers={"content-type": "text/event-stream"})
+        if request.url.path.endswith("/endpoints"):
+            return free_metadata(settings.models[model])
         assert request.url.params["id"] == provider_id
         return httpx.Response(200, json={"data": {"id": provider_id, "total_cost": 0,
                               "native_tokens_prompt": 12, "native_tokens_completion": 4}})
@@ -831,6 +893,8 @@ def test_openrouter_pending_generation_reconciles(settings):
     ("mistral", "api.mistral.ai", "max_tokens"), ("deepseek", "api.deepseek.com", "max_tokens"),
     ("xai", "api.x.ai", "max_tokens"), ("cloudflare", "api.cloudflare.com", "max_tokens"),
     ("nvidia", "integrate.api.nvidia.com", "max_tokens"), ("openrouter", "openrouter.ai", "max_tokens"),
+    ("deepinfra", "api.deepinfra.com", "max_tokens"), ("together", "api.together.ai", "max_tokens"),
+    ("alibaba", "llm-example.us-east-1.maas.aliyuncs.com", "max_tokens"),
 ])
 def test_provider_request_contracts(settings, provider, host, cap):
     model = next(model for model in settings.models.values() if model.provider == provider)
@@ -870,42 +934,111 @@ def test_native_usage_normalization_and_price_rules(settings):
     assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] == Decimal("0.000015")
     groq = openai_compatible.usage_from({"x_groq": {"usage": FINAL_USAGE}}, "groq")
     assert groq.cached == 2 and groq.reasoning == 1
+    assert price_usage(settings.models["openai/gpt-oss-20b"], groq, now, now, settings)[1] == Decimal("0.00000334")
+    mistral = settings.models["mistralai/mistral-small-2603"]
+    assert price_usage(mistral, Usage(10, 5), now, now, settings)[1] == Decimal("0.0000045")
+    assert price_usage(mistral, Usage(10, 5, cached=2), now, now, settings)[1] is None
     xai = openai_compatible.usage_from({"usage": {**FINAL_USAGE, "cost_in_usd_ticks": 123}},
                                        "xai")
     assert xai.reported_cost == Decimal("0.0000000123")
 
 
-def test_nvidia_trial_refused_in_production(settings):
-    model = next(model for model in settings.models.values() if model.provider == "nvidia")
+@pytest.mark.parametrize("provider", ["nvidia", "groq", "cloudflare"])
+def test_legacy_direct_free_routes_are_refused_in_all_environments(settings, provider):
+    model = next(model for model in settings.models.values() if model.provider == provider and model.tier == "free")
     settings.enabled_models.add(model.id)
     settings.approved_free.add(model.id)
-    assert settings.usable(model, datetime.now(timezone.utc))
+    assert not settings.usable(model, datetime.now(timezone.utc))
     settings.production = True
     assert not settings.usable(model, datetime.now(timezone.utc))
 
 
-def test_openrouter_paid_fallback_routes_to_single_configured_endpoint(settings):
+def test_openrouter_paid_primary_fallback_and_quote_are_blocked(settings):
     primary = PAYLOAD["model"]
     fallback = "example/vendor-model"
     source = settings.models[primary]
     settings.models[fallback] = replace(source, id=fallback, native=fallback, provider="openrouter", endpoint="example")
     settings.keys["openai"] = None
 
-    def upstream(request):
-        data = json.loads(request.content)
-        assert data["provider"]["only"] == ["example"]
-        assert data["provider"]["max_price"]["prompt"] == 0.15
-        result = completion()
-        result["usage"] = {**FINAL_USAGE, "cost": 0.000004}
-        return httpx.Response(200, json=result)
-
-    with client(settings, upstream) as api:
+    with client(settings, lambda _: pytest.fail("A prohibited route contacted a provider")) as api:
         response = api.post("/v1/chat/completions", json=PAYLOAD, headers={
             **PAID, "X-Resolty-Fallback-Models": fallback,
         })
-        assert response.status_code == 200, response.text
-        assert response.json()["model"] == fallback
-        assert response.json()["usage"]["cost_source"] == "provider_reported"
+        assert response.json()["error"]["type"] == "route_policy_blocked"
+        for path in ("/v1/chat/quote", "/v1/chat/completions"):
+            result = api.post(path, headers=PAID, json={**PAYLOAD, "model": fallback})
+            assert result.json()["error"]["type"] == "route_policy_blocked"
+
+
+def test_registry_rejects_even_disabled_paid_openrouter(tmp_path):
+    models = json.loads((Path(__file__).parents[1] / "models.json").read_text(encoding="utf-8"))
+    models[0].update(provider="openrouter", enabled=False)
+    registry = tmp_path / "models.json"
+    registry.write_text(json.dumps(models))
+    with pytest.raises(ValueError, match="Paid OpenRouter routes are prohibited"):
+        load_models(registry)
+
+
+@pytest.mark.parametrize("model", ["sourceful/riverflow-v2.5-fast", "bytedance-seed/seedream-4.5"])
+def test_current_image_routes_are_explicitly_unavailable(settings, model):
+    with client(settings, lambda _: pytest.fail("No approved direct encoder")) as api:
+        listing = api.get("/v1/models", headers=AUTH).json()
+        assert any(row["id"] == model for row in listing["unavailable"])
+        reply = api.post("/v1/chat/quote", json={**PAYLOAD, "model": model}, headers=PAID)
+        assert reply.status_code == 503 and reply.json()["error"]["type"] == "direct_integration_unavailable"
+
+
+def test_astra_with_four_euros_keeps_the_2048_token_cap_and_settles_exactly(settings):
+    seen = []
+
+    def upstream(request):
+        body = json.loads(request.content)
+        seen.append((request.url.path, body))
+        assert request.url.host == "api.openai.com" and body["model"] == "gpt-6.2-astra"
+        if request.url.path.endswith("/input_tokens"):
+            assert body["input"] == [{"role": "system", "content": "Context"}, *SOL["messages"]]
+            return httpx.Response(200, json={"input_tokens": 9})
+        assert body["max_output_tokens"] == 2048
+        return httpx.Response(200, json={"id": "resp-astra", "model": "gpt-6.2-astra", "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "OK"}]}],
+            "usage": {"input_tokens": 9, "output_tokens": 30,
+                      "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+                      "output_tokens_details": {"reasoning_tokens": 20}}})
+
+    with client(settings, upstream) as api:
+        body = {**SOL, "model": "openai/gpt-6.2-astra", "stream": False,
+                "messages": [{"role": "system", "content": "Context"}, *SOL["messages"]]}
+        quote = get_quote(api, body, {**PAID, "X-Resolty-Budget-USD": "4.80", "X-Resolty-Expected-Output-Tokens": "256"})
+        assert Decimal(quote["max_cost_usd"]) == Decimal("0.0821")
+        assert Decimal(quote["estimated_cost_usd"]) == Decimal("0.010312")
+        assert quote["budget_preflight"]["fits"] is True
+        assert quote["budget_preflight"]["maximum_affordable_output_tokens"] == 119995
+        assert quote["budget_preflight"]["required_budget_percent"] == "1.71"
+        too_low = api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": "0.001"}, json=body)
+        assert too_low.status_code == 402 and len(seen) == 1
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=body)
+        assert response.status_code == 200 and len(seen) == 2
+        assert response.json()["provider_model"] == "gpt-6.2-astra"
+        assert Decimal(response.json()["usage"]["cost"]) == Decimal("0.001272")
+
+
+def test_astra_provider_quota_is_not_workspace_credit_and_context_is_distinct(settings):
+    body = {**SOL, "model": "openai/gpt-6.2-astra"}
+    headers = PAID
+    with client(settings, lambda _: httpx.Response(429, json={"error": {
+        "type": "insufficient_quota", "message": "provider-only details",
+    }})) as api:
+        result = api.post("/v1/chat/quote", json=body, headers=headers)
+        assert result.status_code == 503
+        assert result.json()["error"]["type"] == "provider_billing_unavailable"
+        assert "provider-only details" not in result.text
+    with client(settings, lambda _: httpx.Response(200, json={"input_tokens": 922001})) as api:
+        result = api.post("/v1/chat/quote", json=body, headers=headers)
+        assert result.status_code == 400 and result.json()["error"]["type"] == "model_context_limit"
+    settings.keys["openai"] = None
+    with client(settings, lambda _: pytest.fail("Missing key must fail before inference")) as api:
+        result = api.post("/v1/chat/quote", json=body, headers=headers)
+        assert result.status_code == 503 and result.json()["error"]["type"] == "provider_credential_missing"
 
 @pytest.mark.parametrize("provider,sse,expected_cost", [
     ("anthropic", [
@@ -993,6 +1126,8 @@ def test_openrouter_pending_without_upstream_id_is_retrievable(settings):
     settings.enabled_models.add(model)
 
     def upstream(request):
+        if request.method == "GET" and request.url.path.endswith("/endpoints"):
+            return free_metadata(settings.models[model])
         assert request.method == "POST"
         return httpx.Response(502)
 

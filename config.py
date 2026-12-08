@@ -8,6 +8,10 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request")
+UNAVAILABLE_MODELS = {
+    "sourceful/riverflow-v2.5-fast": "The reviewed hosted API has no verified maximum billable output for the current 1K request.",
+    "bytedance-seed/seedream-4.5": "The first-party API cannot reproduce the current 1K request. The minimum output is 3,686,400 pixels.",
+}
 
 
 @dataclass(frozen=True)
@@ -78,6 +82,15 @@ class Model:
     @property
     def model_creator(self):
         return self.creator or self.id.split("/", 1)[0]
+
+    @property
+    def routing_allowed(self):
+        if self.tier == "paid":
+            return self.provider != "openrouter"
+        return (self.tier == "free" and self.provider == "openrouter" and self.native.endswith(":free")
+                and bool(self.pricing.get("base"))
+                and all(not rate for name, rates in self.pricing.items()
+                        if name in {"base", "long", "off_peak", "future"} for rate in rates.values()))
 
     @property
     def artifact_support(self):
@@ -155,6 +168,8 @@ def load_models(path):
         if (model.tier == "free" and model.provider == "openrouter" and
                 not model.native.endswith(":free")):
             raise ValueError("Free OpenRouter entries must name explicit free variants")
+        if model.tier == "paid" and model.provider == "openrouter":
+            raise ValueError("Paid OpenRouter routes are prohibited")
         if model.enabled or model.pricing:
             model.pricing["base"] = _validate_rates(model.pricing["base"])
             for variant in ("long", "off_peak", "future"):
@@ -166,8 +181,8 @@ def load_models(path):
                 raise ValueError(f"Paid model {model.id} requires verified input and output pricing")
             if model.tier == "free" and any(model.pricing["base"].values()):
                 raise ValueError(f"Free model {model.id} cannot carry paid pricing")
-        if model.enabled and model.provider == "openrouter" and model.tier == "paid" and not model.endpoint:
-            raise ValueError("Paid OpenRouter models require a single approved upstream endpoint")
+            if model.tier == "free" and model.provider == "openrouter" and not model.routing_allowed:
+                raise ValueError("OpenRouter free models require zero pricing in every configured variant")
         models[model.id] = model
     return models
 
@@ -217,6 +232,8 @@ class Settings:
         return self.configuration_status(model, now) == "configured"
 
     def configuration_status(self, model, now):
+        if not model.routing_allowed:
+            return "route_policy_blocked"
         if model.retires_at and now.date().isoformat() >= model.retires_at:
             return "model_deprecated"
         if model.id in self.disabled_models or not (model.enabled or model.id in self.enabled_models):
@@ -231,8 +248,6 @@ class Settings:
             return "model_disabled"
         if model.tier == "free":
             if self.production and model.id not in self.approved_free:
-                return "model_disabled"
-            if model.provider in {"groq", "cloudflare"} and model.provider not in self.free_plan_providers:
                 return "model_disabled"
         elif model.provider in self.free_plan_providers:
             return "model_disabled"

@@ -4,7 +4,7 @@ import logging
 import re
 import time
 from contextlib import asynccontextmanager, suppress
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, Request
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
-from config import MODEL_ID, PROVIDERS, Settings
+from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 from artifact_tools import ArtifactError, render
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
@@ -120,6 +120,10 @@ class Inference:
     async def open(self):
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
+        if self.model.provider == "openrouter":
+            routes = await self.gateway.status.openrouter_routes(self.model)
+            if not any(route["tag"] == self.model.endpoint and route["max_output_tokens"] >= self.output for route in routes):
+                raise GatewayError(503, "free_pricing_unverified", "The selected free endpoint could not be revalidated.")
         url, headers, payload = self.adapter.request_for(
             self.model, self.body, self.output, self.gateway.settings
         )
@@ -129,11 +133,13 @@ class Inference:
         self.gateway.status.note(self.model.provider, self.response)
         if not self.response.is_success:
             code = self.response.status_code
-            observed = AVAILABILITY_ERRORS.get(code, "provider_temporarily_unavailable" if code >= 500 else None)
+            error = await upstream_error(self.response)
+            observed = (error.code if error.code == "provider_billing_unavailable"
+                        else AVAILABILITY_ERRORS.get(code, "provider_temporarily_unavailable" if code >= 500 else None))
             if observed:
                 self.gateway.status.observe_model(self.model, observed, "inference",
                                                   authenticated=False if code == 401 else None)
-            raise upstream_error(self.response)
+            raise error
         request_id = normalize_id(self.response.headers.get("x-request-id") or self.response.headers.get("request-id"))
         if request_id:
             await self.gateway.ledger.update(self.record["id"], {"provider_request_id": request_id})
@@ -320,6 +326,29 @@ def adapter_for(model):
 MEDIA_UNSUPPORTED = "This model does not support one or more attached media types through the gateway."
 
 
+def select_model(settings, model_id):
+    if model_id in UNAVAILABLE_MODELS:
+        raise GatewayError(503, "direct_integration_unavailable", UNAVAILABLE_MODELS[model_id])
+    model = settings.models.get(model_id)
+    if model is None:
+        raise GatewayError(404, "model_not_found", "The model is outside the gateway allowlist.")
+    if not model.routing_allowed:
+        raise GatewayError(503, "route_policy_blocked", "Paid inference requires a direct route and free inference requires OpenRouter.")
+    return model
+
+
+def configuration_error(settings, model, now):
+    status = settings.configuration_status(model, now)
+    if status == "configured":
+        return None
+    messages = {
+        "credential_missing": ("provider_credential_missing", "A Router credential for this provider is missing."),
+        "configuration_incomplete": ("provider_configuration_incomplete", "The Router provider configuration is incomplete."),
+        "model_deprecated": ("model_deprecated", "The registered provider model has retired."),
+    }
+    return GatewayError(503, *messages.get(status, ("model_unavailable", "This model is currently unavailable.")))
+
+
 class Gateway:
     def __init__(self, client, settings, ledger):
         self.client = client
@@ -357,13 +386,13 @@ class Gateway:
             same = prior["fingerprint"] == fingerprint or prior["fingerprint"] == request_fingerprint(not quoted)
             raise duplicate_error(prior["id"], same)
 
-        primary = settings.models.get(model_id)
-        if primary is None:
-            raise GatewayError(404, "model_not_found", "The model is outside the gateway allowlist.")
+        primary = select_model(settings, model_id)
         candidates = [primary]
         for candidate in fallbacks:
-            model = settings.models.get(candidate)
-            if model is None or model.tier != primary.tier:
+            if candidate not in settings.models:
+                raise invalid("Fallback models must be allowlisted and match the requested billing tier.")
+            model = select_model(settings, candidate)
+            if model.tier != primary.tier:
                 raise invalid("Fallback models must be allowlisted and match the requested billing tier.")
             if model not in candidates:
                 candidates.append(model)
@@ -378,7 +407,9 @@ class Gateway:
 
         failure = GatewayError(503, "model_unavailable", "No authorized model is currently available.")
         for model in candidates:
-            if not settings.usable(model, started):
+            unavailable = configuration_error(settings, model, started)
+            if unavailable is not None:
+                failure = unavailable
                 continue
             if media - set(model.capabilities):
                 failure = invalid(MEDIA_UNSUPPORTED)
@@ -402,6 +433,18 @@ class Gateway:
                 quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
             else:
                 output, ceiling = budgeted_output(model, requested, budget)
+            if model.provider == "openrouter":
+                try:
+                    routes = await self.status.openrouter_routes(model)
+                except GatewayError as error:
+                    failure = error
+                    continue
+                route = next((route for route in routes if "image" not in media or route["image"]), None)
+                if route is None:
+                    failure = GatewayError(503, "free_pricing_unverified", "No compatible OpenRouter endpoint has verified zero pricing.")
+                    continue
+                model = replace(model, endpoint=route["tag"])
+                output = min(output, route["max_output_tokens"])
             if not output:
                 failure = GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this model.")
                 continue
@@ -411,6 +454,7 @@ class Gateway:
                 "authorized_budget_usd": budget_text,
                 "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
                 "timeout": settings.timeout,
+                **({"provider_route": model.endpoint} if model.provider == "openrouter" else {}),
                 **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
                 **quote_fields,
             }
@@ -462,6 +506,7 @@ def generation_data(record):
         "quote_id": record.get("quote_id"),
         "model_creator": record.get("model_creator") or record["pricing"].get("creator") or record["model"].split("/", 1)[0],
         "routing_service": "gateway", "inference_route": "brokered" if record["provider"] == "openrouter" else "direct",
+        "provider_route": record.get("provider_route"),
         "requested_model": record.get("requested_model"),
         "fallback_used": record["model"] != record.get("requested_model", record["model"]),
         "artifact_tool": record.get("artifact_tool"), "artifact_count": record.get("artifact_count", 0),
@@ -513,10 +558,14 @@ def create_app(settings=None, *, transport=None, ledger=None):
         now = utcnow()
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
-             "availability": gateway.status.model_status(model, now)["status"]}
+             "availability": gateway.status.model_status(model, now)["status"],
+             **({"free_price_status": gateway.status.free_price_status(model)}
+                if model.provider == "openrouter" else {})}
             for model in settings.models.values() if settings.usable(model, now)
         ]
-        return JSONResponse({"object": "list", "data": data}, headers=HEADERS)
+        unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
+                       for id, reason in UNAVAILABLE_MODELS.items()]
+        return JSONResponse({"object": "list", "data": data, "unavailable": unavailable}, headers=HEADERS)
 
     @app.get("/v1/generation", dependencies=[Depends(authorized)])
     async def generation(request: Request, id: str = ""):
@@ -561,9 +610,10 @@ def create_app(settings=None, *, transport=None, ledger=None):
         key = request.headers.get("Idempotency-Key", "")
         if not IDEMPOTENCY.fullmatch(key):
             raise invalid("Send the inference Idempotency-Key when requesting a quote.")
-        model = settings.models.get(model_id)
-        if model is None or not settings.usable(model, utcnow()):
-            raise GatewayError(503, "model_unavailable", "The quoted model is currently unavailable.")
+        model = select_model(settings, model_id)
+        unavailable = configuration_error(settings, model, utcnow())
+        if unavailable is not None:
+            raise unavailable
         if model.tier != "paid":
             raise invalid("Free models do not require a wallet quote.")
         if media - set(model.capabilities):
@@ -571,7 +621,11 @@ def create_app(settings=None, *, transport=None, ledger=None):
         if "artifact_tool" in body and not model.artifact_support:
             raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
         available = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
-        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model), available)
+        expected = request.headers.get("X-Resolty-Expected-Output-Tokens")
+        if expected is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", expected):
+            raise invalid("Expected output tokens must be a positive integer.")
+        data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model),
+                                 available, int(expected) if expected is not None else None)
         return JSONResponse(data, headers=HEADERS)
 
     @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])

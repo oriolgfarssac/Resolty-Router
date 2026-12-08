@@ -75,8 +75,10 @@ async def count_input(client, url, headers, payload):
         counting_payload.update({key: payload[key] for key in ("tools", "tool_choice", "parallel_tool_calls")})
     try:
         response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=12)
-        if response.status_code in {401, 402, 403, 404, 429}:
-            raise upstream_error(response)
+        if response.status_code in {400, 401, 402, 403, 404, 429}:
+            error = await upstream_error(response)
+            if error.code != "provider_rejected":
+                raise error
         response.raise_for_status()
         tokens = count(response.json()["input_tokens"])
         if not tokens:

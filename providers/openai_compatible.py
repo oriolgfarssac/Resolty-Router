@@ -2,8 +2,8 @@ from decimal import Decimal
 
 from artifact_tools import MAX_ARGUMENTS, tool_schema
 from config import PROVIDERS
-from pricing import Usage, bound_rates, count, reported_money
-from protocol import read_json, sse_data
+from pricing import Usage, count, reported_money
+from protocol import GatewayError, read_json, sse_data
 from providers.base import Event, mapping
 
 ERROR_FINISH = {"error", "insufficient_system_resource", "aborted"}
@@ -39,7 +39,8 @@ def request_for(model, body, output, settings):
     if model.provider == "alibaba":
         payload["enable_thinking"] = False
     if model.provider == "openrouter":
-        rates = bound_rates(model)
+        if not model.routing_allowed or not model.endpoint:
+            raise GatewayError(503, "route_policy_blocked", "OpenRouter requires a verified zero-cost endpoint.")
         payload.update(
             usage={"include": True},
             provider={
@@ -47,26 +48,13 @@ def request_for(model, body, output, settings):
                 "require_parameters": True,
                 "data_collection": "deny",
                 "zdr": True,
-                "max_price": {
-                    "prompt": wire_price(rates["input"]),
-                    "completion": wire_price(rates["output"]),
-                    "request": wire_price(rates["request"]),
-                },
+                "max_price": {"prompt": 0, "completion": 0, "request": 0, "image": 0},
+                "only": [model.endpoint],
             },
             transforms=[],
             plugins=[{"id": "web", "enabled": False}, {"id": "context-compression", "enabled": False}],
         )
-        if model.endpoint:
-            payload["provider"]["only"] = [model.endpoint]
     return url, headers, payload
-
-
-def wire_price(rate):
-    # OpenRouter's max_price uses numeric USD per million tokens on the wire.
-    value = float(rate)
-    if Decimal(str(value)) != rate:
-        raise ValueError("OpenRouter price ceiling cannot be represented exactly")
-    return value
 
 
 def usage_from(data, provider):
@@ -94,6 +82,8 @@ def usage_from(data, provider):
     missing = provider == "deepseek" and (
         cached is None or (misses is not None and cached + misses != inputs)
     )
+    if provider != "openai" and (count(prompt.get("cache_write_tokens")) or count(raw.get("cache_write_tokens"))):
+        missing = True
     return Usage(
         input=inputs,
         output=count(raw.get("completion_tokens", raw.get("output_tokens"))),
