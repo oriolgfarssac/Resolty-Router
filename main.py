@@ -23,7 +23,7 @@ from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, verify_quote
-from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
+from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
 ADAPTERS = {"compatible": openai_compatible, "anthropic": anthropic, "google": google}
@@ -289,8 +289,11 @@ class Inference:
                     if len(calls) != 1 or calls[0][0] != tool or self.finish_reason not in {"stop", "tool_calls"}:
                         raise ArtifactError("The model did not return one complete document.")
                     async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time() + 8)):
+                        latest_user = next(message["content"] for message in reversed(self.body["messages"]) if message["role"] == "user")
+                        images = [decode_attachment(part["image_url"]["url"], IMAGE, "image")
+                                  for part in latest_user if part["type"] == "image_url"] if isinstance(latest_user, list) else []
                         self.artifact = await anyio.to_thread.run_sync(
-                            render, tool, calls[0][1], abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
+                            render, tool, calls[0][1], images, abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
                         )
                 except Exception as exc:
                     self.artifact_error = "artifact_generation_failed"

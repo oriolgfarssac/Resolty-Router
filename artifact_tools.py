@@ -20,6 +20,15 @@ Row = Annotated[list[Cell], Field(min_length=1, max_length=10)]
 Rows = Annotated[list[Row], Field(max_length=100)]
 
 
+class Visual(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["photo", "diagram", "chart"]
+    title: Title
+    image: Annotated[int, Field(ge=0, le=31, description="1-based attached image number for a photo, otherwise 0.")]
+    labels: Annotated[list[Title], Field(max_length=6, description="Short diagram stages or chart categories.")]
+    values: Annotated[list[float], Field(max_length=6, description="Numeric values for a chart. Empty for photos and diagrams.")]
+
+
 class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     title: Title
@@ -32,10 +41,12 @@ class Section(BaseModel):
     bullets: Annotated[list[Text], Field(max_length=12)]
     table: Annotated[list[Row], Field(max_length=20)]
     page_break: bool
+    visuals: Annotated[list[Visual], Field(max_length=2)] = Field(default_factory=list)
 
 
 class Document(Arguments):
     sections: Annotated[list[Section], Field(min_length=1, max_length=24)]
+    sources: Annotated[list[Text], Field(max_length=12)] = Field(default_factory=list)
 
 
 class Tabular(Arguments):
@@ -46,18 +57,30 @@ class Tabular(Arguments):
 class Formula(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     cell: Annotated[str, Field(pattern=r"^[A-J](?:[2-9]|[1-9][0-9]|10[01])$")]
-    function: Literal["SUM", "AVERAGE", "MIN", "MAX"]
+    function: Literal["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "PRODUCT"]
     range: Annotated[str, Field(pattern=r"^[A-J][1-9][0-9]{0,2}:[A-J][1-9][0-9]{0,2}$")]
+    source_sheet: Annotated[str, Field(max_length=31)] = ""
 
 
-class Spreadsheet(Tabular):
+class Worksheet(Tabular):
     formulas: Annotated[list[Formula], Field(max_length=12)]
+    formats: Annotated[list[Literal["general", "currency_eur", "currency_usd", "percent", "decimal"]], Field(max_length=10)] = Field(default_factory=list)
+    chart_column: Annotated[int, Field(ge=0, le=10, description="1-based numeric value column for a bar chart. 0 omits the chart.")] = 0
+    chart_rows: Annotated[int, Field(ge=0, le=100, description="Leading data rows to chart, excluding subtotals. 0 charts all rows.")] = 0
+    highlight_column: Annotated[int, Field(ge=0, le=10, description="1-based numeric column to highlight with a color scale. 0 omits highlighting.")] = 0
+
+
+class Spreadsheet(Worksheet):
+    worksheets: Annotated[list[Worksheet], Field(max_length=5)] = Field(default_factory=list)
 
 
 class Slide(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     heading: Title
     bullets: Annotated[list[Annotated[str, Field(max_length=220)]], Field(max_length=6)]
+    notes: Text = ""
+    table: Annotated[list[Row], Field(max_length=6)] = Field(default_factory=list)
+    visuals: Annotated[list[Visual], Field(max_length=1)] = Field(default_factory=list)
 
 
 class Presentation(Arguments):
@@ -89,10 +112,51 @@ def fonts():
     return directory
 
 
-def pdf(document, out):
+def visual_bytes(spec, images):
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+    if spec.kind == "photo":
+        if not 1 <= spec.image <= len(images):
+            return None
+        try:
+            with Image.open(io.BytesIO(images[spec.image - 1])) as source:
+                if source.width * source.height > 16_000_000 or source.format not in {"JPEG", "PNG", "GIF", "WEBP"}:
+                    return None
+                picture = ImageOps.exif_transpose(source).convert("RGB")
+                picture.thumbnail((900, 600))
+                out = io.BytesIO()
+                picture.save(out, format="JPEG", quality=80)
+                return out.getvalue()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return None
+    if not spec.labels:
+        return None
+    if spec.kind == "chart":
+        if len(spec.labels) != len(spec.values) or any(not -1e9 <= n <= 1e9 for n in spec.values):
+            return None
+        out = io.BytesIO()
+        chart(spec, out)
+        return out.getvalue()
+    out = io.BytesIO()
+    diagram = Image.new("RGB", (900, 74 + 64 * len(spec.labels)), "#F1F5F9")
+    draw = ImageDraw.Draw(diagram)
+    font = ImageFont.truetype(str(fonts() / "Vera.ttf"), 17)
+    draw.text((26, 19), spec.title[:65], font=font, fill="#17365D")
+    for index, label in enumerate(spec.labels):
+        y = 55 + 64 * index
+        draw.rounded_rectangle((36, y, 860, y + 44), radius=9, fill="#17365D")
+        draw.text((56, y + 11), f"{index + 1}. {label[:85]}", font=font, fill="white")
+        if index + 1 < len(spec.labels):
+            draw.line((72, y + 44, 72, y + 64), fill="#28719C", width=4)
+    diagram.save(out, format="PNG")
+    return out.getvalue()
+
+
+def pdf(document, out, picture):
     from reportlab.lib import colors
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.platypus import Image, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer
+    from PIL import Image as PillowImage
 
     fonts()
     normal = ParagraphStyle("Body", fontName="ResoltyVera", fontSize=10.5, leading=15, spaceAfter=8)
@@ -110,6 +174,12 @@ def pdf(document, out):
         story.append(paragraph(section.heading, heading))
         story.extend(paragraph(text, normal) for text in section.paragraphs)
         story.extend(paragraph("• " + text, normal) for text in section.bullets)
+        for visual in section.visuals:
+            if raw := picture(visual):
+                with PillowImage.open(io.BytesIO(raw)) as dimensions:
+                    ratio = min(420 / dimensions.width, 245 / dimensions.height)
+                    story.append(Image(io.BytesIO(raw), width=dimensions.width * ratio, height=dimensions.height * ratio))
+                story.append(paragraph(visual.title, table_text))
         if section.table:
             check_rows(section.table, len(section.table[0]))
             cells = [[paragraph(value, table_text) for value in row] for row in section.table]
@@ -119,6 +189,10 @@ def pdf(document, out):
                                            ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1"))]),
                           Spacer(1, 10)])
 
+    if document.sources:
+        story.append(paragraph("Sources", heading))
+        story.extend(paragraph(source, normal) for source in document.sources)
+
     def footer(canvas, _):
         canvas.setFont("ResoltyVera", 9)
         canvas.drawRightString(canvas._pagesize[0] - 66, 34, str(canvas.getPageNumber()))
@@ -126,8 +200,9 @@ def pdf(document, out):
     SimpleDocTemplate(out, title=document.title, author="Resolty").build(story, onFirstPage=footer, onLaterPages=footer)
 
 
-def docx(document, out):
+def docx(document, out, picture):
     from docx import Document as WordDocument
+    from docx.shared import Inches
 
     file = WordDocument()
     file.core_properties.title = document.title
@@ -141,12 +216,20 @@ def docx(document, out):
             file.add_paragraph(text)
         for text in section.bullets:
             file.add_paragraph(text, style="List Bullet")
+        for visual in section.visuals:
+            if raw := picture(visual):
+                file.add_picture(io.BytesIO(raw), width=Inches(4.6))
+                file.add_paragraph(visual.title, style="Caption")
         if section.table:
             check_rows(section.table, len(section.table[0]))
             table = file.add_table(rows=0, cols=len(section.table[0]), style="Light Shading Accent 1")
             for row in section.table:
                 for cell, value in zip(table.add_row().cells, row):
                     cell.text = value
+    if document.sources:
+        file.add_heading("Sources", 1)
+        for source in document.sources:
+            file.add_paragraph(source)
     file.save(out)
 
 
@@ -157,40 +240,73 @@ def check_rows(rows, width):
 
 def xlsx(document, out):
     from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.formatting.rule import ColorScaleRule
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils.cell import get_column_letter, range_boundaries
+    from openpyxl.utils import quote_sheetname
 
-    check_rows(document.rows, len(document.headers))
     file = Workbook()
-    sheet = file.active
-    sheet.title = "Data"
     file.properties.title = document.title
-    sheet.freeze_panes = "A2"
-    for row_index, row in enumerate([document.headers, *document.rows], start=1):
-        for col, value in enumerate(row, start=1):
-            cell = sheet.cell(row_index, col)
-            if row_index > 1 and re.fullmatch(r"-?\d{1,12}(?:\.\d{1,6})?", value) and not re.match(r"-?0\d", value):
-                cell.value = float(value) if "." in value else int(value)
-            else:
-                cell.value = value
-                cell.data_type = "s"
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
-            if row_index == 1:
-                cell.fill = PatternFill(fill_type="solid", fgColor="17365D")
-                cell.font = Font(bold=True, color="FFFFFF")
-            sheet.column_dimensions[get_column_letter(col)].width = 28
-    targets = {formula.cell for formula in document.formulas}
-    if len(targets) != len(document.formulas):
-        raise ArtifactError("Formula target cells must be unique.")
-    for formula in document.formulas:
-        target = sheet[formula.cell]
-        left, top, right, bottom = range_boundaries(formula.range)
-        if (not 1 <= left <= right <= len(document.headers) or not 2 <= top <= bottom <= len(document.rows) + 1
-                or target.column > len(document.headers) or target.row > len(document.rows) + 1
-                or target.value not in (None, "") or any(cell.coordinate in targets for row in sheet[formula.range] for cell in row)):
-            raise ArtifactError("Use an empty target and reference populated data rows only.")
-        target.value = f"={formula.function}({formula.range})"
-    sheet.auto_filter.ref = sheet.dimensions
+    file.remove(file.active)
+    inputs = {"Data": document}
+    for spec in document.worksheets:
+        if not re.fullmatch(r"[\w][\w .-]{0,30}", spec.title) or spec.title.casefold() in {key.casefold() for key in inputs}:
+            raise ArtifactError("Worksheet names must be distinct and contain ordinary letters, numbers or spaces.")
+        inputs[spec.title] = spec
+    number_formats = {"general": "General", "currency_eur": '"€"#,##0.00', "currency_usd": '"$"#,##0.00',
+                      "percent": "0.00%", "decimal": "#,##0.00"}
+    targets = {name: {formula.cell for formula in spec.formulas} for name, spec in inputs.items()}
+    for name, spec in inputs.items():
+        check_rows(spec.rows, len(spec.headers))
+        if (len(targets[name]) != len(spec.formulas) or spec.chart_rows > len(spec.rows)
+                or max(spec.chart_column, spec.highlight_column, len(spec.formats)) > len(spec.headers)):
+            raise ArtifactError("Invalid worksheet column or duplicate formula target.")
+        sheet = file.create_sheet(name)
+        sheet.freeze_panes = "A2"
+        for row_index, row in enumerate([spec.headers, *spec.rows], start=1):
+            for col, value in enumerate(row, start=1):
+                cell = sheet.cell(row_index, col)
+                if row_index > 1 and re.fullmatch(r"-?\d{1,12}(?:\.\d{1,6})?", value) and not re.match(r"-?0\d", value):
+                    cell.value = float(value) if "." in value else int(value)
+                else:
+                    cell.value = value
+                    cell.data_type = "s"
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+                if row_index == 1:
+                    cell.fill = PatternFill(fill_type="solid", fgColor="17365D")
+                    cell.font = Font(bold=True, color="FFFFFF")
+                elif col <= len(spec.formats):
+                    cell.number_format = number_formats[spec.formats[col - 1]]
+                sheet.column_dimensions[get_column_letter(col)].width = 24
+        sheet.auto_filter.ref = sheet.dimensions
+        if spec.chart_column:
+            plot = BarChart()
+            plot.title = spec.headers[spec.chart_column - 1]
+            plot.legend = None
+            last_chart_row = (spec.chart_rows or len(spec.rows)) + 1
+            plot.add_data(Reference(sheet, min_col=spec.chart_column, min_row=1, max_row=last_chart_row), titles_from_data=True)
+            plot.set_categories(Reference(sheet, min_col=1, min_row=2, max_row=last_chart_row))
+            sheet.add_chart(plot, get_column_letter(len(spec.headers) + 2) + "2")
+        if spec.highlight_column:
+            col = get_column_letter(spec.highlight_column)
+            sheet.conditional_formatting.add(f"{col}2:{col}{len(spec.rows) + 1}", ColorScaleRule(
+                start_type="min", start_color="E2E8F0", end_type="max", end_color="5EEAD4"))
+
+    for name, spec in inputs.items():
+        for formula in spec.formulas:
+            source_name = formula.source_sheet or name
+            if source_name not in inputs:
+                raise ArtifactError("Formula source worksheet does not exist.")
+            source = inputs[source_name]
+            target = file[name][formula.cell]
+            left, top, right, bottom = range_boundaries(formula.range)
+            if (not 1 <= left <= right <= len(source.headers) or not 2 <= top <= bottom <= len(source.rows) + 1
+                    or target.column > len(spec.headers) or target.row > len(spec.rows) + 1 or target.value not in (None, "")
+                    or any(cell.coordinate in targets[source_name] for row in file[source_name][formula.range] for cell in row)):
+                raise ArtifactError("Use an empty target and reference populated data rows only.")
+            ref = f"{quote_sheetname(source_name)}!" if source_name != name else ""
+            target.value = f"={formula.function}({ref}{formula.range})"
     file.save(out)
 
 
@@ -204,23 +320,69 @@ def csv_file(document, out):
     out.write(content.getvalue().encode("utf-8-sig"))
 
 
-def pptx(document, out):
+def pptx(document, out, picture):
+    from PIL import Image
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import MSO_ANCHOR
     from pptx import Presentation as PowerPoint
-    from pptx.util import Pt
+    from pptx.util import Inches, Pt
 
     file = PowerPoint()
+    file.slide_width, file.slide_height = Inches(13.333), Inches(7.5)
     file.core_properties.title = document.title
-    slide = file.slides.add_slide(file.slide_layouts[0])
-    slide.shapes.title.text = document.title
+    slide = file.slides.add_slide(file.slide_layouts[6])
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = RGBColor.from_string("17365D")
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(.9), Inches(2.26), Inches(.9), Inches(.075))
+    bar.fill.solid()
+    bar.fill.fore_color.rgb = RGBColor.from_string("67D3CD")
+    bar.line.fill.background()
+    title_box = slide.shapes.add_textbox(Inches(.85), Inches(2.5), Inches(11.45), Inches(2.7)).text_frame
+    title_box.word_wrap = True
+    title_box.vertical_anchor = MSO_ANCHOR.TOP
+    cover_title = title_box.paragraphs[0]
+    cover_title.text = document.title
+    cover_title.font.size = Pt(37 if len(document.title) > 70 else 46)
+    cover_title.font.bold = True
+    cover_title.font.color.rgb = RGBColor.from_string("FFFFFF")
     for part in document.slides:
         slide = file.slides.add_slide(file.slide_layouts[1])
         slide.shapes.title.text = part.heading
-        body = slide.placeholders[1].text_frame
+        slide.shapes.title.width = Inches(11.9)
+        slide.shapes.title.text_frame.paragraphs[0].font.size = Pt(33)
+        accent = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(.5), Inches(1.57), Inches(12.3), Inches(.045))
+        accent.fill.solid()
+        accent.fill.fore_color.rgb = RGBColor.from_string("28719C")
+        accent.line.fill.background()
+        placeholder = slide.placeholders[1]
+        placeholder.top, placeholder.left, placeholder.height = Inches(1.85), Inches(.62), Inches(4.85)
+        raw = picture(part.visuals[0]) if part.visuals else None
+        placeholder.width = Inches(5.6 if raw else 11.8)
+        if part.table:
+            check_rows(part.table, len(part.table[0]))
+            placeholder.height = Inches(2.4)
+            table = slide.shapes.add_table(len(part.table), len(part.table[0]), Inches(.7), Inches(4.45),
+                                           Inches(5.4 if raw else 11.5), Inches(2.35)).table
+            for row, values in enumerate(part.table):
+                for col, value in enumerate(values):
+                    cell = table.cell(row, col)
+                    cell.text = value
+                    cell.text_frame.paragraphs[0].font.size = Pt(12)
+        body = placeholder.text_frame
         body.word_wrap = True
         for index, value in enumerate(part.bullets):
             item = body.add_paragraph() if index else body.paragraphs[0]
             item.text = value
-            item.font.size = Pt(19)
+            item.font.size = Pt(18 if len(part.bullets) > 4 or part.table else 22)
+            item.space_after = Pt(10)
+        if raw:
+            with Image.open(io.BytesIO(raw)) as dimensions:
+                ratio = min(6.1 / dimensions.width, 4.65 / dimensions.height)
+                width, height = dimensions.width * ratio, dimensions.height * ratio
+                slide.shapes.add_picture(io.BytesIO(raw), Inches(6.45), Inches(1.85 + (4.65 - height) / 2), Inches(width), Inches(height))
+        if part.notes:
+            slide.notes_slide.notes_text_frame.text = part.notes
     file.save(out)
 
 
@@ -269,14 +431,19 @@ def tool_schema(name):
             return value
         if "$ref" in value:
             return flatten(definitions[value["$ref"].split("/")[-1]])
-        return {key: ({prop: flatten(item) for prop, item in child.items()} if key == "properties" else flatten(child))
-                for key, child in value.items() if key in {"type", "properties", "required", "items", "enum", "additionalProperties"}}
+        result = {key: ({prop: flatten(item) for prop, item in child.items()} if key == "properties" else flatten(child))
+                  for key, child in value.items() if key in {"type", "properties", "required", "items", "enum", "additionalProperties", "description"}}
+        if "properties" in result:
+            result["required"] = list(result["properties"])
+        return result
 
-    return {"name": name, "description": "Create the requested downloadable file from complete structured content.",
+    return {"name": name, "description": "Create the requested downloadable file from complete structured content. Use real attached images by number. "
+            "Use a diagram with labels or a chart with verified data when helpful. Never write image placeholders. "
+            "Use empty optional text or lists where unused; do not make up photos, sources or chart values.",
             "parameters": flatten(schema)}
 
 
-def render(name, arguments):
+def render(name, arguments, images=()):
     schema, renderer, extension, mime = TOOLS[name]
     if not isinstance(arguments, str) or len(arguments.encode("utf-8")) > MAX_ARGUMENTS:
         raise ArtifactError("The document content exceeds the tool limit.")
@@ -292,7 +459,22 @@ def render(name, arguments):
             elif isinstance(value, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", value):
                 raise ArtifactError("The document contains unsupported control characters.")
         out = io.BytesIO()
-        renderer(data, out)
+        missing_visuals = 0
+        embedded_visuals = 0
+
+        def picture(spec):
+            nonlocal embedded_visuals, missing_visuals
+            content = visual_bytes(spec, images)
+            if content:
+                embedded_visuals += 1
+            else:
+                missing_visuals += 1
+            return content
+
+        if renderer in (pdf, docx, pptx):
+            renderer(data, out, picture)
+        else:
+            renderer(data, out)
         raw = out.getvalue()
         if not 0 < len(raw) <= MAX_ARTIFACT:
             raise ArtifactError("The generated file exceeds the download limit.")
@@ -311,4 +493,5 @@ def render(name, arguments):
     slug = unicodedata.normalize("NFKD", data.title).encode("ascii", "ignore").decode()
     slug = re.sub(r"[^a-z0-9]+", "-", slug.lower()).strip("-")[:70].strip("-")
     return {"name": f"{slug or 'document'}.{extension}", "mime": mime, "size": len(raw),
-            "base64": base64.b64encode(raw).decode("ascii")}
+            "base64": base64.b64encode(raw).decode("ascii"), "source": data.model_dump_json(exclude_defaults=True),
+            "embedded_visuals": embedded_visuals, "missing_visuals": missing_visuals}

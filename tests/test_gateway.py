@@ -1,13 +1,19 @@
 import asyncio
 import json
+import os
+from base64 import b64decode, b64encode
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
+from pypdf import PdfReader
 
 from config import PROVIDERS, Settings, load_models
 from ledger import MemoryLedger
@@ -117,6 +123,111 @@ def test_sol_document_quote_stream_and_settlement(settings, arguments, expected_
         trace = api.get("/v1/generation", params={"id": result.headers["X-Request-ID"]}, headers=AUTH).json()["data"]
         assert trace["artifact_tool"] == "generate_pdf" and trace["artifact_count"] == int(expected_file)
         assert len(seen) == 2 and seen[0][1]["tool_choice"] == seen[1][1]["tool_choice"]
+
+
+def examples():
+    photo = {"kind": "photo", "title": "Bambu Lab A1 mini build plate", "image": 1, "labels": [], "values": []}
+    diagram = {"kind": "diagram", "title": "First print workflow", "image": 0,
+               "labels": ["Prepare the build plate", "Load filament", "Observe the first layer"], "values": []}
+    slide = {"heading": "Getting started", "bullets": ["Place the printer on a stable surface.", "Load filament and run calibration.",
+                                                           "Observe the first layer before continuing."],
+             "notes": "Show the build plate and discuss why a clean surface matters.", "visuals": [photo]}
+    section = {"heading": "Prepare a first print", "paragraphs": ["Prepare the printer, then check the first layer during a small test print."],
+               "bullets": ["Check the build plate", "Use the correct filament profile"],
+               "table": [["Check", "Action"], ["Surface", "Clean when cool"]], "page_break": False, "visuals": [photo, diagram]}
+    workbook = {"title": "3D printing expenses", "headers": ["Category", "Cost EUR"],
+                "rows": [["Filament", "19.50"], ["Build plate", "14.00"], ["Total", ""]],
+                "formulas": [{"cell": "B4", "function": "SUM", "range": "B2:B3"}],
+                "formats": ["general", "currency_eur"], "chart_column": 2, "chart_rows": 2, "highlight_column": 2,
+                "worksheets": [{"title": "Summary", "headers": ["Metric", "EUR"], "rows": [["Overall expense", ""]],
+                                "formulas": [{"cell": "B2", "function": "SUM", "range": "B2:B3", "source_sheet": "Data"}],
+                                "formats": ["general", "currency_eur"]}]}
+    return [
+        ("Create a PowerPoint presentation about the Bambu Lab A1 mini.", "pptx", "01-a1-mini",
+         {"title": "Bambu Lab A1 mini", "slides": [slide, {"heading": "First print checklist", "bullets": ["Prepare", "Calibrate", "Observe"],
+                                                                          "visuals": [diagram], "table": [["Before", "During"], ["Clean plate", "Monitor layer"]]}]}),
+        ("Create a professional PDF about the Bambu Lab A1 mini with images.", "pdf", "02-a1-mini-guide",
+         {"title": "Bambu Lab A1 mini | First print guide", "sections": [section],
+          "sources": ["Build plate photograph: NAS 238 WMMNO, Wikimedia Commons, CC0 1.0.",
+                      "https://commons.wikimedia.org/w/index.php?oldid=1269257983"]}),
+        ("Create an Excel workbook to track my 3D printing expenses, with formulas and charts.", "xlsx", "03-printing-expenses", workbook),
+        ("Create a Word document explaining how to maintain a 3D printer.", "docx", "04-printer-maintenance",
+         {"title": "3D printer maintenance", "sections": [{**section, "heading": "Routine inspection", "visuals": [diagram]}]}),
+        ("Add more images to the previous PowerPoint.", "pptx", "05-a1-mini-with-visuals",
+         {"title": "Bambu Lab A1 mini | Visual guide", "slides": [slide, {"heading": "First print workflow", "bullets": ["Start with a small test print."], "visuals": [diagram]}]}),
+        ("Translate the previous presentation into Catalan.", "pptx", "06-a1-mini-catala",
+         {"title": "Bambu Lab A1 mini | Primers passos", "slides": [{"heading": "Abans de la primera impressió",
+          "bullets": ["Revisa la superfície i carrega el filament.", "Observa la primera capa."], "notes": "Mostra la placa d’impressió.", "visuals": [photo]}]}),
+        ("Convert the previous PDF into a PowerPoint.", "pptx", "07-pdf-to-powerpoint",
+         {"title": "First print guide | Slide edition", "slides": [slide, {"heading": "Preparation checks", "bullets": section["bullets"], "table": section["table"]}]}),
+        ("Export the first print checklist as CSV.", "csv", "08-print-checklist",
+         {"title": "First print checklist", "headers": ["Check", "Action"], "rows": section["table"][1:]}),
+    ]
+
+
+@pytest.mark.parametrize("prompt,extension,filename,arguments", examples())
+def test_artifact_chat_returns_valid_download_and_billable_usage(settings, prompt, extension, filename, arguments):
+    picture = BytesIO()
+    example_image = os.getenv("RESOLTY_ARTIFACT_EXAMPLE_IMAGE")
+    if example_image:
+        with Image.open(example_image) as image:
+            image.thumbnail((600, 650))
+            image.convert("RGB").save(picture, format="JPEG")
+    else:
+        Image.new("RGB", (280, 190), "#CBE8EB").save(picture, format="JPEG")
+    tool = "generate_" + extension
+    body = {**SOL, "artifact_tool": tool, "messages": [{"role": "user", "content": [{"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64encode(picture.getvalue()).decode()}}]}]}
+    posted = []
+
+    def endpoint(request):
+        payload = json.loads(request.content)
+        posted.append(payload)
+        assert payload["tool_choice"]["name"] == tool
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 240})
+        response = {"id": "resp-test", "model": "gpt-6.2-sol", "status": "completed",
+                    "usage": {"input_tokens": 240, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+                    "output": [{"type": "function_call", "name": tool, "arguments": json.dumps(arguments)}]}
+        return httpx.Response(200, content=frame({"type": "response.completed", "response": response}))
+
+    with client(settings, endpoint) as api:
+        quote = get_quote(api, body)
+        result = api.post("/v1/chat/completions", headers=quote_headers(quote), json=body)
+        assert result.status_code == 200 and result.text.rstrip().endswith("data: [DONE]")
+        frames = events(result)
+        assert all("error" not in item for item in frames) and len(posted) == 2
+        artifact = next(item["artifact"] for item in frames if "artifact" in item)
+        assert json.loads(artifact["source"])["title"] == arguments["title"]
+        status = api.get("/v1/generation", headers=AUTH, params={"id": result.headers["X-Request-ID"]}).json()["data"]
+        assert status["artifact_count"] == 1 and status["billing_status"] == "actual" and status["total_cost"] == "0.00148"
+        raw = b64decode(artifact["base64"], validate=True)
+        assert len(raw) == artifact["size"]
+
+    if extension == "pdf":
+        pdf = PdfReader(BytesIO(raw))
+        assert len(pdf.pages[0].images) == 2 and "Prepare a first print" in pdf.pages[0].extract_text()
+    elif extension == "pptx":
+        from pptx import Presentation
+        deck = Presentation(BytesIO(raw))
+        assert abs(deck.slide_width / deck.slide_height - 16 / 9) < 0.001
+        assert len(deck.slides) >= 2 and deck.slides[1].notes_slide.notes_text_frame.text
+        with ZipFile(BytesIO(raw)) as archive:
+            assert any(name.startswith("ppt/media/") for name in archive.namelist())
+    elif extension == "xlsx":
+        from openpyxl import load_workbook
+        workbook = load_workbook(BytesIO(raw))
+        assert workbook["Summary"]["B2"].value == "=SUM('Data'!B2:B3)" and workbook["Data"]["B4"].value == "=SUM(B2:B3)"
+        assert workbook["Data"]._charts and workbook["Data"].conditional_formatting
+    elif extension == "docx":
+        from docx import Document
+        word = Document(BytesIO(raw))
+        assert word.inline_shapes and word.tables and word.paragraphs[0].text == arguments["title"]
+    else:
+        assert raw.decode("utf-8-sig").splitlines()[0] == "Check,Action"
+
+    if folder := os.getenv("RESOLTY_ARTIFACT_EXAMPLES_DIR"):
+        (Path(folder) / f"{filename}.{extension}").write_bytes(raw)
 
 
 @pytest.mark.parametrize("provider, model", [
