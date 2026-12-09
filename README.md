@@ -22,6 +22,8 @@ $env:GATEWAY_API_TOKEN = "local-test-gateway-token"
 
 Install `requirements.txt` in the runtime environment. Set variables through the shell or deployment secret manager. [`.env.example`](.env.example) lists the variables. The application reads the process environment. Without Supabase configuration, development uses a single-process memory ledger that disappears on restart. Tests use HTTPX's mock transport and need no provider credentials.
 
+The [Phase 1 release runbook](docs/phase-1-security.md) covers the migration, processor authorization, operations credentials, and staging checks. The [App integration contract](docs/app-integration.md) describes metadata-only model estimates and the wallet reconciliation evidence.
+
 ## API
 
 | Route | Purpose |

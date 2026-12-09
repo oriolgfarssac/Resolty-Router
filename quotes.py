@@ -48,28 +48,31 @@ def quoted_price(model, tokens, output, now, settings, counted):
 
 
 def payload_fingerprint(settings, model, body, requested, url, payload):
-    return hmac.digest(settings.token.encode(), canonical(
+    return hmac.digest(settings.signing_key.encode(), canonical(
         ["quote-payload-v2", model.id, body, requested, url, payload]
     ), "sha256").hex()
 
 
 def signature(settings, key, claims, fingerprint, ceiling):
-    return hmac.digest(settings.token.encode(), canonical(
+    return hmac.digest(settings.signing_key.encode(), canonical(
         ["authorization-quote-v2", key, claims, fingerprint, format(ceiling, "f")]
     ), "sha256").hex()
 
 
-async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None, expected_output=None):
+async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None,
+                      expected_output=None, on_provider_count=None):
     counter = getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
         raise invalid("Expected output tokens must be within the requested output limit.")
     url, headers, payload = adapter.request_for(model, body, output, settings)
+    quote_id = uuid4().hex
+    if counter and on_provider_count:
+        on_provider_count(quote_id)
     tokens = await counter(client, url, headers, payload) if counter else model.max_input or model.context
     now = clock()
     ceiling, revision = quoted_price(model, tokens, output, now, settings, counter is not None)
     expires = int(now.timestamp()) + QUOTE_TTL
-    quote_id = uuid4().hex
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     claims = f"{expires}.{tokens}.{revision}{quote_id}"
     response = {

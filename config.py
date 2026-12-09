@@ -195,12 +195,22 @@ class Settings:
     def __init__(self):
         self.production = os.getenv("GATEWAY_ENV", "development") == "production"
         self.token = os.getenv("GATEWAY_API_TOKEN", "")
+        self.ops_token = os.getenv("GATEWAY_OPS_TOKEN", "")
+        self.signing_key = os.getenv("GATEWAY_SIGNING_KEY") or self.token
+        processor_policy = os.getenv("GATEWAY_REQUIRE_PROCESSOR_AUTHORIZATION", "true" if self.production else "false")
+        if processor_policy not in {"true", "false"}:
+            raise ValueError("Set GATEWAY_REQUIRE_PROCESSOR_AUTHORIZATION to true or false")
+        self.require_processor = processor_policy == "true"
+        if self.ops_token and (len(self.ops_token) < 32 or self.ops_token == self.token):
+            raise ValueError("Set a separate operations token of at least 32 characters")
         self.supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
         self.supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
         if bool(self.supabase_url) != bool(self.supabase_key):
             raise ValueError("Set both Supabase ledger variables")
         if self.production and (len(self.token) < 32 or not self.supabase_url.startswith("https://")):
             raise ValueError("Production requires a strong gateway token and a durable HTTPS ledger")
+        if self.production and len(self.signing_key) < 32:
+            raise ValueError("Production requires a strong gateway signing key")
         self.keys = {name: os.getenv(provider.key_env) for name, provider in PROVIDERS.items()}
         self.cloudflare_account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
         self.dashscope_workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")

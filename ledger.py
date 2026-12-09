@@ -22,9 +22,15 @@ class MemoryLedger:
     def __init__(self):
         self.records = {}
         self.keys = {}
+        self.sealed_keys = set()
+        self.processors = {}
 
     async def claim(self, record, rpm, provider_rpm, provider_daily, monthly_cap):
         now = time.time()
+        if record["key"] in self.sealed_keys:
+            return {"outcome": "sealed"}
+        if self.processors.get(record["key"], record["provider"]) != record["provider"]:
+            return {"outcome": "processor_conflict"}
         existing = self.keys.get(record["key"])
         if existing:
             prior = self.records[existing]
@@ -46,8 +52,37 @@ class MemoryLedger:
             if spent + Decimal(record["ceiling"]) > monthly_cap:
                 return {"outcome": "provider_spend"}
         self.keys[record["key"]] = record["id"]
-        self.records[record["id"]] = {**record, "state": "running", "created": now}
+        state = "admitted" if record.get("admission_version") == 1 else "running"
+        self.records[record["id"]] = {**record, "state": state, "created": now}
         return {"outcome": "claimed", "id": record["id"]}
+
+    async def begin_dispatch(self, request_id):
+        row = self.records.get(request_id)
+        if not row or row["state"] != "admitted":
+            return False
+        row.update(state="running", execution_status="running", upstream_dispatched=True)
+        return True
+
+    async def select_processor(self, key, provider):
+        if key in self.sealed_keys:
+            return "sealed"
+        previous = self.records.get(self.keys.get(key))
+        if previous and previous.get("failure_code") == "request_sealed":
+            return "sealed"
+        selected = previous["provider"] if previous else self.processors.setdefault(key, provider)
+        return "selected" if selected == provider else "conflict"
+
+    async def seal(self, key):
+        row = self.records.get(self.keys.get(key))
+        if not row:
+            self.sealed_keys.add(key)
+            return {"outcome": "sealed_no_admission"}
+        if row["state"] == "admitted":
+            billing = {"billing_status": "rejected", "currency": "USD", "cost": None}
+            row.update(state="finished", execution_status="cancelled", failure_code="request_sealed",
+                       usage=billing, billing=billing)
+        outcome = "sealed_before_dispatch" if row.get("failure_code") == "request_sealed" else "receipt_exists"
+        return {"outcome": outcome, "id": row["id"]}
 
     async def update(self, request_id, changes, expected="running"):
         row = self.records.get(request_id)
@@ -106,6 +141,20 @@ class SupabaseLedger:
 
     async def update(self, request_id, changes, expected="running"):
         return await self.call("update", {"id": request_id, "expected": expected, "changes": changes})
+
+    async def begin_dispatch(self, request_id):
+        return await self.call("begin_dispatch", {"id": request_id}) is True
+
+    async def select_processor(self, key, provider):
+        return await self.call("select_processor", {"key": key, "provider": provider})
+
+    async def seal(self, key):
+        result = await self.call("seal", {"key": key})
+        if not isinstance(result, dict) or result.get("outcome") not in {
+            "sealed_no_admission", "sealed_before_dispatch", "receipt_exists",
+        }:
+            raise GatewayError(503, "ledger_unavailable", "The usage ledger is unavailable.")
+        return result
 
     async def get(self, request_id):
         return await self.call("get", {"id": request_id})

@@ -10,7 +10,7 @@ import httpx
 
 from config import PROVIDERS
 from pricing import Usage, count, reported_money
-from protocol import GatewayError, read_json
+from protocol import GatewayError, encode, read_json
 from providers.base import mapping
 from providers.openrouter_free import verified_routes
 
@@ -87,6 +87,10 @@ class ProviderStatus:
 
     def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
         checked = datetime.now(timezone.utc)
+        prior = self.availability.get(model.id)
+        if prior is None or prior[1]["status"] != status:
+            LOG.info(encode({"event": "provider_availability", "provider": model.provider,
+                             "model": model.id, "status": status, "evidence": evidence}))
         self.availability[model.id] = (time.monotonic() + CHECK_TTL, {
             "status": status, "evidence": evidence, "checked_at": checked.isoformat(),
             "authenticated": authenticated, "model_access": model_access, "billing_available": billing_available,

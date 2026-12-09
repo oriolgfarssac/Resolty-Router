@@ -1,4 +1,6 @@
 -- Apply to the existing Resolty Supabase project through its normal migration workflow.
+begin;
+
 create schema if not exists resolty_gateway;
 
 create table if not exists resolty_gateway.requests (
@@ -10,9 +12,17 @@ create table if not exists resolty_gateway.requests (
     data jsonb not null
 );
 
+create table if not exists resolty_gateway.request_controls (
+    request_key text primary key,
+    selected_provider text,
+    sealed_at timestamptz
+);
+
 -- Ledger rows are accessed through the server-only RPC below.
 alter table resolty_gateway.requests enable row level security;
+alter table resolty_gateway.request_controls enable row level security;
 revoke all on table resolty_gateway.requests from public, anon, authenticated, service_role;
+revoke all on table resolty_gateway.request_controls from public, anon, authenticated, service_role;
 
 create index if not exists gateway_requests_created on resolty_gateway.requests (created_at);
 create index if not exists gateway_requests_provider_created on resolty_gateway.requests (provider, created_at);
@@ -31,6 +41,7 @@ declare
     start_month timestamptz := date_trunc('month', stamp, 'UTC');
     amount numeric;
     result jsonb;
+    control resolty_gateway.request_controls%rowtype;
 begin
     if operation = 'claim' then
         -- Serialize admission only. No lock is held while upstream inference runs.
@@ -38,6 +49,13 @@ begin
         stamp := clock_timestamp();
         start_day := date_trunc('day', stamp, 'UTC');
         start_month := date_trunc('month', stamp, 'UTC');
+        select * into control from resolty_gateway.request_controls where request_key = entry->>'key';
+        if control.sealed_at is not null then
+            return '{"outcome":"sealed"}'::jsonb;
+        end if;
+        if control.selected_provider is not null and control.selected_provider <> entry->>'provider' then
+            return '{"outcome":"processor_conflict"}'::jsonb;
+        end if;
         select * into prior from resolty_gateway.requests where request_key = entry->>'key';
         if found then
             return jsonb_build_object('id', prior.id, 'outcome',
@@ -71,10 +89,50 @@ begin
             end if;
         end if;
         entry := (entry - 'key' - 'fingerprint') ||
-                 jsonb_build_object('state', 'running', 'created', extract(epoch from stamp));
+                 jsonb_build_object('state', case when entry->>'admission_version' = '1' then 'admitted' else 'running' end,
+                                    'created', extract(epoch from stamp));
         insert into resolty_gateway.requests (id, request_key, fingerprint, provider, created_at, data)
         values (entry->>'id', args->'record'->>'key', args->'record'->>'fingerprint', entry->>'provider', stamp, entry);
         return jsonb_build_object('outcome', 'claimed', 'id', entry->>'id');
+    elsif operation = 'begin_dispatch' then
+        perform pg_advisory_xact_lock(1717421482, 1);
+        update resolty_gateway.requests set data = data ||
+            '{"state":"running","execution_status":"running","upstream_dispatched":true}'::jsonb
+        where id = args->>'id' and data->>'state' = 'admitted' and data->>'admission_version' = '1';
+        return to_jsonb(found);
+    elsif operation = 'select_processor' then
+        perform pg_advisory_xact_lock(1717421482, 1);
+        select * into control from resolty_gateway.request_controls where request_key = args->>'key';
+        if control.sealed_at is not null then return '"sealed"'::jsonb; end if;
+        select * into prior from resolty_gateway.requests where request_key = args->>'key';
+        if found then
+            if prior.data->>'failure_code' = 'request_sealed' then return '"sealed"'::jsonb; end if;
+            return to_jsonb(case when prior.provider = args->>'provider' then 'selected' else 'conflict' end);
+        end if;
+        if control.selected_provider is not null and control.selected_provider <> args->>'provider' then
+            return '"conflict"'::jsonb;
+        end if;
+        insert into resolty_gateway.request_controls (request_key, selected_provider)
+        values (args->>'key', args->>'provider') on conflict do nothing;
+        return '"selected"'::jsonb;
+    elsif operation = 'seal' then
+        perform pg_advisory_xact_lock(1717421482, 1);
+        select * into prior from resolty_gateway.requests where request_key = args->>'key';
+        if not found then
+            insert into resolty_gateway.request_controls (request_key, sealed_at) values (args->>'key', stamp)
+            on conflict (request_key) do update set sealed_at = coalesce(resolty_gateway.request_controls.sealed_at, excluded.sealed_at);
+            return '{"outcome":"sealed_no_admission"}'::jsonb;
+        end if;
+        if prior.data->>'state' = 'admitted' and prior.data->>'admission_version' = '1' then
+            result := '{"billing_status":"rejected","currency":"USD","cost":null}'::jsonb;
+            update resolty_gateway.requests set data = data || jsonb_build_object(
+                'state', 'finished', 'execution_status', 'cancelled', 'failure_code', 'request_sealed',
+                'billing', result, 'usage', result)
+            where id = prior.id;
+            return jsonb_build_object('outcome', 'sealed_before_dispatch', 'id', prior.id);
+        end if;
+        return jsonb_build_object('outcome', case when prior.data->>'failure_code' = 'request_sealed'
+            then 'sealed_before_dispatch' else 'receipt_exists' end, 'id', prior.id);
     elsif operation = 'update' then
         -- Serialize spending transitions with admission, including reconciliation.
         perform pg_advisory_xact_lock(1717421482, 1);
@@ -113,3 +171,5 @@ $$;
 revoke all on schema resolty_gateway from public, anon, authenticated, service_role;
 revoke all on function public.resolty_gateway_ledger(text, jsonb) from public, anon, authenticated;
 grant execute on function public.resolty_gateway_ledger(text, jsonb) to service_role;
+
+commit;

@@ -19,7 +19,7 @@ def invalid(message):
     return GatewayError(400, "invalid_request", message)
 
 
-async def body_from(request, limit):
+async def body_from(request, limit, fields=FIELDS):
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > limit:
@@ -29,8 +29,8 @@ async def body_from(request, limit):
         data = read_json(body)
     except (ValueError, RecursionError):
         raise invalid("Expected a JSON object.") from None
-    if not isinstance(data, dict) or data.keys() - FIELDS:
-        raise invalid("The request includes unsupported chat parameters.")
+    if not isinstance(data, dict) or data.keys() - fields:
+        raise invalid("The request includes unsupported parameters.")
     return data
 
 

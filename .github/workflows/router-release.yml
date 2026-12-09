@@ -1,0 +1,49 @@
+name: Router release checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local-testing-only
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - name: Install and check the deployment dependencies
+        run: |
+          python -m venv .ci-venv
+          .ci-venv/bin/python -m pip install --only-binary=:all: -r requirements-dev.txt
+          .ci-venv/bin/python -m pip check
+          echo "$PWD/.ci-venv/bin" >> "$GITHUB_PATH"
+      - name: Test the App contract, mocked providers and renderers
+        run: python -m pytest -q
+      - name: Audit the installed dependencies
+        run: pipx run 'pip-audit==2.10.1' --path "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" --progress-spinner off
+      - name: Verify the ledger migration and transition contract on PostgreSQL
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 < sql/supabase_ledger.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 < sql/supabase_ledger.sql
+          docker exec -i "$POSTGRES_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 < sql/tests/admission.sql

@@ -19,7 +19,7 @@ from config import PROVIDERS, Settings, load_models
 from ledger import MemoryLedger
 from main import ADAPTERS, create_app
 from pricing import Usage, price_usage
-from protocol import frame
+from protocol import GatewayError, frame
 from providers import anthropic, google, openai_compatible
 from providers.openai_responses import SOL_MODEL, request_for as openai_request
 
@@ -82,6 +82,238 @@ def get_quote(api, payload=SOL, headers=PAID):
     response = api.post("/v1/chat/quote", headers=headers, json=payload)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+PHASE1_KEY = "5f889069-4a46-43ee-8c37-08c279254f8e"
+PHASE1_HEADERS = {**PAID, "Idempotency-Key": PHASE1_KEY}
+
+
+@pytest.mark.parametrize("affordable", [True, False])
+def test_v1_contract_ranks_locally_and_sends_only_to_selected_processor(settings, caplog, affordable):
+    settings.require_processor = True
+    google_model = "google/gemini-3.8-flash"
+    marker = "PRIVATE-ATTACHMENT-PROMPT"
+    attachment = "data:application/pdf;base64,JVBERi0xLjc="
+    body = {**SOL, "messages": [{"role": "user", "content": [{"type": "text", "text": marker},
+            {"type": "file", "file": {"filename": "notes.pdf", "file_data": attachment}}]}]}
+    calls = []
+
+    def upstream(request):
+        sent = json.loads(request.content)
+        calls.append(request.url.path)
+        assert request.url.host == "api.openai.com"
+        assert sent["input"][0]["content"][0]["text"] == marker
+        assert sent["input"][0]["content"][1]["file_data"] == attachment
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 33})
+        terminal = {"type": "response.completed", "response": {"id": "resp-test", "model": "gpt-6.2-sol",
+                    "status": "completed", "usage": {"input_tokens": 33, "output_tokens": 10,
+                    "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}}, "output": []}}
+        return httpx.Response(200, content=frame(terminal))
+
+    with client(settings, upstream) as api:
+        contract = api.get("/v1/contract", headers=AUTH).json()
+        assert contract == {"version": "resolty-router-v1", "candidate_estimates": True,
+                            "processor_authorization_required": True, "admission_seal": True}
+        metadata = {"models": [SOL_MODEL, google_model], "input_tokens": 64, "max_output_tokens": 2048,
+                    "modalities": ["text", "pdf"]}
+        estimates = api.post("/v1/chat/estimate", headers=AUTH, json=metadata).json()
+        assert [row["provider"] for row in estimates["data"]] == ["openai", "google"]
+        assert estimates["authorization"] is False and "quote" not in estimates
+        assert api.post("/v1/chat/estimate", headers=AUTH, json={**metadata, "messages": body["messages"]}).status_code == 400
+        quote_path = "/v1/chat/quote"
+        assert api.post(quote_path, headers=PHASE1_HEADERS, json=body).status_code == 403
+        assert api.post(quote_path, headers={**PHASE1_HEADERS, "X-Resolty-Processor": "google"}, json=body).status_code == 403
+        assert calls == []
+        authorized = {**PHASE1_HEADERS, "X-Resolty-Processor": "openai",
+                      "X-Resolty-Budget-USD": "1" if affordable else "0.000001"}
+        quote = get_quote(api, body, authorized)
+        assert quote["processor"] == {"provider": "openai", "content_forwarded": True}
+        assert quote["budget_preflight"]["fits"] is affordable
+        alternate = api.post(quote_path, headers={**authorized, "X-Resolty-Processor": "google"},
+                             json={**body, "model": google_model})
+        assert alternate.status_code == 409 and alternate.json()["error"]["type"] == "processor_conflict"
+        assert calls == ["/v1/responses/input_tokens"]
+        if affordable:
+            dispatch = quote_headers(quote, authorized)
+            assert api.post("/v1/chat/completions", headers={**dispatch, "X-Resolty-Processor": "google"},
+                            json=body).status_code == 403
+            response = api.post("/v1/chat/completions", headers=dispatch, json=body)
+            assert response.headers["X-Resolty-Admission"] == "admitted"
+            receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
+            assert receipt["quote_id"] == quote["quote_id"] and receipt["billing_status"] == "actual"
+            assert calls == ["/v1/responses/input_tokens", "/v1/responses"]
+    assert all(value not in caplog.text for value in (marker, attachment, TOKEN, quote["quote"]))
+    assert PHASE1_KEY in caplog.text and quote["quote_id"] in caplog.text
+
+
+def test_selected_provider_failure_does_not_send_content_to_an_alternative(settings):
+    settings.require_processor = True
+    provider = {**PHASE1_HEADERS, "X-Resolty-Processor": "openai"}
+    calls = []
+
+    def upstream(request):
+        calls.append(request.url.host)
+        return httpx.Response(503)
+
+    with client(settings, upstream) as api:
+        original_key = settings.keys["openai"]
+        settings.keys["openai"] = None
+        assert api.post("/v1/chat/quote", headers=provider, json=SOL).status_code == 503
+        assert calls == []
+        settings.keys["openai"] = original_key
+        response = api.post("/v1/chat/quote", headers=provider, json=SOL)
+        assert response.status_code == 503 and response.json()["error"]["type"] == "quote_unavailable"
+        other = {**SOL, "model": "google/gemini-3.8-flash"}
+        assert api.post("/v1/chat/quote", headers={**provider, "X-Resolty-Processor": "google"}, json=other).status_code == 409
+        assert calls == ["api.openai.com"]
+
+
+def test_gateway_auth_rotation_with_stable_signing_key_preserves_quotes(settings):
+    def upstream(request):
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 9})
+        return httpx.Response(401)
+
+    with client(settings, upstream) as api:
+        quote = get_quote(api)
+        settings.token = "rotated-test-bearer"
+        assert api.get("/v1/models", headers=AUTH).status_code == 401
+        headers = quote_headers(quote, {**PAID, "Authorization": "Bearer rotated-test-bearer"})
+        response = api.post("/v1/chat/completions", headers=headers, json=SOL)
+        assert response.headers["X-Resolty-Admission"] == "admitted"
+        assert response.json()["error"]["type"] == "provider_authentication_failed"
+
+
+def test_strict_free_dispatch_requires_the_pinned_processor_route(settings):
+    settings.require_processor = True
+    model = "google/gemma-4-26b-a4b-it:free"
+    settings.enabled_models.add(model)
+    calls = []
+
+    def upstream(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            return free_metadata(settings.models[model])
+        routing = json.loads(request.content)["provider"]
+        assert routing["only"] == ["google-ai-studio"] and routing["allow_fallbacks"] is False
+        return httpx.Response(200, json=completion())
+
+    headers = {**FREE, "Idempotency-Key": PHASE1_KEY, "X-Resolty-Processor": "openrouter"}
+    body = {**PAYLOAD, "model": model}
+    with client(settings, upstream) as api:
+        catalog = api.get("/v1/models", headers=AUTH).json()["data"]
+        assert next(row for row in catalog if row["id"] == model)["provider_route"] == "google-ai-studio"
+        assert api.post("/v1/chat/completions", headers=headers, json=body).status_code == 403
+        assert calls == []
+        assert api.post("/v1/chat/completions", headers={**headers, "X-Resolty-Provider-Route": "google-ai-studio"},
+                        json=body).status_code == 200
+        assert calls == ["GET", "POST"]
+
+
+@pytest.mark.parametrize("window", ["before_admission", "before_dispatch", "dispatch_ack_lost",
+                                    "provider_accepted", "final_write_lost", "final_writes_unavailable"])
+def test_admission_fence_and_receipt_recovery_across_crash_windows(settings, window):
+    class Ledger(MemoryLedger):
+        writes = 0
+
+        async def begin_dispatch(self, request_id):
+            if window == "before_dispatch":
+                assert (await self.seal(PHASE1_KEY))["outcome"] == "sealed_before_dispatch"
+            result = await super().begin_dispatch(request_id)
+            if window == "dispatch_ack_lost":
+                raise GatewayError(503, "ledger_unavailable", "Simulated transport loss")
+            return result
+
+        async def update(self, request_id, changes, expected="running"):
+            if changes.get("state") == "finished":
+                self.writes += 1
+                if window == "final_writes_unavailable" or (window == "final_write_lost" and self.writes == 1):
+                    raise GatewayError(503, "ledger_unavailable", "Simulated transport loss")
+            return await super().update(request_id, changes, expected)
+
+    outbound = []
+
+    def upstream(request):
+        outbound.append(request.url.host)
+        if window == "provider_accepted":
+            raise httpx.ReadTimeout("Simulated post-accept timeout", request=request)
+        return httpx.Response(200, json=completion())
+
+    with client(settings, upstream, Ledger()) as api:
+        def seal():
+            return api.post("/v1/admission/seal", headers=PHASE1_HEADERS).json()["data"]
+
+        if window == "before_admission":
+            assert api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).status_code == 404
+            assert seal() == seal() == {"outcome": "sealed_no_admission"}
+        result = api.post("/v1/chat/completions", headers=PHASE1_HEADERS, json=PAYLOAD)
+        assert result.status_code in {409, 503, 504}
+        if window == "before_admission":
+            assert result.json()["error"]["type"] == "request_sealed"
+            assert not outbound
+            return
+        evidence = seal()
+        assert seal() == evidence
+        receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
+        assert receipt == api.get("/v1/generation", headers=AUTH, params={"id": evidence["id"]}).json()["data"]
+        if window == "before_dispatch":
+            assert evidence["outcome"] == "sealed_before_dispatch" and receipt["billing_status"] == "rejected"
+            assert receipt["upstream_dispatched"] is False
+        else:
+            assert evidence["outcome"] == "receipt_exists" and receipt["upstream_dispatched"] is True
+            expected = {"dispatch_ack_lost": "running", "provider_accepted": "pending_reconciliation",
+                        "final_write_lost": "actual", "final_writes_unavailable": "running"}
+            assert receipt["billing_status"] == expected[window]
+        replay = api.post("/v1/chat/completions", headers=PHASE1_HEADERS, json=PAYLOAD)
+        assert replay.status_code == 409
+        assert len(outbound) == (0 if window in {"before_dispatch", "dispatch_ack_lost"} else 1)
+
+
+def test_operational_diagnostics_can_use_a_separate_credential(settings):
+    settings.ops_token = "dedicated-ops-test-token-with-sufficient-length"
+    settings.keys = dict.fromkeys(PROVIDERS)
+    ops = {"Authorization": f"Bearer {settings.ops_token}"}
+    with client(settings, lambda _: pytest.fail("Unexpected outbound request")) as api:
+        for path in ("/internal/providers", "/internal/availability"):
+            assert api.get(path, headers=AUTH).status_code == 401
+            assert api.get(path, headers=ops).status_code == 200
+        assert api.get("/v1/models", headers=ops).status_code == 401
+        assert api.get("/internal/availability?refresh=private-value", headers=ops).json()["error"]["type"] == "invalid_request"
+
+
+def test_artifact_usage_is_recoverable_if_final_receipt_cannot_be_written(settings, monkeypatch):
+    class Ledger(MemoryLedger):
+        async def update(self, request_id, changes, expected="running"):
+            if changes.get("state") == "finished":
+                raise GatewayError(503, "ledger_unavailable", "Simulated failure storing final state")
+            return await super().update(request_id, changes, expected)
+
+    ledger = Ledger()
+
+    def upstream(request):
+        if request.url.path.endswith("/input_tokens"):
+            return httpx.Response(200, json={"input_tokens": 33})
+        terminal = {"type": "response.completed", "response": {"id": "resp-test", "model": "gpt-6.2-sol",
+                    "status": "completed", "usage": {"input_tokens": 33, "output_tokens": 10,
+                    "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
+                    "output": [{"type": "function_call", "name": "generate_pdf", "arguments": json.dumps(PDF_TOOL)}]}}
+        return httpx.Response(200, content=frame(terminal))
+
+    def render_crash(*_):
+        record = next(iter(ledger.records.values()))
+        assert record["execution_status"] == "rendering" and record["billing"]["billing_status"] == "actual"
+        raise RuntimeError("Simulated renderer failure after metering")
+
+    monkeypatch.setattr("main.render", render_crash)
+    with client(settings, upstream, ledger) as api:
+        payload = {**SOL, "artifact_tool": "generate_pdf"}
+        quote = get_quote(api, payload, PHASE1_HEADERS)
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote, PHASE1_HEADERS), json=payload)
+        assert not any("artifact" in event for event in events(response))
+        receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
+        assert receipt["billing_status"] == "actual" and Decimal(receipt["total_cost"]) > 0
+        assert receipt["execution_status"] == "rendering" and receipt["artifact_count"] == 0
 
 
 @pytest.mark.parametrize("arguments, expected_file", [(PDF_TOOL, True), ({"title": "Incomplete"}, False)])
