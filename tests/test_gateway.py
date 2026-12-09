@@ -789,6 +789,61 @@ def test_paid_nonstream_budget_decimal_and_idempotency(settings):
         assert len(calls) == 1
 
 
+@pytest.mark.parametrize("execution,billing,cost,expired", [
+    ("completed", "actual", "0.00000435", False),
+    ("rejected", "rejected", "0", False),
+    ("failed", "actual", "0.00000123", False),
+    ("running", "running", None, False),
+    ("interrupted", "pending_reconciliation", None, False),
+    ("running", "pending_reconciliation", None, True),
+])
+def test_supabase_generation_lookup_hydrates_key_match(settings, execution, billing, cost, expired):
+    settings.supabase_url = "https://ledger.example.test"
+    settings.supabase_key = "sb_secret_test"
+    generation_id = "gen-" + "2" * 32
+    key = "workspace-request-uuid"
+    usage = {} if expired or billing == "running" else {"billing_status": billing, "cost": cost}
+    record = {
+        "id": generation_id, "provider": "openai", "model": PAYLOAD["model"],
+        "execution_status": execution, "usage": usage, "created": 0 if expired else datetime.now(timezone.utc).timestamp(),
+        "pricing": {"version": "test"}, "authorized_budget_usd": "0.05", "ceiling": "0.02",
+    }
+    calls = []
+
+    def supabase(request):
+        assert request.url == settings.supabase_url + "/rest/v1/rpc/resolty_gateway_ledger"
+        assert request.headers["apikey"] == settings.supabase_key
+        payload = json.loads(request.content)
+        calls.append(payload["operation"])
+        if payload["operation"] == "get_by_key":
+            if payload["args"]["key"] != key:
+                return httpx.Response(200, content=b"null", headers={"Content-Type": "application/json"})
+            return httpx.Response(200, json={"id": generation_id, "fingerprint": "private"})
+        assert payload == {"operation": "get", "args": {"id": generation_id}}
+        return httpx.Response(200, json=record)
+
+    with client(settings, supabase) as api:
+        assert api.get("/v1/generation", params={"request_key": key}).status_code == 401
+        for invalid_params in ({}, {"request_key": "contains a space"}, {"id": generation_id, "request_key": key}):
+            assert api.get("/v1/generation", headers=AUTH, params=invalid_params).status_code == 400
+        assert calls == []
+        missing = api.get("/v1/generation", headers=AUTH, params={"request_key": "missing"})
+        assert missing.status_code == 404
+        assert calls == ["get_by_key"]
+
+        by_id = api.get("/v1/generation", headers=AUTH, params={"id": generation_id})
+        assert by_id.status_code == 200
+        for _ in range(2):
+            by_key = api.get("/v1/generation", headers=AUTH, params={"request_key": key})
+            assert by_key.status_code == 200
+            assert by_key.json() == by_id.json()
+        receipt = by_id.json()["data"]
+        assert receipt["billing_status"] == billing and receipt["total_cost"] == cost
+        assert receipt["execution_status"] == ("interrupted" if expired else execution)
+        assert "fingerprint" not in receipt
+        assert calls[1:] == ["get", "get_by_key", "get", "get_by_key", "get"]
+
+
 def test_stream_usage_and_incomplete_stream(settings):
     calls = 0
 
@@ -1087,12 +1142,15 @@ def test_free_suffix_does_not_authorize_unverified_prices(settings, pricing):
         assert result.json()["error"]["type"] == "free_pricing_unverified"
 
 
-def test_openrouter_pending_generation_reconciles(settings):
+@pytest.mark.parametrize("lookup", ["id", "request_key"])
+def test_openrouter_pending_generation_reconciles(settings, lookup):
     model = "google/gemma-4-26b-a4b-it:free"
     settings.enabled_models.add(model)
     provider_id = "gen-upstream-123"
+    receipt_checks = 0
 
     def upstream(request):
+        nonlocal receipt_checks
         if request.method == "POST":
             return httpx.Response(200, text=frame({"id": provider_id, "choices": [
                 {"index": 0, "delta": {"content": "partial"}, "finish_reason": None}
@@ -1100,6 +1158,7 @@ def test_openrouter_pending_generation_reconciles(settings):
         if request.url.path.endswith("/endpoints"):
             return free_metadata(settings.models[model])
         assert request.url.params["id"] == provider_id
+        receipt_checks += 1
         return httpx.Response(200, json={"data": {"id": provider_id, "total_cost": 0,
                               "native_tokens_prompt": 12, "native_tokens_completion": 4}})
 
@@ -1107,9 +1166,12 @@ def test_openrouter_pending_generation_reconciles(settings):
         response = api.post("/v1/chat/completions", headers=FREE,
                             json={**PAYLOAD, "model": model, "stream": True})
         assert events(response)[-1]["usage"]["billing_status"] == "pending_reconciliation"
-        data = api.get("/v1/generation", headers=AUTH, params={"id": response.headers["x-request-id"]}).json()["data"]
+        params = {lookup: response.headers["x-request-id"] if lookup == "id" else FREE["Idempotency-Key"]}
+        data = api.get("/v1/generation", headers=AUTH, params=params).json()["data"]
         assert data["billing_status"] == "actual" and data["total_cost"] == "0"
         assert data["native_tokens_prompt"] == 12
+        assert api.get("/v1/generation", headers=AUTH, params=params).json()["data"] == data
+        assert receipt_checks == 1
 
 
 @pytest.mark.parametrize("provider,host,cap", [

@@ -631,7 +631,10 @@ def create_app(settings=None, *, transport=None, ledger=None):
         ):
             raise invalid("Provide a valid gateway generation ID or request key.")
         gateway = request.app.state.gateway
-        record = await gateway.ledger.get(id) if id else await gateway.ledger.get_by_key(request_key)
+        if request_key:
+            match = await gateway.ledger.get_by_key(request_key)
+            id = match["id"] if match else ""
+        record = await gateway.ledger.get(id) if id else None
         if record is None:
             raise GatewayError(404, "generation_not_found", "No generation exists for this request ID.")
         if (record["provider"] == "openrouter"
