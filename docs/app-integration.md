@@ -7,6 +7,8 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | Request | Contract |
 | --- | --- |
 | `GET /health` | Public liveness response `{"status":"ok"}`. |
+| `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling and local Office inspection limits. |
+| `POST /v1/attachments/inspect` | Authenticated, local extraction from one `.docx`, `.xlsx`, `.pptx`, or UTF-8 `.csv`. No model call or wallet charge. |
 | `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `candidate_estimates`, `processor_authorization_required`, and `admission_seal`. Verify these fields during cutover. |
 | `GET /v1/models` | Authenticated `{object:"list",data:[...],unavailable:[...]}`. Use exact `data[].id`, `tier`, `architecture.input_modalities`, `capabilities`, `top_provider.max_completion_tokens`, `pricing`, and `availability`. `unavailable` names paid image routes pending a compatible direct integration. |
 | `GET /internal/availability?refresh=true` | Backend-only operational diagnostics with bounded metadata probes, timestamps, and credential presence. `metadata_accessible` confirms a metadata request only. Free-route `free_price_status` is `unverified`, `verified_zero`, or `unavailable`. |
@@ -90,6 +92,16 @@ For file tools, send the same `artifact_tool` on the quote and streaming complet
 | Running, interrupted, pending, or unknown usage with a dispatch marker | Keep the hold pending. Poll and escalate aging rows using the App reservation timestamp and Router `admitted_at`, provider IDs, and quote ID. |
 
 Call the seal endpoint only after the App verifies workspace ownership and decides to abandon that exact attempt. It can safely be retried if the response is lost. For historical requests, use it only if the exact original key and the shared durable ledger are known. Do not reconstruct a differently formatted UUID or reuse a key on a different deployment/database. Older admitted records lack the guarded dispatch transition. A seal returns `receipt_exists` for them. The API does not expose workspace ownership because the trusted App owns that check and the ledger contains no workspace identifier. A hard platform kill after the dispatch marker may still need provider/operator evidence, even where no upstream call was ultimately recorded. No timeout alone authorizes release.
+
+## Local Office inspection and attachment limits
+
+After the App verifies workspace and attachment access, send `{ "format": "docx", "base64": "…" }` with standard base64 and no data URL prefix. Supported format values are `docx`, `xlsx`, `pptx`, and `csv`. The response is `{data:{format,items,truncated,trust:"untrusted_document_content"}}`. Items include paragraphs and table rows, spreadsheet coordinates and formula text, slide text and table rows, or CSV rows. The App must treat extracted data as untrusted document evidence and include only relevant excerpts in the normal selected-processor quote. Inspection does not contact a model or evaluate formulas. It does not modify the original or return a revised file.
+
+The inspection endpoint accepts one file up to 1 MiB raw, with up to 256 ZIP members and 8 MiB declared expanded content. It returns up to 200 items and approximately 24,000 serialized characters. External relationships, macro parts and embedded objects are rejected. Return `413 body_too_large` for an oversized envelope, `422 invalid_office_file` for an invalid or unsupported file, and `503 inspection_timeout` when the bounded inspection wait is interrupted. PDF and image analysis still use existing compatible model paths.
+
+The chat JSON limit is configured by `GATEWAY_MAX_BODY_BYTES`; the reported inline raw byte upper bound is arithmetic, before prompt, JSON, data prefixes, and base64 padding. The App should measure the final serialized quote and dispatch body in UTF-8 against `chat_body_bytes`. The default 2 MiB limit gives an absolute 1.5 MiB raw upper bound before other fields. This is separate from the App's storage quota and provider context limits. The Router accepts bytes only on inspection. Remote URLs, signed storage URLs, and private storage references remain unavailable.
+
+Web search, external image retrieval, structured live citations and Office editing remain unavailable. For tasks requiring current verified sources, surface that limitation before rendering instead of silently substituting an offline document. See the [Phase 2 progress and rollout notes](phase-2-experience.md).
 
 ## Structured failures
 

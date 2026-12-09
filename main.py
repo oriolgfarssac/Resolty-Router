@@ -20,6 +20,7 @@ from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 from artifact_tools import MAX_ARGUMENTS, ArtifactError, render
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
+from office_inputs import MAX_FILE_BYTES, ROOTS, OfficeInputError, decode_office, inspect_office
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
@@ -459,6 +460,7 @@ class Gateway:
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
         self.renderer_slots = anyio.CapacityLimiter(2)
+        self.inspector_slots = anyio.CapacityLimiter(2)
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -699,6 +701,33 @@ def create_app(settings=None, *, transport=None, ledger=None):
         return JSONResponse({"version": ADMISSION_CONTRACT, "candidate_estimates": True,
                              "processor_authorization_required": settings.require_processor,
                              "admission_seal": True}, headers=HEADERS)
+
+    @app.get("/v1/attachments/limits", dependencies=[Depends(authorized)])
+    async def attachment_limits(request: Request):
+        body_limit = request.app.state.gateway.settings.max_body_bytes
+        return JSONResponse({"chat_body_bytes": body_limit,
+                             "inline_raw_bytes_upper_bound": body_limit // 4 * 3,
+                             "office_inspection": {"formats": [*ROOTS, "csv"], "file_bytes": MAX_FILE_BYTES,
+                                                   "encoding": "base64"}}, headers=HEADERS)
+
+    @app.post("/v1/attachments/inspect", dependencies=[Depends(authorized)])
+    async def inspect_attachment(request: Request):
+        gateway = request.app.state.gateway
+        body = await body_from(request, 4 * ((MAX_FILE_BYTES + 2) // 3) + 128, {"format", "base64"})
+        kind = body.get("format")
+        if not isinstance(kind, str) or kind not in (*ROOTS, "csv"):
+            raise invalid("Select one supported Office inspection format.")
+        try:
+            content = decode_office(body.get("base64"))
+            async with asyncio.timeout(5):
+                result = await anyio.to_thread.run_sync(inspect_office, kind, content, limiter=gateway.inspector_slots)
+        except TimeoutError:
+            raise GatewayError(503, "inspection_timeout", "The file could not be inspected within the time limit.") from None
+        except OfficeInputError as exc:
+            raise GatewayError(422, "invalid_office_file", str(exc)) from None
+        except Exception:
+            raise GatewayError(422, "invalid_office_file", "The file could not be inspected.") from None
+        return JSONResponse({"data": result}, headers=HEADERS)
 
     @app.get("/v1/models", dependencies=[Depends(authorized)])
     async def models(request: Request):

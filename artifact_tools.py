@@ -202,6 +202,7 @@ def pdf(document, out, picture):
 
 def docx(document, out, picture):
     from docx import Document as WordDocument
+    from docx.oxml import OxmlElement
     from docx.shared import Inches
 
     file = WordDocument()
@@ -219,12 +220,16 @@ def docx(document, out, picture):
         for visual in section.visuals:
             if raw := picture(visual):
                 file.add_picture(io.BytesIO(raw), width=Inches(4.6))
+                file.paragraphs[-1].paragraph_format.keep_with_next = True
                 file.add_paragraph(visual.title, style="Caption")
         if section.table:
             check_rows(section.table, len(section.table[0]))
             table = file.add_table(rows=0, cols=len(section.table[0]), style="Light Shading Accent 1")
-            for row in section.table:
-                for cell, value in zip(table.add_row().cells, row):
+            for index, row in enumerate(section.table):
+                table_row = table.add_row()
+                if index == 0:
+                    table_row._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+                for cell, value in zip(table_row.cells, row):
                     cell.text = value
     if document.sources:
         file.add_heading("Sources", 1)
