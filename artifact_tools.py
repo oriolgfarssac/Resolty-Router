@@ -243,7 +243,7 @@ def check_rows(rows, width):
         raise ArtifactError("All rows must match the column count.")
 
 
-def xlsx(document, out):
+def xlsx(document, out, citations=None):
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, Reference
     from openpyxl.formatting.rule import ColorScaleRule
@@ -312,6 +312,21 @@ def xlsx(document, out):
                 raise ArtifactError("Use an empty target and reference populated data rows only.")
             ref = f"{quote_sheetname(source_name)}!" if source_name != name else ""
             target.value = f"={formula.function}({ref}{formula.range})"
+    if citations:
+        sheet = file.create_sheet("Research sources")
+        sheet.freeze_panes = "A2"
+        sheet.append(("Source", "URL", "Publication date"))
+        for cell in sheet[1]:
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill(fill_type="solid", fgColor="17365D")
+        for row, item in enumerate(citations, 2):
+            for col, value in enumerate((item["title"] or "Source", item["url"], item["published_date"] or ""), 1):
+                cell = sheet.cell(row, col, value)
+                cell.data_type = "s"
+            sheet.cell(row, 2).hyperlink = item["url"]
+            sheet.cell(row, 2).style = "Hyperlink"
+        for col, width in zip("ABC", (40, 65, 20)):
+            sheet.column_dimensions[col].width = width
     file.save(out)
 
 
@@ -325,7 +340,7 @@ def csv_file(document, out):
     out.write(content.getvalue().encode("utf-8-sig"))
 
 
-def pptx(document, out, picture):
+def pptx(document, out, picture, citations=None):
     from PIL import Image
     from pptx.dml.color import RGBColor
     from pptx.enum.shapes import MSO_SHAPE
@@ -388,6 +403,17 @@ def pptx(document, out, picture):
                 slide.shapes.add_picture(io.BytesIO(raw), Inches(6.45), Inches(1.85 + (4.65 - height) / 2), Inches(width), Inches(height))
         if part.notes:
             slide.notes_slide.notes_text_frame.text = part.notes
+    if citations:
+        slide = file.slides.add_slide(file.slide_layouts[1])
+        slide.shapes.title.text = "Research sources"
+        body = slide.placeholders[1].text_frame
+        for index, item in enumerate(citations):
+            paragraph = body.add_paragraph() if index else body.paragraphs[0]
+            link = paragraph.add_run()
+            link.text = (item["title"] or f"Source {index + 1}")[:100]
+            link.font.size = Pt(19)
+            link.hyperlink.address = item["url"]
+        slide.notes_slide.notes_text_frame.text = "\n".join(item["url"] for item in citations)
     file.save(out)
 
 
@@ -448,13 +474,21 @@ def tool_schema(name):
             "parameters": flatten(schema)}
 
 
-def render(name, arguments, images=()):
+def render(name, arguments, images=(), citations=None):
     schema, renderer, extension, mime = TOOLS[name]
     if not isinstance(arguments, str) or len(arguments.encode("utf-8")) > MAX_ARGUMENTS:
         raise ArtifactError("The document content exceeds the tool limit.")
     try:
         data = schema.model_validate_json(arguments)
+        if citations is not None:
+            if not isinstance(data, (Document, Presentation, Spreadsheet)) or not citations:
+                raise ArtifactError("A research document requires verified sources.")
+            if isinstance(data, Document):
+                # Source lines come from Router-normalized provider evidence.
+                data.sources = [f"{item['title'] or 'Source'} — {item['url']}" +
+                                (f" ({item['published_date']})" if item.get("published_date") else "") for item in citations]
         values = [data.model_dump()]
+        source_urls = {item["url"] for item in citations} if citations else set()
         while values:
             value = values.pop()
             if isinstance(value, dict):
@@ -463,6 +497,10 @@ def render(name, arguments, images=()):
                 values.extend(value)
             elif isinstance(value, str) and re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]", value):
                 raise ArtifactError("The document contains unsupported control characters.")
+            elif citations is not None and isinstance(value, str):
+                links = re.findall(r"https?://[^\s<>\x22']+", value)
+                if any(link not in source_urls and link.rstrip(".,;:)]}") not in source_urls for link in links):
+                    raise ArtifactError("The research document contains a URL outside its verified sources.")
         out = io.BytesIO()
         missing_visuals = 0
         embedded_visuals = 0
@@ -476,7 +514,11 @@ def render(name, arguments, images=()):
                 missing_visuals += 1
             return content
 
-        if renderer in (pdf, docx, pptx):
+        if renderer is pptx:
+            renderer(data, out, picture, citations)
+        elif renderer is xlsx:
+            renderer(data, out, citations)
+        elif renderer in (pdf, docx):
             renderer(data, out, picture)
         else:
             renderer(data, out)

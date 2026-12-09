@@ -25,6 +25,8 @@ from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
+from research import SEARCH_CALLS, SEARCH_MAX_OUTPUT, SEARCH_RATE, capabilities as research_capabilities
+from research import enabled as research_enabled, input_bound as research_input_bound
 from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -57,6 +59,16 @@ def authorize_processor(request, settings, model):
     if model.provider == "openrouter" and (
             not model.endpoint or request.headers.get("X-Resolty-Provider-Route") != model.endpoint):
         raise GatewayError(403, "processor_not_authorized", "Authorize the pinned free provider route before dispatch.")
+
+
+def authorize_research(request, settings, model, body):
+    if not body.get("web_search"):
+        return
+    if not research_enabled(settings, model):
+        raise GatewayError(422, "search_unavailable", "Native web research is unavailable for the selected model.")
+    if (request.headers.get("X-Resolty-Processor") != model.provider
+            or request.headers.get("X-Resolty-Research-Processor") != model.provider):
+        raise GatewayError(403, "research_processor_not_authorized", "Authorize native research with the selected provider.")
 
 
 async def bind_processor(request, ledger, key, provider):
@@ -144,6 +156,8 @@ class Inference:
         self.rendering_usage = None
         self.artifact = None
         self.artifact_error = None
+        self.citations = []
+        self.research_progress = None
 
     @property
     def info(self):
@@ -199,10 +213,12 @@ class Inference:
         payload = event.payload or {}
         upstream_id = normalize_id(payload.get("id"))
         upstream_model = normalize_id(payload.get("model"))
-        if self.adapter is openai_responses and upstream_model and not re.fullmatch(
+        research = self.body.get("web_search")
+        if (self.adapter is openai_responses or research) and upstream_model and not re.fullmatch(
             re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2})?", upstream_model
         ):
-            raise ValueError("OpenAI returned a different model than the authorized model.")
+            self.citations = []
+            raise ValueError("The provider returned a different model than the authorized model.")
         if event.usage is not None and (event.usage_final or not self.usage_final):
             self.usage = event.usage
             self.usage_final = event.usage_final
@@ -213,6 +229,8 @@ class Inference:
         if upstream_model and self.upstream_model is None:
             self.upstream_model = upstream_model
             new["provider_model"] = upstream_model
+        if research and self.upstream_model and event.citations is not None:
+            self.citations = event.citations
         if new:
             await self.gateway.ledger.update(self.record["id"], new)
         for choice in payload.get("choices", []):
@@ -260,6 +278,8 @@ class Inference:
                 "provider_http_status": self.response.status_code if self.response is not None else None,
                 "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
+                **({"research": self.research_summary("verified" if self.citations else "unverified")}
+                   if self.body.get("web_search") else {}),
                 **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
                    if "artifact_tool" in self.body else {}),
             }
@@ -288,22 +308,41 @@ class Inference:
             calculated, cost = price_usage(self.model, self.usage, self.started, utcnow(), self.gateway.settings)
             if cost is not None:
                 status = "actual"
+        research_billing = {}
+        if self.body.get("web_search"):
+            requests = 0 if rejected else self.usage.search_requests if self.usage_final else None
+            tool_fee = None if requests is None else SEARCH_RATE * requests
+            research_billing = {"search_requests": requests, "search_cost_usd": None if tool_fee is None else format(tool_fee, "f"),
+                                "model_cost_usd": None if cost is None else format(cost, "f")}
+            if not rejected and (tool_fee is None or requests > SEARCH_CALLS or cost is None):
+                if requests is not None and requests > SEARCH_CALLS:
+                    trace("search_call_limit_exceeded", self.record["key"], generation_id=self.record["id"],
+                          provider=self.model.provider, search_requests=requests)
+                status, cost, calculated = "pending_reconciliation", None, None
+            elif not rejected:
+                cost += tool_fee
+                if calculated is not None:
+                    calculated += tool_fee
         billing = {"billing_status": status, "currency": "USD", "pricing_version": self.model.version,
                    "cost": str(cost) if cost is not None else None,
                    "calculated_cost": None if calculated is None else str(calculated),
                    "provider_reported_cost": None if self.usage.reported_cost is None else str(self.usage.reported_cost),
                    "cost_source": ("provider_reported" if self.usage.reported_cost is not None else "calculated")
-                   if status == "actual" else None}
+                   if status == "actual" else None, **research_billing}
         if cost is not None and cost > self.record["ceiling_decimal"]:
             billing.update(billing_status="pending_reconciliation", observed_cost=billing["cost"], cost=None, cost_source=None)
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         return billing, {**self.usage.openai(billing["cost"]), **billing}
 
+    def research_summary(self, status):
+        return {"mode": "native", "provider": self.model.provider, "status": status, "source_count": len(self.citations)}
+
     def quoted_usage_within_limits(self):
         if "quoted_input_tokens" not in self.record:
             return True
-        if not self.usage.valid or (self.adapter is openai_responses and not self.upstream_model):
+        if (not self.usage.valid
+                or ((self.adapter is openai_responses or self.body.get("web_search")) and not self.upstream_model)):
             return False
         if (self.usage.input > self.record["quoted_input_tokens"]
                 or self.usage.output > self.output + self.model.thinking_bound):
@@ -328,6 +367,7 @@ class Inference:
         tool = self.body.get("artifact_tool")
         calls = []
         draft = bytearray() if tool else None
+        research = self.body.get("web_search", False)
         try:
             if tool:
                 yield frame({**self.info, "artifact_progress": "generating"})
@@ -336,8 +376,15 @@ class Inference:
                     async with asyncio.timeout_at(self.deadline):
                         event = await anext(parser)
                         await self.observe(event)
+                        if research and event.search_progress and event.search_progress != self.research_progress:
+                            self.research_progress = event.search_progress
+                            await self.gateway.ledger.update(self.record["id"], {
+                                "research": self.research_summary(event.search_progress),
+                            })
                 except StopAsyncIteration:
                     break
+                if research and event.search_progress:
+                    yield frame({**self.info, "research": self.research_summary(event.search_progress)})
                 if tool and event.tool_calls:
                     calls.extend(event.tool_calls[:2])
                     if len(calls) > 2:
@@ -358,11 +405,14 @@ class Inference:
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:
                 raise ValueError("Incomplete provider stream")
+            if research and not self.citations:
+                raise GatewayError(502, "search_unverified", "The provider did not return verifiable citations for this research.")
             if tool:
                 self.rendering_usage = billing, metered = self.metered_usage(completed=True)
                 # Preserve terminal usage before rendering or yielding control to the client.
                 await self.gateway.ledger.update(self.record["id"], {
                     "execution_status": "rendering", "billing": billing, "usage": metered,
+                    **({"research": self.research_summary("verified")} if research else {}),
                 })
                 yield frame({**self.info, "artifact_progress": "rendering"})
                 try:
@@ -384,7 +434,8 @@ class Inference:
                         images = [decode_attachment(part["image_url"]["url"], IMAGE, "image")
                                   for part in latest_user if part["type"] == "image_url"] if isinstance(latest_user, list) else []
                         self.artifact = await anyio.to_thread.run_sync(
-                            render, tool, arguments, images, abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
+                            render, tool, arguments, images, *((self.citations,) if research else ()),
+                            abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
                         )
                 except Exception as exc:
                     self.artifact_error = "artifact_generation_failed"
@@ -403,6 +454,10 @@ class Inference:
             yield frame({**error.payload(), **self.info})
         if usage is not None:
             yield frame(self.response_payload([], usage))
+        if research:
+            yield frame({**self.info, "research": {
+                **self.research_summary("verified" if self.citations else "unverified"), "citations": self.citations,
+            }})
         if self.artifact_error:
             failure = GatewayError(422, self.artifact_error, "The file could not be generated. Try a shorter or simpler document.")
             yield frame({**failure.payload(), **self.info})
@@ -474,7 +529,8 @@ class Gateway:
             raise invalid("Provide up to four explicit fallback model identifiers.")
         started = utcnow()
         settings = self.settings
-        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS or "artifact_tool" in body
+        quoted = (quote_token is not None or model_id in openai_responses.RESPONSES_MODELS
+                  or "artifact_tool" in body or body.get("web_search", False))
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
@@ -493,6 +549,7 @@ class Gateway:
 
         primary = select_model(settings, model_id)
         authorize_processor(request, settings, primary)
+        authorize_research(request, settings, primary, body)
         if fallbacks and (settings.require_processor or request.headers.get("X-Resolty-Processor") is not None):
             raise invalid("Processor-authorized inference requires one selected model without fallbacks.")
         candidates = [primary]
@@ -567,6 +624,8 @@ class Gateway:
                 "timeout": settings.timeout,
                 **({"provider_route": model.endpoint} if model.provider == "openrouter" else {}),
                 **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
+                **({"research": {"mode": "native", "provider": model.provider, "status": "pending", "source_count": 0}}
+                   if body.get("web_search") else {}),
                 **quote_fields,
             }
             admitted = await self.ledger.claim(
@@ -639,6 +698,9 @@ def generation_data(record):
         "fallback_used": record["model"] != record.get("requested_model", record["model"]),
         "artifact_tool": record.get("artifact_tool"), "artifact_count": record.get("artifact_count", 0),
         "artifact_error": record.get("artifact_error"),
+        **({"research": record["research"], "search_requests": usage.get("search_requests"),
+            "search_cost_usd": usage.get("search_cost_usd"), "model_cost_usd": usage.get("model_cost_usd")}
+           if "research" in record else {}),
         "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
         "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
     }
@@ -736,11 +798,14 @@ def create_app(settings=None, *, transport=None, ledger=None):
         now = utcnow()
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
+             "research": research_capabilities(settings, model),
              "availability": gateway.status.model_status(model, now)["status"],
             **({"free_price_status": gateway.status.free_price_status(model), "provider_route": model.endpoint}
                 if model.provider == "openrouter" else {})}
             for model in settings.models.values() if settings.usable(model, now)
         ]
+        for entry in data:
+            entry["capabilities"]["web_search"] = entry["research"]["mode"] == "native"
         unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
                        for id, reason in UNAVAILABLE_MODELS.items()]
         return JSONResponse({"object": "list", "data": data, "unavailable": unavailable}, headers=HEADERS)
@@ -797,15 +862,16 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def estimate(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
-        metadata = await body_from(request, 4096, {"models", "input_tokens", "max_output_tokens", "modalities"})
+        metadata = await body_from(request, 4096, {"models", "input_tokens", "max_output_tokens", "modalities", "web_search"})
         models, tokens, output = (metadata.get(field) for field in ("models", "input_tokens", "max_output_tokens"))
         media = metadata.get("modalities", ["text"])
+        search = metadata.get("web_search", False)
         if (not isinstance(models, list) or not 1 <= len(models) <= 32
                 or any(not isinstance(model, str) or not MODEL_ID.fullmatch(model) for model in models)
                 or type(tokens) is not int or not 1 <= tokens <= 10_000_000
                 or type(output) is not int or not 1 <= output <= 10_000_000
                 or not isinstance(media, list) or not 1 <= len(media) <= 3
-                or any(item not in ("text", "image", "pdf") for item in media)):
+                or any(item not in ("text", "image", "pdf") for item in media) or type(search) is not bool):
             raise invalid("Invalid candidate metadata.")
         now = utcnow()
         data = []
@@ -817,13 +883,21 @@ def create_app(settings=None, *, transport=None, ledger=None):
             compatible = (set(media) <= set(model.capabilities) and output <= model.max_output
                           and tokens <= (model.max_input or model.context) and tokens + output <= model.context
                           and not (settings.require_processor and model.provider == "openrouter" and not model.endpoint))
+            if search:
+                compatible = (compatible and research_enabled(settings, model) and set(media) == {"text"}
+                              and 16 <= output <= SEARCH_MAX_OUTPUT)
             cost = None
             if compatible:
-                cost = "0" if model.tier == "free" else format(quoted_price(model, tokens, output, now, settings, False)[0], "f")
+                count_for_price = research_input_bound(model) if search else tokens
+                cost = "0" if model.tier == "free" else format(
+                    quoted_price(model, count_for_price, output, now, settings, False, search)[0], "f"
+                )
             data.append({"model": id, "provider": model.provider, "availability": availability,
                          "compatible": compatible, "estimated_cost_usd": cost, "tier": model.tier,
+                         "research": research_capabilities(settings, model),
                          **({"provider_route": model.endpoint} if model.provider == "openrouter" else {})})
-        return JSONResponse({"data": data, "currency": "USD", "basis": "caller_token_scenario",
+        return JSONResponse({"data": data, "currency": "USD",
+                             "basis": "search_context_bound" if search else "caller_token_scenario",
                              "authorization": False}, headers=HEADERS)
 
     @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
@@ -838,6 +912,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
             raise invalid("Send the inference Idempotency-Key when requesting a quote.")
         model = select_model(settings, model_id)
         authorize_processor(request, settings, model)
+        authorize_research(request, settings, model, body)
         unavailable = configuration_error(settings, model, utcnow())
         if unavailable is not None:
             raise unavailable

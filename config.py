@@ -217,6 +217,7 @@ class Settings:
         self.approved_free = set(env_json("GATEWAY_APPROVED_FREE_MODELS", "[]"))
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
+        self.native_search_models = set(env_json("GATEWAY_NATIVE_SEARCH_MODELS", "[]"))
         self.disabled_models = set(env_json("GATEWAY_DISABLE_MODELS", "[]"))
         self.monthly_limits = {
             provider: money(value) for provider, value in env_json("GATEWAY_MONTHLY_LIMITS_USD", "{}").items()

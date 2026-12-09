@@ -11,6 +11,8 @@ class Event:
     terminal: bool = False
     tool_calls: list[tuple[str, str]] | None = None
     usage_final: bool = False
+    search_progress: str | None = None
+    citations: list[dict[str, Any]] | None = None
 
 
 def mapping(value):

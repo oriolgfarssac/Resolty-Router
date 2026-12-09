@@ -32,6 +32,7 @@ class Usage:
     writes: dict[str, int] = field(default_factory=dict)
     reported_cost: Decimal | None = None
     missing_dimensions: bool = False
+    search_requests: int | None = None
 
     @property
     def valid(self):
@@ -78,8 +79,13 @@ def rates_for(model, now, input_tokens, settings):
     return {key: rates.get(key, ZERO) for key in PRICE_FIELDS}
 
 
-def bound_rates(model):
-    variants = [rates for key, rates in model.pricing.items() if key in {"base", "long", "future", "off_peak"}]
+def bound_rates(model, input_limit=None):
+    allowed = {"base", "long", "future", "off_peak"}
+    if input_limit is not None and input_limit <= model.pricing.get("long_after", model.context) and (
+        input_limit < model.pricing.get("long_from", model.context + 1)
+    ):
+        allowed.remove("long")
+    variants = [rates for key, rates in model.pricing.items() if key in allowed]
     return {key: max(rates.get(key, ZERO) for rates in variants) for key in PRICE_FIELDS}
 
 
