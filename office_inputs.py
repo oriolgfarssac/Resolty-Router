@@ -3,24 +3,27 @@
 import base64
 import binascii
 import csv
+import math
+from decimal import Decimal
 from io import BytesIO, StringIO
 from pathlib import PurePosixPath
+from time import monotonic
 from zipfile import BadZipFile, ZipFile
 
 from docx import Document
 from lxml import etree
-from openpyxl import load_workbook
 from pptx import Presentation
 
 from protocol import encode
-from spreadsheet_facts import CustomerRevenue
+from spreadsheet_dataset import Dataset, column_name, populated
+from spreadsheet_ingest import SpreadsheetError, load_dataset
 
 MAX_FILE_BYTES = 1024 * 1024
 MAX_EXPANDED_BYTES = 8 * 1024 * 1024
 MAX_MEMBERS = 256
 MAX_ITEMS = 200
 MAX_CHARS = 24000
-MAX_SHEETS = 32
+MAX_WORKBOOK_DATA_BYTES = 160_000
 ROOTS = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}
 BLOCKED_PARTS = ("vbaproject", "/activex/", "/embeddings/", "/externallinks/", "/querytables/", "connections.xml")
 
@@ -93,39 +96,67 @@ def extracted_items(kind, content):
 
 
 def inspect_workbook(content, add_preview):
-    workbook = load_workbook(BytesIO(content), read_only=True, data_only=False, keep_links=False)
+    end = monotonic() + 5
+
+    def check():
+        if monotonic() >= end:
+            raise TimeoutError
+
+    dataset = Dataset("xlsx", None, len(content))
+    load_dataset("xlsx", content, dataset, check)
     sheets = []
-    try:
-        if len(workbook.worksheets) > MAX_SHEETS:
-            raise OfficeInputError("Workbook has too many worksheets for inspection.")
-        for sheet in workbook.worksheets:
-            count = 0
-            revenue = None
-            preview = add_preview({"sheet": sheet.title})
-            # Row counts must work even when Excel omits or misstates the dimension record.
-            sheet.reset_dimensions()
-            for row_number, row in enumerate(sheet.iter_rows(), 1):
-                if row_number > 10000 or len(row) > 256:
-                    raise OfficeInputError("Worksheet dimensions exceed inspection limits.")
-                if not any(cell.value is not None for cell in row):
-                    continue
-                count += 1
-                if revenue is None:
-                    revenue = CustomerRevenue(row)
+    data = []
+    size = 2
+    for sheet in dataset.sheets.values():
+        preview = add_preview({"sheet": sheet.name})
+        rows = []
+        size += len(encode({"sheet": sheet.name, "rows": []})) + 1
+        if size > MAX_WORKBOOK_DATA_BYTES:
+            data = None
+        for index, (row_number, row, _, _) in enumerate(sheet.rows()):
+            if not index % 256:
+                check()
+            if not preview and data is None:
+                break
+            cells = {int(col): cell for col, cell in row.items() if populated(cell)}
+            if not cells:
+                continue
+            if data is not None:
+                entries = [None] * max(cells)
+                for col, cell in cells.items():
+                    entries[col - 1] = compact_value(cell)
+                entry = [row_number, entries]
+                size += len(encode(entry)) + 1
+                if size <= MAX_WORKBOOK_DATA_BYTES:
+                    rows.append(entry)
                 else:
-                    revenue.add(row, row_number)
-                if preview:
-                    for cell in row:
-                        if cell.value is not None:
-                            preview = add_preview({"sheet": sheet.title, "cell": cell.coordinate,
-                                                   "value": str(cell.value), "formula": cell.data_type == "f"})
-                            if not preview:
-                                break
-            sheets.append({"sheet": sheet.title, "nonempty_rows": count, "rows_after_first_nonempty": max(0, count - 1),
-                           **(revenue.result() if revenue is not None else {})})
-    finally:
-        workbook.close()
-    return sheets
+                    data = None
+            if preview:
+                for col, cell in cells.items():
+                    is_formula = "formula_status" in cell
+                    preview = add_preview({"sheet": sheet.name, "cell": f"{column_name(col)}{row_number}",
+                                           "value": str(cell.get("formula") if is_formula else cell["value"]),
+                                           "formula": is_formula})
+                    if not preview:
+                        break
+        sheets.append({"sheet": sheet.name, "nonempty_rows": sheet.row_count,
+                       "rows_after_first_nonempty": max(0, sheet.row_count - 1)})
+        if data is not None:
+            data.append({"sheet": sheet.name, "rows": rows})
+    return sheets, data
+
+
+def compact_value(cell):
+    value = cell["value"]
+    if "formula_status" in cell:
+        return [cell.get("formula"), value]
+    if cell["type"] == "number":
+        number = Decimal(value)
+        if number == number.to_integral_value():
+            return int(number)
+        converted = float(number)
+        return converted if math.isfinite(converted) else value
+    return value
 
 
 def inspect_office(kind, content):
@@ -133,6 +164,7 @@ def inspect_office(kind, content):
     chars = 0
     truncated = False
     workbook_summary = None
+    workbook_data = None
 
     def add_preview(item):
         nonlocal chars, truncated
@@ -145,17 +177,23 @@ def inspect_office(kind, content):
         return not truncated
 
     try:
-        if kind in ROOTS:
+        if kind in ROOTS and kind != "xlsx":
             validate_archive(kind, content)
         if kind == "xlsx":
-            workbook_summary = inspect_workbook(content, add_preview)
+            workbook_summary, workbook_data = inspect_workbook(content, add_preview)
         else:
             for item in extracted_items(kind, content):
                 if not add_preview(item):
                     break
     except OfficeInputError:
         raise
+    except SpreadsheetError as exc:
+        raise OfficeInputError(str(exc)) from None
+    except TimeoutError:
+        raise
     except (BadZipFile, csv.Error, UnicodeError, etree.LxmlError, ValueError, TypeError, KeyError, OSError):
         raise OfficeInputError("The Office file could not be inspected.") from None
     return {"format": kind, "items": items, "truncated": truncated, "trust": "untrusted_document_content",
-            **({"workbook_summary": workbook_summary} if workbook_summary is not None else {})}
+            **({"workbook_summary": workbook_summary, "workbook_data": workbook_data,
+                "workbook_status": "complete" if workbook_data is not None else "too_large"}
+               if workbook_summary is not None else {})}

@@ -27,6 +27,11 @@ from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
 from research import SEARCH_CALLS, SEARCH_MAX_OUTPUT, SEARCH_RATE, capabilities as research_capabilities
 from research import enabled as research_enabled, input_bound as research_input_bound
+from spreadsheet_ingest import SpreadsheetError
+from spreadsheet_service import (
+    ENCODED_BYTES, LIMITS as SPREADSHEET_LIMITS, REQUEST_FIELDS as SPREADSHEET_FIELDS, TIMEOUT_SECONDS,
+    SpreadsheetCache, handle_id, scope_key, spreadsheet_error, spreadsheet_work,
+)
 from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -516,6 +521,8 @@ class Gateway:
         self.status = ProviderStatus(client, settings)
         self.renderer_slots = anyio.CapacityLimiter(2)
         self.inspector_slots = anyio.CapacityLimiter(2)
+        self.spreadsheet_slots = anyio.CapacityLimiter(2)
+        self.spreadsheets = SpreadsheetCache()
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -770,7 +777,30 @@ def create_app(settings=None, *, transport=None, ledger=None):
         return JSONResponse({"chat_body_bytes": body_limit,
                              "inline_raw_bytes_upper_bound": body_limit // 4 * 3,
                              "office_inspection": {"formats": [*ROOTS, "csv"], "file_bytes": MAX_FILE_BYTES,
-                                                   "encoding": "base64"}}, headers=HEADERS)
+                                                   "encoding": "base64"},
+                             "spreadsheet_analysis": SPREADSHEET_LIMITS}, headers=HEADERS)
+
+    @app.post("/v1/attachments/spreadsheet", dependencies=[Depends(authorized)])
+    async def spreadsheet(request: Request):
+        gateway = request.app.state.gateway
+        started = time.monotonic()
+        try:
+            with anyio.fail_after(TIMEOUT_SECONDS):
+                # Admit before reading the potentially large encoded file, including requests queued per instance.
+                async with gateway.spreadsheet_slots:
+                    body = await body_from(request, ENCODED_BYTES + 18_432, SPREADSHEET_FIELDS)
+                    result = await anyio.to_thread.run_sync(spreadsheet_work, gateway.spreadsheets, body, started)
+        except (SpreadsheetError, TimeoutError) as exc:
+            raise spreadsheet_error(exc) from None
+        return JSONResponse({"data": result}, headers=HEADERS)
+
+    @app.delete("/v1/attachments/spreadsheet", dependencies=[Depends(authorized)])
+    async def release_spreadsheet(request: Request, workspace_id: str, attachment_id: str, dataset_id: str):
+        try:
+            request.app.state.gateway.spreadsheets.release(scope_key(workspace_id, attachment_id), handle_id(dataset_id))
+        except SpreadsheetError as exc:
+            raise spreadsheet_error(exc) from None
+        return JSONResponse({"data": {"status": "released"}}, headers=HEADERS)
 
     @app.post("/v1/attachments/inspect", dependencies=[Depends(authorized)])
     async def inspect_attachment(request: Request):

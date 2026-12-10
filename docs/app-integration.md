@@ -7,8 +7,10 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | Request | Contract |
 | --- | --- |
 | `GET /health` | Public liveness response `{"status":"ok"}`. |
-| `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling and local Office inspection limits. |
+| `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling, Office inspection limits, and spreadsheet analysis capabilities. |
 | `POST /v1/attachments/inspect` | Authenticated, local extraction from one `.docx`, `.xlsx`, `.pptx`, or UTF-8 `.csv`. No model call or wallet charge. |
+| `POST /v1/attachments/spreadsheet` | Load an authorized workbook or run declarative queries against a workset. No model call or wallet charge. |
+| `DELETE /v1/attachments/spreadsheet` | Evict a workset matching an authorized workspace and attachment. |
 | `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `candidate_estimates`, `processor_authorization_required`, and `admission_seal`. Verify these fields during cutover. |
 | `GET /v1/models` | Authenticated `{object:"list",data:[...],unavailable:[...]}`. Use exact `data[].id`, `tier`, `architecture.input_modalities`, `capabilities`, `top_provider.max_completion_tokens`, `pricing`, and `availability`. `unavailable` names paid image routes pending a compatible direct integration. |
 | `GET /internal/availability?refresh=true` | Backend-only operational diagnostics with bounded metadata probes, timestamps, and credential presence. `metadata_accessible` confirms a metadata request only. Free-route `free_price_status` is `unverified`, `verified_zero`, or `unavailable`. |
@@ -97,13 +99,13 @@ Call the seal endpoint only after the App verifies workspace ownership and decid
 
 After the App verifies workspace and attachment access, send `{ "format": "docx", "base64": "…" }` with standard base64 and no data URL prefix. Supported format values are `docx`, `xlsx`, `pptx`, and `csv`. The response is `{data:{format,items,truncated,trust:"untrusted_document_content"}}`. Items include paragraphs and table rows, spreadsheet coordinates and formula text, slide text and table rows, or CSV rows. The App must treat extracted data as untrusted document evidence and include only relevant excerpts in the normal selected-processor quote. Inspection does not contact a model or evaluate formulas. It does not modify the original or return a revised file.
 
-Excel inspection also returns `workbook_summary` separately from the capped `items` preview. Each worksheet has `nonempty_rows` and `rows_after_first_nonempty`. Use the latter as a data row count only when the first nonempty row is a header. Supported EUR sales tables can also return the lowest customer total for paid orders and for all order statuses. The Router sums numeric revenue and can derive the same-row units-times-unit-price formula from its two inputs. It does not run other formulas or claim a ranking when the necessary data is incomplete. Keep the summary when reducing the preview for a model and avoid estimating whole-sheet answers from truncated cells.
+Excel inspection also returns structural `workbook_summary` counts and a compact compatibility extract detached from the preview. It reports `workbook_status: "complete"` with `workbook_data` up to 160,000 bytes, or `"too_large"` with null data. Each nonempty row is `[row_number, cells_from_column_A]`. Each formula is `[expression, saved_value]`. Saved formula values are unverified and can be null. Use the [spreadsheet workset API](spreadsheet-analysis.md) for all spreadsheet chat and calculations. The `items` preview can be truncated independently.
 
-The inspection endpoint accepts one file up to 1 MiB raw, with up to 256 ZIP members and 8 MiB declared expanded content. It returns up to 200 items and approximately 24,000 serialized characters. External relationships, macro parts and embedded objects are rejected. Return `413 body_too_large` for an oversized envelope, `422 invalid_office_file` for an invalid or unsupported file, and `503 inspection_timeout` when the bounded inspection wait is interrupted. PDF and image analysis still use existing compatible model paths.
+The inspection endpoint accepts one file up to 1 MiB raw and returns up to 200 items and approximately 24,000 serialized characters. Word and PowerPoint keep their 256 ZIP member and 8 MiB declared expanded content limits. Excel inspection uses the spreadsheet archive safety checks and the inspection deadline. Return `413 body_too_large` for an oversized envelope, `422 invalid_office_file` for an invalid or unsupported file, and `503 inspection_timeout` when the bounded inspection wait is interrupted. PDF and image analysis still use existing compatible model paths.
 
 The chat JSON limit is configured by `GATEWAY_MAX_BODY_BYTES`; the reported inline raw byte upper bound is arithmetic, before prompt, JSON, data prefixes, and base64 padding. The App should measure the final serialized quote and dispatch body in UTF-8 against `chat_body_bytes`. The default 2 MiB limit gives an absolute 1.5 MiB raw upper bound before other fields. This is separate from the App's storage quota and provider context limits. The Router accepts bytes only on inspection. Remote URLs, signed storage URLs, and private storage references remain unavailable.
 
-External image retrieval and Office editing remain unavailable. See the [Phase 2 progress and rollout notes](phase-2-experience.md).
+The App must use the [spreadsheet rollout instructions](spreadsheet-app-implementation-prompt.md) before advertising full spreadsheet chat. See the [Phase 2 progress and rollout notes](phase-2-experience.md) for other Office and image features.
 
 ## Native web research
 
