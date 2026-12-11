@@ -94,6 +94,8 @@ Numeric values and calculations use decimal strings on the wire. Exact decimal s
 
 `parsed_complete` describes ingestion. Query coverage identifies the worksheet/range, excluded header, scanned and matched rows, and cache policy. `more_rows`, `more_groups`, and `more_differences` indicate bounded result listings. Display those distinctly from a partial scan. A failed operation returns an error with no truncated aggregate result.
 
+When `spreadsheet_analysis.aggregate_sources` is true, an aggregate can take `sources` in place of its top-level sheet scope. Each source supplies a sheet or disjoint row range and a `column_map` from aggregate column letters to physical column letters. Optional `detail_column` excludes recognized total labels. A source may supply `currency` from a column header or `currency_column` from row data. Conflicting or mixed numeric currencies fail before a result is returned. Groups include metric references for extremes, currencies, and nonblank metric counts. Coverage is returned per source.
+
 ## Formats, limits, and errors
 
 | Limit | Value |
@@ -115,7 +117,7 @@ XLSX/XLSM and ODS expose saved formula values as `cached_unverified` or `uncache
 
 Cell text, headers, formulas, and sheet names are untrusted evidence. Keep them out of provider routing/classification and privileged instructions. Expand neither XML entities nor external relationships. No tool supports arbitrary code, SQL, paths, or URLs. The App must confirm both attachment access and the selected processor before including spreadsheet evidence in a model request. The deterministic endpoints make no outbound model calls and create no inference charges. Actual model turns use the ordinary quote, reservation, usage, and settlement path.
 
-No new environment variables, storage buckets, or Supabase migrations are required for the Router. Deploy the Router and the [App integration](spreadsheet-app-implementation-prompt.md) together for the chat rollout. For a durable cross-instance parsed cache or files larger than 2 MiB, a private storage contract with attachment-level authorization and retention is still needed.
+No new environment variables, storage buckets, or Supabase migrations are required for the Router. Deploy it with the [coordinated App integration](document-processing.md). Files larger than 2 MiB still require a separately authorized private storage transport.
 
 ## Local benchmark
 

@@ -9,6 +9,7 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | `GET /health` | Public liveness response `{"status":"ok"}`. |
 | `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling, Office inspection limits, and spreadsheet analysis capabilities. |
 | `POST /v1/attachments/inspect` | Authenticated, local extraction from one `.docx`, `.xlsx`, `.pptx`, or UTF-8 `.csv`. No model call or wallet charge. |
+| `POST /v1/attachments/transform` | Authenticated local edits to a PDF, DOCX, PPTX, or XLSX copy, returned as a validated artifact. |
 | `POST /v1/attachments/spreadsheet` | Load an authorized workbook or run declarative queries against a workset. No model call or wallet charge. |
 | `DELETE /v1/attachments/spreadsheet` | Evict a workset matching an authorized workspace and attachment. |
 | `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `candidate_estimates`, `processor_authorization_required`, and `admission_seal`. Verify these fields during cutover. |
@@ -105,7 +106,7 @@ The inspection endpoint accepts one file up to 1 MiB raw and returns up to 200 i
 
 The chat JSON limit is configured by `GATEWAY_MAX_BODY_BYTES`; the reported inline raw byte upper bound is arithmetic, before prompt, JSON, data prefixes, and base64 padding. The App should measure the final serialized quote and dispatch body in UTF-8 against `chat_body_bytes`. The default 2 MiB limit gives an absolute 1.5 MiB raw upper bound before other fields. This is separate from the App's storage quota and provider context limits. The Router accepts bytes only on inspection. Remote URLs, signed storage URLs, and private storage references remain unavailable.
 
-The App must use the [spreadsheet rollout instructions](spreadsheet-app-implementation-prompt.md) before advertising full spreadsheet chat. See the [Phase 2 progress and rollout notes](phase-2-experience.md) for other Office and image features.
+The current App uses structured `view` evidence for PDF, Word, and PowerPoint, with provenance and explicit coverage. See the [document and App rollout contract](document-processing.md) for inspection, edits, and deployment.
 
 ## Native web research
 
