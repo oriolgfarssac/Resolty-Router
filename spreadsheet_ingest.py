@@ -219,7 +219,9 @@ def excel_tables(archive, path, target):
             raise SpreadsheetError("Unsupported worksheet table part.")
         table = etree.fromstring(archive.read(member), parser=etree.XMLParser(**XML_OPTIONS))
         target.structure("tables", {"range": table.attrib["ref"], "name": table.get("displayName"),
-                                    "headers": [node.get("name") for node in table.iter(OOXML + "tableColumn")]})
+                                    "headers": [node.get("name") for node in table.iter(OOXML + "tableColumn")],
+                                    "header_rows": int(table.get("headerRowCount", 1)),
+                                    "totals_rows": int(table.get("totalsRowCount", 0))})
 
 
 def delimited(content, kind, dataset, check, delimiter):

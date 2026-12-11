@@ -214,6 +214,64 @@ def test_safe_derived_total_and_free_model_without_tools(settings):
         assert float(reply.json()["usage"]["cost"]) == 0
 
 
+def expense_workbook(other_currency=False):
+    book = Workbook()
+    overview = book.active
+    overview.title = "Summary"
+    overview.append(["Expenses EUR", "Description"])
+    overview.append([999999, "Totals from across tabs"])
+    for label, last, start in (("January expenses", 1120, 100), ("February expenses", 2401, 200)):
+        sheet = book.create_sheet(label)
+        sheet.append(["Description", "Amount EUR", "Transaction Date"])
+        for i in range(1, 101):
+            notes = "".join(sha256(f"{label}:{i}:{j}".encode()).hexdigest()[:58] for j in range(2))
+            sheet.append([notes, start + i if i != 100 else last, datetime(2026, 1 if start == 100 else 2, 1)])
+            sheet.cell(i + 1, 2).number_format = '"€"#,##0.00'
+        if start == 100:
+            sheet.append(["Subtotal", -30000, None])
+        else:
+            sheet.append(["Zero amount", 0, datetime(2026, 2, 28)])
+            sheet.append(["Blank amount", None, datetime(2026, 2, 28)])
+            sheet.append(["Refund", -12.5, datetime(2026, 2, 28)])
+            if other_currency:
+                sheet["B104"].number_format = '"USD"#,##0.00'
+    sheet = book.create_sheet("People")
+    sheet.append(["Employee", "Salary"])
+    sheet.append(["Example", -999992])
+    output = BytesIO()
+    book.save(output)
+    return output.getvalue()
+
+
+def test_aggregate_across_sources_exact_coverage_currencies_and_reference(settings):
+    book = expense_workbook()
+    specs = [{"sheet": f"{month} expenses", "header_row": 1, "column_map": {"A": "B", "B": "C"},
+              "detail_column": "A", "currency": "EUR"} for month in ("January", "February")]
+    query = {"op": "aggregate", "sources": specs,
+             "metrics": [{"function": fn, "column": "A"} for fn in ("min", "max", "sum")]}
+    with client(settings, no_provider) as api:
+        result = data(api_call(api, book=book, queries=[query]))
+        aggregate = result["results"][0]
+        assert result["workbook"]["worksheet_count"] == 4
+        assert [item["rows_scanned"] for item in aggregate["coverage"]] == [101, 103]
+        assert [item["rows_matched"] for item in aggregate["coverage"]] == [100, 103]
+        group = aggregate["groups"][0]
+        assert group["numeric_counts"] == [202] * 3 and group["row_count"] == 203
+        expected = sum(range(101, 200)) + 1120 + sum(range(201, 300)) + 2401 - 12.5
+        assert group["values"] == ["-12.5", "2401", str(expected)]
+        assert group["currencies"] == ["EUR"] * 3
+        assert group["references"] == [{"sheet": "February expenses", "cell": "B104"},
+                                       {"sheet": "February expenses", "cell": "B101"}, None]
+        invalid = api_call(api, handle=result["dataset_id"], queries=[{**query, "sources": specs[:1] * 2}])
+        assert invalid.status_code == 400
+        ranked = data(api_call(api, handle=result["dataset_id"], queries=[
+            {**query, "group_by": [{"column": "B", "bucket": "month"}], "sort_metric": 2, "limit": 1},
+        ]))["results"][0]
+        assert ranked["groups"][0]["key"][0]["value"] == "2026-02" and ranked["more_groups"]
+        mixed = api_call(api, book=expense_workbook(other_currency=True), queries=[query])
+        assert mixed.status_code == 422 and mixed.json()["error"]["type"] == "spreadsheet_value_unavailable"
+
+
 @pytest.mark.parametrize(("extension", "delimiter"), [("csv", ","), ("csv", ";"), ("csv", "|"), ("tsv", "\t")])
 def test_delimited_filters_group_missing_distinct_and_exact_decimal(settings, extension, delimiter):
     buf = ("\ufeff" + "\r\n".join(delimiter.join(row) for row in [

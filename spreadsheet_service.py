@@ -29,6 +29,7 @@ HANDLE = re.compile(r"[A-Za-z0-9_-]{32}")
 MAX_QUERIES = 4
 REQUEST_FIELDS = {"workspace_id", "attachment_id", "dataset_id", "file", "queries"}
 LIMITS = {"formats": list(FORMATS), "file_bytes": FILE_BYTES, "expanded_archive_bytes": EXPANDED_BYTES,
+          "aggregate_sources": True,
           "stored_rows": MAX_ROWS, "max_row_coordinate": MAX_ROWS, "stored_cells": MAX_CELLS,
           "max_column_coordinate": MAX_COLUMNS, "worksheets": MAX_SHEETS, "query_result_bytes": RESPONSE_BYTES,
           "queries_per_request": MAX_QUERIES, "dataset_cache_seconds": TTL_SECONDS, "concurrent_workers": 2,

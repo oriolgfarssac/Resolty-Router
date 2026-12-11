@@ -30,6 +30,9 @@ OPERATORS = {"eq": operator.eq, "ne": operator.ne, "gt": operator.gt, "gte": ope
 NUMERIC = {"sum", "avg", "median", "min", "max", "stddev_pop", "percent_of_total"}
 METRICS = NUMERIC | {"count", "count_blank", "distinct_count"}
 COMMON = {"op", "sheet", "start_row", "end_row", "header_row", "filters", "formula_cache"}
+DETAIL_LABEL = re.compile(r"(?:grand\s+total|sub[ -]?total|(?:monthly |yearly )?total|totals?|total general|"
+                          r"totales?|subtotales?|total parcial)(?:\s*[:=])?", re.I)
+CURRENCY = re.compile(r"(?<![A-Z])(?:EUR|USD|GBP|CAD|AUD|CHF|JPY|CNY|INR|MXN|BRL)(?![A-Z])", re.I)
 
 
 class InvalidQuery(SpreadsheetError):
@@ -280,26 +283,33 @@ class Metric:
         self.minimum = self.maximum = None
         self.values = [] if op == "median" else set() if op == "distinct_count" else None
         self.currency = None
+        self.unmarked = False
+        self.reference = None
 
-    def add(self, value, currency):
+    def add(self, value, currency, reference=None, strict_currency=False):
         if value is None:
             self.blanks += 1
             return
         self.count += 1
-        if self.op in NUMERIC and currency:
-            if self.currency and self.currency != currency:
-                raise UnavailableValue("The requested calculation combines different currencies.")
-            self.currency = currency
+        if self.op in NUMERIC:
+            if currency:
+                if self.currency and self.currency != currency:
+                    raise UnavailableValue("The requested calculation combines different currencies.")
+                self.currency = currency
+            else:
+                self.unmarked = True
+            if strict_currency and self.currency and self.unmarked:
+                raise UnavailableValue("Some of the amounts have no currency while others specify one.")
         if self.op in {"sum", "avg", "stddev_pop", "percent_of_total"}:
             self.total += value
         if self.op == "median":
             self.values.append(value)
         elif self.op == "distinct_count":
             self.values.add((type(value).__name__, value))
-        elif self.op == "min":
-            self.minimum = value if self.minimum is None else min(self.minimum, value)
-        elif self.op == "max":
-            self.maximum = value if self.maximum is None else max(self.maximum, value)
+        elif self.op == "min" and (self.minimum is None or value < self.minimum):
+            self.minimum, self.reference = value, reference
+        elif self.op == "max" and (self.maximum is None or value > self.maximum):
+            self.maximum, self.reference = value, reference
         elif self.op == "stddev_pop":
             self.squares += value * value
 
@@ -437,22 +447,101 @@ def metric_value(cells, definition, cache):
     return raw, item.get("currency") if item else None
 
 
+def cell_currency(item):
+    if not item:
+        return None
+    if item.get("currency"):
+        return item["currency"]
+    fmt = item.get("number_format", "")
+    if not isinstance(fmt, str):
+        return None
+    explicit = CURRENCY.search(fmt)
+    if explicit:
+        return explicit[0].upper()
+    if "€" in fmt:
+        return "EUR"
+    if "£" in fmt:
+        return "GBP"
+    # A bare dollar or yen symbol cannot establish a currency code.
+    for symbol in ("$", "¥"):
+        if symbol in re.sub(r"\[\$-[^\]]+\]", "", fmt):
+            return symbol
+    return None
+
+
+def aggregation_sources(dataset, query, check):
+    if "sources" not in query:
+        yield Scope(dataset, query, check), {}, None, None, None
+        return
+    if query.keys() & (COMMON - {"op", "formula_cache"}):
+        raise InvalidQuery("An aggregate uses a sheet scope or a list of sources.")
+    for spec in limited_list(query["sources"], 32, 1):
+        object_fields(spec, COMMON - {"op", "formula_cache"} | {"column_map", "detail_column", "currency_column", "currency"},
+                      {"sheet", "column_map"})
+        mapping = spec["column_map"]
+        if not isinstance(mapping, dict) or not 1 <= len(mapping) <= 16:
+            raise InvalidQuery("Each analytical source requires a bounded column map.")
+        mapping = {column(key): column(value) for key, value in mapping.items()}
+        detail = column(spec["detail_column"]) if "detail_column" in spec else None
+        currency_key = column(spec["currency_column"]) if "currency_column" in spec else None
+        currency = spec.get("currency")
+        if currency is not None and (not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)):
+            raise InvalidQuery("Use an uppercase currency code.")
+        yield Scope(dataset, {**spec, "formula_cache": query.get("formula_cache", "reject")}, check), mapping, detail, currency_key, currency
+
+
+def aggregate_rows(sources, combine):
+    for scope, mapping, detail, currency_key, currency in sources:
+        for row, original, _, _ in scope.scan():
+            if detail:
+                _, label = read_cell(original.get(detail), scope.cache)
+                if isinstance(label, str) and DETAIL_LABEL.fullmatch(label.strip()):
+                    scope.matched -= 1
+                    continue
+            row_currency = currency
+            if currency_key:
+                _, marked = read_cell(original.get(currency_key), scope.cache)
+                if marked is not None:
+                    if not isinstance(marked, str) or not re.fullmatch(r"[A-Za-z]{3}", marked.strip()):
+                        raise UnavailableValue("A currency column contains an invalid code.")
+                    marked = marked.strip().upper()
+                    if currency and marked != currency:
+                        raise UnavailableValue("The row currency conflicts with the column currency.")
+                    row_currency = marked
+            cells = ({alias: original.get(source) for alias, source in mapping.items()} if combine else original)
+            yield scope, row, cells, mapping, row_currency
+
+
 def aggregate(dataset, query, check):
-    object_fields(query, COMMON | {"group_by", "metrics", "offset", "limit", "sort_metric", "direction", "having_count_min"},
+    object_fields(query, COMMON | {"sources", "group_by", "metrics", "offset", "limit", "sort_metric", "direction", "having_count_min"},
                   {"metrics"})
-    scope = Scope(dataset, query, check)
+    combine = "sources" in query
+    sources = list(aggregation_sources(dataset, query, check))
+    for index, (scope, *_) in enumerate(sources):
+        for previous, *_ in sources[:index]:
+            if scope.sheet is previous.sheet and max(scope.start, previous.start) <= min(scope.end, previous.end):
+                raise InvalidQuery("Aggregate source ranges must not overlap.")
     definitions = metrics_for(query["metrics"])
     keys = key_fields(query.get("group_by", []))
+    if combine:
+        if any(expression for _, _, _, expression in definitions):
+            raise InvalidQuery("An aggregate with multiple sources requires measured columns.")
+        expected = {col for col, _ in keys} | {col for _, col, _, _ in definitions if col}
+        if any(not expected <= mapping.keys() for _, mapping, *_ in sources):
+            raise InvalidQuery("Each source must map every measured and grouped column.")
     offset, limit = window(query)
     having = integer(query.get("having_count_min", 1), 1, MAX_ROWS)
     sort_metric = integer(query.get("sort_metric", 0), 0, len(definitions) - 1)
     direction = choices(query.get("direction", "desc"), {"asc", "desc"})
     overall = [Metric(op) if keys and op == "percent_of_total" else None for op, *rest in definitions]
+    units = [set() for _ in definitions]
     groups = {} if keys else {(): (0, [Metric(op) for op, *rest in definitions])}
     with localcontext() as precision:
         precision.prec = 1_400
-        for _, cells, _, _ in scope.scan():
+        for scope, row, cells, mapping, row_currency in aggregate_rows(sources, combine):
             key = group_key(cells, keys, scope.cache)
+            if combine and any(value is None for _, value in key):
+                raise UnavailableValue("A matching record has no value for the requested grouping.")
             group = groups.get(key)
             if group is None:
                 if len(groups) >= GROUP_LIMIT:
@@ -461,9 +550,22 @@ def aggregate(dataset, query, check):
             count, metrics = group
             for index, (metric, definition) in enumerate(zip(metrics, definitions)):
                 value, currency = metric_value(cells, definition, scope.cache)
-                metric.add(value, currency)
+                op, col, _, _ = definition
+                reference = None
+                if col and op in NUMERIC and value is not None:
+                    styled_currency = currency or (cell_currency(cells.get(col)) if combine else None)
+                    if row_currency and styled_currency and styled_currency not in {row_currency, "$", "¥"}:
+                        raise UnavailableValue("A cell currency conflicts with its specified currency.")
+                    currency = row_currency or styled_currency
+                    if combine:
+                        units[index].add(currency)
+                        if len(units[index]) > 1:
+                            raise UnavailableValue("The calculation has different or unspecified currencies. Use one comparable currency at a time.")
+                    if op in {"min", "max"}:
+                        reference = {"sheet": scope.sheet.name, "cell": column_name(mapping.get(col, col)) + str(row)}
+                metric.add(value, currency, reference, combine)
                 if overall[index] is not None:
-                    overall[index].add(value, currency)
+                    overall[index].add(value, currency, strict_currency=combine)
             groups[key] = (count + 1, metrics)
         output = []
         for index, (key, (count, metrics)) in enumerate(groups.items()):
@@ -471,13 +573,16 @@ def aggregate(dataset, query, check):
                 check()
             if not keys or count >= having:
                 values = [metric.result(overall[i] or metric) for i, metric in enumerate(metrics)]
-                output.append((key, count, values))
+                output.append((key, count, values, metrics))
     output.sort(key=lambda result: order_key(result[2][sort_metric]), reverse=direction == "desc")
     return {"groups": [{"key": key_view(key),
-                        "row_count": count, "values": [str(value) if isinstance(value, Decimal) else value for value in values]}
-                       for key, count, values in output[offset:offset + limit]],
+                        "row_count": count, "values": [str(value) if isinstance(value, Decimal) else value for value in values],
+                        **({"references": [m.reference for m in metrics], "currencies": [m.currency for m in metrics],
+                            "numeric_counts": [m.count for m in metrics]} if combine else {})}
+                       for key, count, values, metrics in output[offset:offset + limit]],
             "metric_definitions": query["metrics"], "group_count": len(output), "offset": offset,
-            "more_groups": len(output) > offset + limit, "coverage": scope.coverage()}
+            "more_groups": len(output) > offset + limit,
+            "coverage": [scope.coverage() for scope, *_ in sources] if combine else sources[0][0].coverage()}
 
 
 def compare(dataset, query, check):
