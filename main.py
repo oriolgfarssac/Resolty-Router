@@ -20,6 +20,7 @@ from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 from artifact_tools import MAX_ARGUMENTS, ArtifactError, render
 from document_edits import FORMATS as EDITABLE_FORMATS, transform
 from document_inputs import DOCUMENT_FORMATS, EVIDENCE_BYTES, MAX_PARTS, DocumentInputError
+from interpreter import Interpreter, WIRE_BYTES as INTERPRETER_BODY_BYTES
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from office_inputs import MAX_FILE_BYTES, ROOTS, OfficeInputError, decode_office, inspect_office
@@ -575,6 +576,8 @@ class Gateway:
         self.inspector_slots = anyio.CapacityLimiter(2)
         self.spreadsheet_slots = anyio.CapacityLimiter(2)
         self.spreadsheets = SpreadsheetCache()
+        self.interpreter = Interpreter()
+        self.interpreter_slots = anyio.CapacityLimiter(2)
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -835,7 +838,22 @@ def create_app(settings=None, *, transport=None, ledger=None):
                                                    "encoding": "base64"},
                              "document_evidence": {"formats": list(DOCUMENT_FORMATS), "max_bytes": EVIDENCE_BYTES,
                                                    "file_bytes": MAX_FILE_BYTES, "edits": list(EDITABLE_FORMATS)},
-                             "spreadsheet_analysis": SPREADSHEET_LIMITS}, headers=HEADERS)
+                             "spreadsheet_analysis": SPREADSHEET_LIMITS,
+                             "interpreter": bool(request.app.state.gateway.interpreter.image)}, headers=HEADERS)
+
+    @app.post("/v1/interpreter/runs", dependencies=[Depends(authorized)])
+    async def interpreter_run(request: Request):
+        gateway = request.app.state.gateway
+        if not gateway.interpreter.image:
+            raise GatewayError(503, "interpreter_unavailable", "Document processing is temporarily unavailable.")
+        try:
+            with anyio.fail_after(26):
+                async with gateway.interpreter_slots:
+                    body = await body_from(request, INTERPRETER_BODY_BYTES, {"code", "files"})
+                    result = await connected(request.receive, lambda: gateway.interpreter.execute(body))
+        except TimeoutError:
+            raise GatewayError(503, "interpreter_timeout", "The document operation ran out of time.") from None
+        return JSONResponse({"data": result}, headers=HEADERS)
 
     @app.post("/v1/attachments/spreadsheet", dependencies=[Depends(authorized)])
     async def spreadsheet(request: Request):
