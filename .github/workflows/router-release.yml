@@ -32,6 +32,7 @@ jobs:
       - name: Install and check the deployment dependencies
         run: |
           python -m venv .ci-venv
+          .ci-venv/bin/python -m pip install --upgrade --only-binary=:all: pip==26.2
           .ci-venv/bin/python -m pip install --only-binary=:all: -r requirements-dev.txt
           .ci-venv/bin/python -m pip check
           echo "$PWD/.ci-venv/bin" >> "$GITHUB_PATH"
