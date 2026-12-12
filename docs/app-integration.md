@@ -7,11 +7,7 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | Request | Contract |
 | --- | --- |
 | `GET /health` | Public liveness response `{"status":"ok"}`. |
-| `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling, Office inspection limits, and spreadsheet analysis capabilities. |
-| `POST /v1/attachments/inspect` | Authenticated, local extraction from one `.docx`, `.xlsx`, `.pptx`, or UTF-8 `.csv`. No model call or wallet charge. |
-| `POST /v1/attachments/transform` | Authenticated local edits to a PDF, DOCX, PPTX, or XLSX copy, returned as a validated artifact. |
-| `POST /v1/attachments/spreadsheet` | Load an authorized workbook or run declarative queries against a workset. No model call or wallet charge. |
-| `DELETE /v1/attachments/spreadsheet` | Evict a workset matching an authorized workspace and attachment. |
+| `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling and the inline file allowance. |
 | `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `manual_chat`, `processor_authorization_required`, and `admission_seal`. Verify these fields during cutover. |
 | `GET /v1/models` | Authenticated `{object:"list",data:[...],unavailable:[...]}`. Use exact `data[].id`, `tier`, `architecture.input_modalities`, `capabilities`, `top_provider.max_completion_tokens`, `pricing`, and `availability`. `unavailable` names paid image routes pending a compatible direct integration. |
 | `GET /internal/availability?refresh=true` | Backend-only operational diagnostics with bounded metadata probes, timestamps, and credential presence. `metadata_accessible` confirms a metadata request only. Free-route `free_price_status` is `unverified`, `verified_zero`, or `unavailable`. |
@@ -94,17 +90,11 @@ For file tools, send the same `artifact_tool` on the quote and streaming complet
 
 Call the seal endpoint only after the App verifies workspace ownership and decides to abandon that exact attempt. It can safely be retried if the response is lost. For historical requests, use it only if the exact original key and the shared durable ledger are known. Do not reconstruct a differently formatted UUID or reuse a key on a different deployment/database. Older admitted records lack the guarded dispatch transition. A seal returns `receipt_exists` for them. The API does not expose workspace ownership because the trusted App owns that check and the ledger contains no workspace identifier. A hard platform kill after the dispatch marker may still need provider/operator evidence, even where no upstream call was ultimately recorded. No timeout alone authorizes release.
 
-## Local Office inspection and attachment limits
+## Attachment limits
 
-After the App verifies workspace and attachment access, send `{ "format": "docx", "base64": "…" }` with standard base64 and no data URL prefix. Supported format values are `docx`, `xlsx`, `pptx`, and `csv`. The response is `{data:{format,items,truncated,trust:"untrusted_document_content"}}`. Items include paragraphs and table rows, spreadsheet coordinates and formula text, slide text and table rows, or CSV rows. The App must treat extracted data as untrusted document evidence and include only relevant excerpts in the normal selected-processor quote. Inspection does not contact a model or evaluate formulas. It does not modify the original or return a revised file.
+The Router does not read documents. The App sends images and PDFs inline, unchanged, in the chat body to the selected provider, and only when `architecture.input_modalities` lists that type for the model. `GET /v1/attachments/limits` returns `chat_body_bytes` and `inline_raw_bytes_upper_bound`.
 
-Excel inspection also returns structural `workbook_summary` counts and a compact compatibility extract detached from the preview. It reports `workbook_status: "complete"` with `workbook_data` up to 160,000 bytes, or `"too_large"` with null data. Each nonempty row is `[row_number, cells_from_column_A]`. Each formula is `[expression, saved_value]`. Saved formula values are unverified and can be null. Use the [spreadsheet workset API](spreadsheet-analysis.md) for all spreadsheet chat and calculations. The `items` preview can be truncated independently.
-
-The inspection endpoint accepts one file up to 1 MiB raw and returns up to 200 items and approximately 24,000 serialized characters. Word and PowerPoint keep their 256 ZIP member and 8 MiB declared expanded content limits. Excel inspection uses the spreadsheet archive safety checks and the inspection deadline. Return `413 body_too_large` for an oversized envelope, `422 invalid_office_file` for an invalid or unsupported file, and `503 inspection_timeout` when the bounded inspection wait is interrupted. PDF and image analysis still use existing compatible model paths.
-
-The chat JSON limit is configured by `GATEWAY_MAX_BODY_BYTES`; the reported inline raw byte upper bound is arithmetic, before prompt, JSON, data prefixes, and base64 padding. The App should measure the final serialized quote and dispatch body in UTF-8 against `chat_body_bytes`. The default 2 MiB limit gives an absolute 1.5 MiB raw upper bound before other fields. This is separate from the App's storage quota and provider context limits. The Router accepts bytes only on inspection. Remote URLs, signed storage URLs, and private storage references remain unavailable.
-
-The current App uses structured `view` evidence for PDF, Word, and PowerPoint, with provenance and explicit coverage. See the [document and App rollout contract](document-processing.md) for inspection, edits, and deployment.
+The chat JSON limit is configured by `GATEWAY_MAX_BODY_BYTES`; the reported inline raw byte upper bound is arithmetic, before prompt, JSON, data prefixes, and base64 padding. The App should measure the final serialized quote and dispatch body in UTF-8 against `chat_body_bytes`. The default 2 MiB limit gives an absolute 1.5 MiB raw upper bound before other fields. This is separate from the App's storage quota and provider context limits. Remote URLs, signed storage URLs, and private storage references remain unavailable.
 
 ## Structured failures
 

@@ -18,21 +18,12 @@ from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 from artifact_tools import MAX_ARGUMENTS, ArtifactError, render
-from document_edits import FORMATS as EDITABLE_FORMATS, transform
-from document_inputs import DOCUMENT_FORMATS, EVIDENCE_BYTES, MAX_PARTS, DocumentInputError
-from interpreter import Interpreter, WIRE_BYTES as INTERPRETER_BODY_BYTES
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
-from office_inputs import MAX_FILE_BYTES, ROOTS, OfficeInputError, decode_office, inspect_office
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
-from spreadsheet_ingest import SpreadsheetError
-from spreadsheet_service import (
-    ENCODED_BYTES, LIMITS as SPREADSHEET_LIMITS, REQUEST_FIELDS as SPREADSHEET_FIELDS, TIMEOUT_SECONDS,
-    SpreadsheetCache, handle_id, scope_key, spreadsheet_error, spreadsheet_work,
-)
 from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -462,11 +453,6 @@ class Gateway:
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
         self.renderer_slots = anyio.CapacityLimiter(2)
-        self.inspector_slots = anyio.CapacityLimiter(2)
-        self.spreadsheet_slots = anyio.CapacityLimiter(2)
-        self.spreadsheets = SpreadsheetCache()
-        self.interpreter = Interpreter()
-        self.interpreter_slots = anyio.CapacityLimiter(2)
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -620,7 +606,6 @@ def create_app(settings=None, *, transport=None, ledger=None):
         active_settings = settings or Settings()
         logging.basicConfig(level=logging.WARNING, format="%(message)s")
         logging.getLogger("httpx").setLevel(logging.WARNING)
-        logging.getLogger("pypdf").setLevel(logging.CRITICAL + 1)
         async with httpx.AsyncClient(
             transport=transport, timeout=httpx.Timeout(active_settings.timeout, connect=10, pool=5),
             trust_env=False,
@@ -676,97 +661,9 @@ def create_app(settings=None, *, transport=None, ledger=None):
     @app.get("/v1/attachments/limits", dependencies=[Depends(authorized)])
     async def attachment_limits(request: Request):
         body_limit = request.app.state.gateway.settings.max_body_bytes
+        # Files are sent inline to the selected provider, which reads them natively.
         return JSONResponse({"chat_body_bytes": body_limit,
-                             "inline_raw_bytes_upper_bound": body_limit // 4 * 3,
-                             "office_inspection": {"formats": [*ROOTS, "csv"], "file_bytes": MAX_FILE_BYTES,
-                                                   "encoding": "base64"},
-                             "document_evidence": {"formats": list(DOCUMENT_FORMATS), "max_bytes": EVIDENCE_BYTES,
-                                                   "file_bytes": MAX_FILE_BYTES, "edits": list(EDITABLE_FORMATS)},
-                             "spreadsheet_analysis": SPREADSHEET_LIMITS,
-                             "interpreter": bool(request.app.state.gateway.interpreter.image)}, headers=HEADERS)
-
-    @app.post("/v1/interpreter/runs", dependencies=[Depends(authorized)])
-    async def interpreter_run(request: Request):
-        gateway = request.app.state.gateway
-        if not gateway.interpreter.image:
-            raise GatewayError(503, "interpreter_unavailable", "Document processing is temporarily unavailable.")
-        try:
-            with anyio.fail_after(26):
-                async with gateway.interpreter_slots:
-                    body = await body_from(request, INTERPRETER_BODY_BYTES, {"code", "files"})
-                    result = await connected(request.receive, lambda: gateway.interpreter.execute(body))
-        except TimeoutError:
-            raise GatewayError(503, "interpreter_timeout", "The document operation ran out of time.") from None
-        return JSONResponse({"data": result}, headers=HEADERS)
-
-    @app.post("/v1/attachments/spreadsheet", dependencies=[Depends(authorized)])
-    async def spreadsheet(request: Request):
-        gateway = request.app.state.gateway
-        started = time.monotonic()
-        try:
-            with anyio.fail_after(TIMEOUT_SECONDS):
-                # Admit before reading the potentially large encoded file, including requests queued per instance.
-                async with gateway.spreadsheet_slots:
-                    body = await body_from(request, ENCODED_BYTES + 18_432, SPREADSHEET_FIELDS)
-                    result = await anyio.to_thread.run_sync(spreadsheet_work, gateway.spreadsheets, body, started)
-        except (SpreadsheetError, TimeoutError) as exc:
-            raise spreadsheet_error(exc) from None
-        return JSONResponse({"data": result}, headers=HEADERS)
-
-    @app.delete("/v1/attachments/spreadsheet", dependencies=[Depends(authorized)])
-    async def release_spreadsheet(request: Request, workspace_id: str, attachment_id: str, dataset_id: str):
-        try:
-            request.app.state.gateway.spreadsheets.release(scope_key(workspace_id, attachment_id), handle_id(dataset_id))
-        except SpreadsheetError as exc:
-            raise spreadsheet_error(exc) from None
-        return JSONResponse({"data": {"status": "released"}}, headers=HEADERS)
-
-    @app.post("/v1/attachments/inspect", dependencies=[Depends(authorized)])
-    async def inspect_attachment(request: Request):
-        gateway = request.app.state.gateway
-        body = await body_from(request, 4 * ((MAX_FILE_BYTES + 2) // 3) + 4608, {"format", "base64", "view"})
-        kind = body.get("format")
-        if not isinstance(kind, str) or kind not in (*ROOTS, "csv", "pdf"):
-            raise invalid("Select one supported Office inspection format.")
-        view = body.get("view")
-        if ("view" in body or kind == "pdf") and (
-            kind not in DOCUMENT_FORMATS or not isinstance(view, dict) or view.keys() - {"query", "part", "max_bytes"}
-            or type(view.get("max_bytes")) is not int or not 1_024 <= view["max_bytes"] <= EVIDENCE_BYTES
-            or not isinstance(view.get("query", ""), str) or len(encode(view.get("query", ""))) > 4096
-            or ("part" in view and (type(view["part"]) is not int or not 1 <= view["part"] <= MAX_PARTS))
-        ):
-            raise invalid("Provide a bounded document evidence view.")
-        try:
-            content = decode_office(body.get("base64"))
-            async with asyncio.timeout(8):
-                result = await anyio.to_thread.run_sync(inspect_office, kind, content, view, limiter=gateway.inspector_slots)
-        except TimeoutError:
-            raise GatewayError(503, "inspection_timeout", "The file could not be inspected within the time limit.") from None
-        except OfficeInputError as exc:
-            raise GatewayError(422, "invalid_office_file", str(exc)) from None
-        except Exception:
-            raise GatewayError(422, "invalid_office_file", "The file could not be inspected.") from None
-        return JSONResponse({"data": result}, headers=HEADERS)
-
-    @app.post("/v1/attachments/transform", dependencies=[Depends(authorized)])
-    async def transform_attachment(request: Request):
-        gateway = request.app.state.gateway
-        body = await body_from(request, 4 * ((MAX_FILE_BYTES + 2) // 3) + 8192, {"format", "base64", "operation"})
-        kind, operation = body.get("format"), body.get("operation")
-        if (not isinstance(kind, str) or kind not in EDITABLE_FORMATS or not isinstance(operation, dict)
-                or not isinstance(operation.get("op"), str) or len(encode(operation)) > 8192):
-            raise invalid("Provide one supported document format and a bounded edit operation.")
-        try:
-            content = decode_office(body.get("base64"))
-            async with asyncio.timeout(8):
-                result = await anyio.to_thread.run_sync(transform, kind, content, operation, limiter=gateway.inspector_slots)
-        except TimeoutError:
-            raise GatewayError(503, "document_edit_timeout", "The document edit exceeded the processing deadline.") from None
-        except (OfficeInputError, DocumentInputError) as exc:
-            raise GatewayError(422, "invalid_document_edit", str(exc)) from None
-        except Exception:
-            raise GatewayError(422, "invalid_document_edit", "The original could not be safely edited and verified.") from None
-        return JSONResponse({"data": result}, headers=HEADERS)
+                             "inline_raw_bytes_upper_bound": body_limit // 4 * 3}, headers=HEADERS)
 
     @app.get("/v1/models", dependencies=[Depends(authorized)])
     async def models(request: Request):

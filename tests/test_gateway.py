@@ -129,6 +129,12 @@ def test_v1_contract_quotes_only_the_selected_processor(settings, caplog, afford
         assert contract == {"version": "resolty-router-v1", "manual_chat": True,
                             "processor_authorization_required": True, "admission_seal": True}
         assert api.post("/v1/chat/estimate", headers=AUTH, json={}).status_code == 404
+        limits = api.get("/v1/attachments/limits", headers=AUTH).json()
+        assert limits == {"chat_body_bytes": settings.max_body_bytes,
+                          "inline_raw_bytes_upper_bound": settings.max_body_bytes // 4 * 3}
+        # Providers read files natively; the Router no longer inspects, edits or queries documents.
+        for path in ("/v1/attachments/inspect", "/v1/attachments/transform", "/v1/attachments/spreadsheet", "/v1/interpreter/runs"):
+            assert api.post(path, headers=AUTH, json={}).status_code == 404
         quote_path = "/v1/chat/quote"
         assert api.post(quote_path, headers=PHASE1_HEADERS, json=body).status_code == 403
         assert api.post(quote_path, headers={**PHASE1_HEADERS, "X-Resolty-Processor": "google"}, json=body).status_code == 403
