@@ -561,6 +561,8 @@ def test_catalog_confirms_access_within_a_bound(settings):
     listed = {model["id"]: model for model in catalog["data"]}
     assert listed[SOL_MODEL]["availability"] == "metadata_accessible"
     assert listed[SOL_MODEL]["provider_name"] == "OpenAI" and listed[SOL_MODEL]["description"]
+    assert listed[SOL_MODEL]["capabilities"]["reasoning"] is True
+    assert listed["deepseek/deepseek-v4-pro"]["architecture"]["input_modalities"] == ["text"]
     assert listed["anthropic/claude-sonnet-5.5"]["availability"] == "credential_invalid"
     assert not any(id.startswith("mistralai/") for id in listed)
     assert catalog["names"]["mistralai/mistral-small-2603"] == "Mistral Small 4"

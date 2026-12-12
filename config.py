@@ -134,6 +134,7 @@ class Model:
                 "image_generation": False,
                 "image_editing": False,
                 "multimodal_input": "image" in self.capabilities or "pdf" in self.capabilities,
+                "reasoning": "reasoning" in self.capabilities,
             },
         }
 
