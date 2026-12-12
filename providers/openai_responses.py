@@ -67,7 +67,8 @@ def request_for(model, body, output, settings):
         payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
                        tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
     if body.get("web_search"):
-        payload["tools"] = [{"type": "web_search", "search_context_size": "low", "external_web_access": True,
+        payload["tools"] = [{"type": "web_search", "search_context_size": "medium" if output >= 4096 else "low",
+                             "external_web_access": True,
                              "return_token_budget": "default"}, *payload.get("tools", [])]
         payload.update(max_tool_calls=SEARCH_CALLS, include=["web_search_call.action.sources"],
                        tool_choice="auto" if name else {"type": "web_search"}, parallel_tool_calls=False,

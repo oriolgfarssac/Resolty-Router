@@ -159,6 +159,25 @@ def test_native_search_execution_citations_and_signed_cost(settings, model):
         assert len(sent) == 1
 
 
+def test_research_scenario_cost_is_not_the_quote_and_larger_answers_get_more_context(settings):
+    settings.native_search_models = {SOL}
+    from providers.openai_responses import request_for
+
+    _, _, payload = request_for(settings.models[SOL], body(), 4096, settings)
+    assert payload["tools"][0]["search_context_size"] == "medium"
+    assert payload["max_tool_calls"] == 1
+    assert "material disagreements and uncertainty" in payload["instructions"]
+
+    with client(settings, lambda _: pytest.fail("Candidate ranking must not contact a provider")) as api:
+        result = api.post("/v1/chat/estimate", headers=AUTH, json={
+            "models": [SOL], "input_tokens": 320, "max_output_tokens": 4096, "modalities": ["text"], "web_search": True,
+        }).json()
+        row = result["data"][0]
+        from decimal import Decimal
+        assert result["authorization"] is False
+        assert Decimal("0.01") < Decimal(row["ranking_cost_usd"]) < Decimal(row["estimated_cost_usd"])
+
+
 def test_search_privacy_unavailable_and_sealed_attempt(settings):
     settings.native_search_models = {SOL}
     auth = headers("openai")

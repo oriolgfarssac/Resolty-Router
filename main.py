@@ -949,15 +949,22 @@ def create_app(settings=None, *, transport=None, ledger=None):
             if search:
                 compatible = (compatible and research_enabled(settings, model) and set(media) == {"text"}
                               and 16 <= output <= SEARCH_MAX_OUTPUT)
-            cost = None
+            cost = ranking_cost = None
             if compatible:
                 count_for_price = research_input_bound(model) if search else tokens
                 cost = "0" if model.tier == "free" else format(
                     quoted_price(model, count_for_price, output, now, settings, False, search)[0], "f"
                 )
+                if search:
+                    # A common retrieved-context scenario for comparing rates. This
+                    # includes uncached input, output/reasoning rates and the tool fee.
+                    # Only the full contextual bound may be used for authorization.
+                    scenario_tokens = min(count_for_price, tokens + (8192 if output >= 4096 else 4096))
+                    ranking_cost = format(quoted_price(model, scenario_tokens, output, now, settings, False, True)[0], "f")
             data.append({"model": id, "provider": model.provider, "availability": availability,
                          "compatible": compatible, "estimated_cost_usd": cost, "tier": model.tier,
                          "research": research_capabilities(settings, model),
+                         **({"ranking_cost_usd": ranking_cost} if ranking_cost is not None else {}),
                          **({"provider_route": model.endpoint} if model.provider == "openrouter" else {})})
         return JSONResponse({"data": data, "currency": "USD",
                              "basis": "search_context_bound" if search else "caller_token_scenario",
