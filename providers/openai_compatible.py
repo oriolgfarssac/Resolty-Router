@@ -19,12 +19,6 @@ def request_for(model, body, output, settings):
     payload.update({"model": model.native, spec.cap_field: output})
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
-    if model.provider == "openai":
-        payload.update(store=False, service_tier="default")
-        if not model.native.startswith("gpt-4o"):
-            payload["prompt_cache_options"] = {"ttl": "30m", "mode": "explicit"}
-    if model.provider == "mistral":
-        payload["service_tier"] = "standard_only"
     if name := body.get("artifact_tool"):
         payload.update(tools=[{"type": "function", "function": tool_schema(name)}],
                        tool_choice={"type": "function", "function": {"name": name}})
@@ -52,21 +46,19 @@ def usage_from(data, provider):
     reported = None
     if provider == "xai" and type(ticks) is int and ticks >= 0:
         reported = reported_money(Decimal(ticks) / Decimal(10_000_000_000))
-    writes = {}
-    if provider == "openai" and (write_count := count(prompt.get("cache_write_tokens"))):
-        writes["cache_write_30m"] = write_count
     inputs = count(raw.get("prompt_tokens", raw.get("input_tokens")))
     misses = count(raw.get("prompt_cache_miss_tokens"))
     missing = provider == "deepseek" and (
         cached is None or (misses is not None and cached + misses != inputs)
     )
-    if provider != "openai" and (count(prompt.get("cache_write_tokens")) or count(raw.get("cache_write_tokens"))):
+    # None of these providers publish cache-write prices, so a reported write cannot be priced.
+    if count(prompt.get("cache_write_tokens")) or count(raw.get("cache_write_tokens")):
         missing = True
     return Usage(
         input=inputs,
         output=count(raw.get("completion_tokens", raw.get("output_tokens"))),
         cached=cached, reasoning=count(completion.get("reasoning_tokens")),
-        total=count(raw.get("total_tokens")), writes=writes, reported_cost=reported, missing_dimensions=missing,
+        total=count(raw.get("total_tokens")), reported_cost=reported, missing_dimensions=missing,
     )
 
 
@@ -90,7 +82,7 @@ def normalize_content(message):
     return result
 
 
-def complete(data, provider):
+def complete(data, model):
     if data.get("error"):
         raise ValueError("Provider error")
     choices = []
@@ -100,10 +92,10 @@ def complete(data, provider):
         message = normalize_content(item["message"])
         choices.append({**item, "message": message})
     return Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
-                 usage_from(data, provider), True)
+                 usage_from(data, model.provider), True)
 
 
-async def stream(response, provider):
+async def stream(response, model):
     tool_calls = {}
     async for raw in sse_data(response):
         if raw.strip() == "[DONE]":
@@ -127,7 +119,7 @@ async def stream(response, provider):
                     tool_calls[index] = (name + function.get("name", "")[:101],
                                          arguments + function.get("arguments", "")[:MAX_ARGUMENTS + 1])
             choices.append({**item, "delta": delta})
-        usage = usage_from(data, provider)
-        final_usage = usage and data.get("choices") == [] and (provider == "openai" or usage.reported_cost is not None)
+        usage = usage_from(data, model.provider)
+        final_usage = usage and data.get("choices") == [] and usage.reported_cost is not None
         yield Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
                     usage, usage_final=bool(final_usage))

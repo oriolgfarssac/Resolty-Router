@@ -1,7 +1,11 @@
+import httpx
+
 from artifact_tools import MAX_ARGUMENTS, tool_schema
 from pricing import Usage, count
-from protocol import encode, read_json, sse_data
+from protocol import GatewayError, encode, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
+
+COUNT_FIELDS = ("model", "messages", "system", "tools", "tool_choice")
 
 FINISH = {
     "end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length",
@@ -44,6 +48,26 @@ def request_for(model, body, output, settings):
         payload["system"] = "\n\n".join(system)
     # Anthropic accepts either sampling control, with availability depending on the model.
     return "https://api.anthropic.com/v1/messages", headers, payload
+
+
+async def count_input(client, url, headers, payload):
+    # Anthropic documents token counting as an estimate. Reserve a small margin above it so the
+    # signed input bound still covers the billed prompt.
+    try:
+        response = await client.post(url + "/count_tokens", headers=headers,
+                                     json={key: payload[key] for key in COUNT_FIELDS if key in payload}, timeout=10)
+        if not response.is_success:
+            error = await upstream_error(response)
+            if error.code in {"provider_authentication_failed", "provider_model_access_denied",
+                              "provider_billing_unavailable", "provider_rate_limited"}:
+                raise error
+        response.raise_for_status()
+        tokens = count(read_json(response.content)["input_tokens"])
+        if tokens:
+            return tokens + max(64, tokens // 50)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        pass
+    raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.")
 
 
 def usage_from(raw):

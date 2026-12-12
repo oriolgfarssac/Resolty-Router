@@ -15,16 +15,20 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pypdf import PdfReader
 
-from config import PROVIDERS, Settings, load_models
+from config import PROVIDERS, Model, Settings, _validate_rates, load_models
 from ledger import MemoryLedger
 from main import ADAPTERS, create_app
 from pricing import Usage, price_usage
 from protocol import GatewayError, frame
 from providers import anthropic, google, openai_compatible
-from providers.openai_responses import SOL_MODEL, request_for as openai_request
+from providers.openai_responses import request_for as openai_request
+
+SOL_MODEL = "openai/gpt-6.2-sol"
 
 TOKEN = "test-server-secret"
-PAYLOAD = {"model": "openai/gpt-4o-mini", "messages": [{"role": "user", "content": "test prompt"}]}
+# A test-only Chat Completions model keeps the generic admission and ledger tests provider-neutral.
+TEST_MODEL = "qwen/test-chat"
+PAYLOAD = {"model": TEST_MODEL, "messages": [{"role": "user", "content": "test prompt"}]}
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 PAID = {**AUTH, "Idempotency-Key": "one", "X-Resolty-Budget-USD": "0.05"}
 FREE = {**AUTH, "Idempotency-Key": "one"}
@@ -46,6 +50,15 @@ def settings(monkeypatch):
     active.keys = {name: f"{name}-server-key" for name in PROVIDERS}
     active.cloudflare_account = "a" * 32
     active.dashscope_workspace = "llm-example"
+    active.catalog_probe_seconds = 0
+    # The xAI and Qwen integrations stay tested even though they are disabled in the shipped registry.
+    active.enabled_models = {"x-ai/grok-4.7", "qwen/qwen3.8-flash"}
+    active.models[TEST_MODEL] = Model(
+        id=TEST_MODEL, provider="alibaba", native="test-chat", name="Test chat", context=128000, max_output=16384,
+        capabilities=["text", "image"], tier="paid", enabled=True,
+        pricing={"base": _validate_rates({"input": "0.15", "output": "0.60", "cache_read": "0.075"})},
+        source="test", updated="2026-11-27", version="2026-11-27",
+    )
     return active
 
 
@@ -55,7 +68,7 @@ def client(settings, handler, ledger=None):
 
 def completion():
     return {
-        "id": "upstream-1", "model": "gpt-4o-mini-2024-07-18",
+        "id": "upstream-1", "model": "test-chat-2024-07-18",
         "choices": [{"index": 0, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}],
         "usage": FINAL_USAGE,
     }
@@ -453,7 +466,6 @@ def test_artifact_chat_returns_valid_download_and_billable_usage(settings, promp
 
 @pytest.mark.parametrize("provider, model", [
     ("anthropic", "anthropic/claude-sonnet-5.5"), ("google", "google/gemini-3.8-flash"),
-    ("mistral", "mistralai/mistral-small-2603"),
     ("deepseek", "deepseek/deepseek-v4.1-flash"), ("alibaba", "qwen/qwen3.8-flash"),
 ])
 def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkeypatch):
@@ -466,6 +478,9 @@ def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkey
         if request.url.path.endswith(":countTokens"):
             assert payload["generateContentRequest"]["tools"]
             return httpx.Response(200, json={"totalTokens": 20})
+        if request.url.path.endswith("/count_tokens"):
+            assert payload["tools"]
+            return httpx.Response(200, json={"input_tokens": 20})
         assert payload["tools"]
         if provider == "anthropic":
             assert payload["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
@@ -489,8 +504,6 @@ def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkey
             if provider == "alibaba":
                 assert payload["enable_thinking"] is False
             usage = FINAL_USAGE.copy()
-            if provider == "mistral":
-                usage.pop("prompt_tokens_details")
             frames = [
                 {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "generate_text_file",
                   "arguments": encoded[:10]}}]}, "finish_reason": None}]},
@@ -516,7 +529,8 @@ def test_protected_availability_probes_are_cached_and_never_treat_metadata_as_in
         if request.url.host == "api.openai.com":
             return httpx.Response(200, json={"id": request.url.path.rsplit("/", 1)[-1]})
         if request.url.host == "api.deepseek.com":
-            return httpx.Response(200, json={"is_available": False})
+            assert request.url.path == "/models"
+            return httpx.Response(200, json={"data": [{"id": "deepseek-v4-pro"}]})
         return httpx.Response(401)
 
     with client(settings, endpoint) as api:
@@ -528,9 +542,28 @@ def test_protected_availability_probes_are_cached_and_never_treat_metadata_as_in
         initial = len(calls)
         assert statuses[SOL_MODEL]["status"] == "metadata_accessible"
         assert statuses["anthropic/claude-haiku-5.5"]["status"] == "credential_invalid"
-        assert statuses["deepseek/deepseek-v4.1-flash"]["status"] == "provider_billing_unavailable"
+        assert statuses["deepseek/deepseek-v4.1-flash"]["status"] == "model_access_denied"
+        assert statuses["deepseek/deepseek-v4-pro"]["status"] == "metadata_accessible"
         api.get("/internal/availability?refresh=true", headers=AUTH)
         assert len(calls) == initial
+
+
+def test_catalog_confirms_access_within_a_bound(settings):
+    settings.catalog_probe_seconds = 2
+
+    def endpoint(request):
+        if request.url.host == "api.openai.com":
+            return httpx.Response(200, json={"id": request.url.path.rsplit("/", 1)[-1]})
+        return httpx.Response(401)
+
+    with client(settings, endpoint) as api:
+        catalog = api.get("/v1/models", headers=AUTH).json()
+    listed = {model["id"]: model for model in catalog["data"]}
+    assert listed[SOL_MODEL]["availability"] == "metadata_accessible"
+    assert listed[SOL_MODEL]["provider_name"] == "OpenAI" and listed[SOL_MODEL]["description"]
+    assert listed["anthropic/claude-sonnet-5.5"]["availability"] == "credential_invalid"
+    assert not any(id.startswith("mistralai/") for id in listed)
+    assert catalog["names"]["mistralai/mistral-small-2603"] == "Mistral Small 4"
 
 
 def test_quote_preflight_distinguishes_budget_pressure_and_counted_input_reduction(settings):
@@ -796,6 +829,10 @@ def test_native_pdf_routes_use_a_signed_ceiling(settings, model, host):
             assert counted["model"] == "models/gemini-3.8-flash"
             assert counted["contents"][0]["parts"][-1]["inlineData"]["mimeType"] == "application/pdf"
             return httpx.Response(200, json={"totalTokens": 20})
+        if request.url.path == "/v1/messages/count_tokens":
+            assert payload["model"] == "claude-sonnet-5-5" and "max_tokens" not in payload and "stream" not in payload
+            assert payload["messages"][0]["content"][-1]["source"]["media_type"] == "application/pdf"
+            return httpx.Response(200, json={"input_tokens": 20})
         calls.append(payload)
         if host == "api.anthropic.com":
             assert calls[0]["messages"][0]["content"][-1]["source"]["media_type"] == "application/pdf"
@@ -810,9 +847,12 @@ def test_native_pdf_routes_use_a_signed_ceiling(settings, model, host):
     with client(settings, endpoint) as api:
         payload = attached_payload(model)
         quote = get_quote(api, payload)
-        assert quote["input_token_basis"] == ("context_limit" if host == "api.anthropic.com" else "provider_count")
+        assert quote["input_token_basis"] == "provider_count"
+        # Anthropic counts are estimates, so the signed bound keeps a margin above them.
+        assert quote["input_tokens"] == (84 if host == "api.anthropic.com" else 20)
         assert not calls
-        assert api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": "0.01"},
+        short = str(Decimal(quote["max_cost_usd"]) / 2)
+        assert api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": short},
                         json=payload).status_code == 402
         response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
         assert response.json()["usage"]["billing_status"] == "actual"
@@ -958,10 +998,9 @@ def test_paid_nonstream_budget_decimal_and_idempotency(settings):
     def upstream(request):
         calls.append(request)
         body = json.loads(request.content)
-        assert body["model"] == "gpt-4o-mini-2024-07-18"
-        assert body["max_completion_tokens"] == 10
-        assert body["store"] is False
-        assert request.headers["authorization"] == "Bearer openai-server-key"
+        assert body["model"] == "test-chat"
+        assert body["max_tokens"] == 10
+        assert request.headers["authorization"] == "Bearer alibaba-server-key"
         return httpx.Response(200, json=completion())
 
     authorization = {**PAID, "X-Resolty-Budget-USD": "0.019206"}
@@ -970,7 +1009,7 @@ def test_paid_nonstream_budget_decimal_and_idempotency(settings):
         assert result.status_code == 200, result.text
         data = result.json()
         assert data["id"] == result.headers["X-Request-ID"]
-        assert data["model"] == PAYLOAD["model"] and data["provider"] == "openai"
+        assert data["model"] == PAYLOAD["model"] and data["provider"] == "alibaba"
         assert Decimal(data["usage"]["cost"]) == Decimal("0.00000435")
         assert data["usage"]["cost_source"] == "calculated"
         assert data["usage"]["provider_reported_cost"] is None
@@ -1052,7 +1091,8 @@ def test_stream_usage_and_incomplete_stream(settings):
         return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=content)
 
     with client(settings, upstream) as api:
-        for key, expected in (("one", "actual"), ("two", "actual"), ("three", "pending_reconciliation")):
+        # Without [DONE], a usage frame is only final when the provider reports its own cost.
+        for key, expected in (("one", "actual"), ("two", "pending_reconciliation"), ("three", "pending_reconciliation")):
             response = api.post("/v1/chat/completions", json={**PAYLOAD, "stream": True},
                                 headers={**PAID, "Idempotency-Key": key})
             assert response.status_code == 200 and response.text.endswith("data: [DONE]\n\n")
@@ -1237,7 +1277,7 @@ def test_provider_errors_are_normalized_and_do_not_retry(settings, status, expec
 
 
 def test_missing_usage_is_pending_and_provider_cap_holds(settings):
-    settings.monthly_limits["openai"] = Decimal("0.02")
+    settings.monthly_limits["alibaba"] = Decimal("0.02")
 
     def upstream(_):
         result = completion()
@@ -1250,7 +1290,7 @@ def test_missing_usage_is_pending_and_provider_cap_holds(settings):
         retry = api.post("/v1/chat/completions", headers={**PAID, "Idempotency-Key": "two"}, json=PAYLOAD)
         assert retry.status_code == 503
         assert retry.json()["error"]["type"] == "provider_spending_limit"
-        overview = api.get("/internal/providers", headers=AUTH).json()["data"]["openai"]
+        overview = api.get("/internal/providers", headers=AUTH).json()["data"]["alibaba"]
         assert overview["balances"] is None and Decimal(overview["gateway_this_month_usd"]["held"]) > 0
 
 
@@ -1291,10 +1331,10 @@ def test_openrouter_pending_generation_reconciles(settings, lookup):
 
 
 @pytest.mark.parametrize("provider,host,cap", [
-    ("openai", "api.openai.com", "max_completion_tokens"),
+    ("openai", "api.openai.com", "max_output_tokens"),
     ("anthropic", "api.anthropic.com", "max_tokens"),
     ("google", "generativelanguage.googleapis.com", "maxOutputTokens"),
-    ("mistral", "api.mistral.ai", "max_tokens"), ("deepseek", "api.deepseek.com", "max_tokens"),
+    ("deepseek", "api.deepseek.com", "max_tokens"),
     ("xai", "api.x.ai", "max_tokens"),
     ("alibaba", "llm-example.us-east-1.maas.aliyuncs.com", "max_tokens"),
 ])
@@ -1334,9 +1374,6 @@ def test_native_usage_normalization_and_price_rules(settings):
     assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] is None
     settings.deepseek_calendar_through = "2026-12-31"
     assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] == Decimal("0.000015")
-    mistral = settings.models["mistralai/mistral-small-2603"]
-    assert price_usage(mistral, Usage(10, 5), now, now, settings)[1] == Decimal("0.0000045")
-    assert price_usage(mistral, Usage(10, 5, cached=2), now, now, settings)[1] is None
     xai = openai_compatible.usage_from({"usage": {**FINAL_USAGE, "cost_in_usd_ticks": 123}},
                                        "xai")
     assert xai.reported_cost == Decimal("0.0000000123")
@@ -1412,8 +1449,8 @@ def test_astra_provider_quota_is_not_workspace_credit_and_context_is_distinct(se
         result = api.post("/v1/chat/quote", json=body, headers=headers)
         assert result.status_code == 503 and result.json()["error"]["type"] == "provider_credential_missing"
 
-@pytest.mark.parametrize("provider,sse,expected_cost", [
-    ("anthropic", [
+@pytest.mark.parametrize("model_id,sse,expected_cost", [
+    ("anthropic/claude-haiku-5.5", [
         {"type": "message_start", "message": {"id": "msg-1", "model": "claude-haiku-5-5",
                                               "usage": {"input_tokens": 8, "output_tokens": 1}}},
         {"type": "content_block_delta", "delta": {"type": "thinking_delta", "thinking": "thought"}},
@@ -1421,7 +1458,7 @@ def test_astra_provider_quota_is_not_workspace_credit_and_context_is_distinct(se
         {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 7}},
         {"type": "message_stop"},
     ], "0.0000043"),
-    ("google", [
+    ("google/gemini-3.8-flash", [
         {"responseId": "google-1", "modelVersion": "gemini-3.8-flash",
          "candidates": [{"content": {"parts": [{"text": "thought", "thought": True}]}}]},
         {"candidates": [{"content": {"parts": [{"text": "answer"}]}, "finishReason": "STOP"}],
@@ -1429,14 +1466,18 @@ def test_astra_provider_quota_is_not_workspace_credit_and_context_is_distinct(se
                            "totalTokenCount": 15}},
     ], "0.00003225"),
 ])
-def test_native_sse_events(settings, monkeypatch, provider, sse, expected_cost):
+def test_native_sse_events(settings, monkeypatch, model_id, sse, expected_cost):
     monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 11, 27, 12, tzinfo=timezone.utc))
-    model = next(model for model in settings.models.values() if model.provider == provider)
-    with client(settings, lambda _: httpx.Response(
-        200, text="".join(frame(event) for event in sse), headers={"content-type": "text/event-stream"}
-    )) as api:
-        response = api.post("/v1/chat/completions", headers={**PAID, "X-Resolty-Budget-USD": "4"},
-                            json={**PAYLOAD, "model": model.id, "stream": True})
+
+    def endpoint(request):
+        if request.url.path.endswith(("/count_tokens", ":countTokens")):
+            return httpx.Response(200, json={"input_tokens": 8, "totalTokens": 8})
+        return httpx.Response(200, text="".join(frame(event) for event in sse),
+                              headers={"content-type": "text/event-stream"})
+
+    with client(settings, endpoint) as api:
+        body = {**PAYLOAD, "model": model_id, "stream": True, "max_tokens": 64}
+        response = api.post("/v1/chat/completions", headers=quote_headers(get_quote(api, body)), json=body)
         assert response.status_code == 200, response.text
         data = events(response)
         choices = [choice for event in data for choice in event["choices"]]
@@ -1512,13 +1553,14 @@ def test_search_plugins_and_fallback_cannot_dispatch(settings, extra, headers):
         response = api.post("/v1/chat/completions", headers=headers, json={**PAYLOAD, **extra})
         assert response.status_code == 400
 
-@pytest.mark.parametrize("model_id", tuple(load_models(Path(__file__).parents[1] / "models.json")))
+@pytest.mark.parametrize("model_id", tuple(id for id, model in load_models(Path(__file__).parents[1] / "models.json").items()
+                                            if model.enabled))
 def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model_id):
     model = settings.models[model_id]
     settings.require_processor = True
     monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 7, 12, tzinfo=timezone.utc))
     hosts = {"openai": "api.openai.com", "anthropic": "api.anthropic.com",
-             "google": "generativelanguage.googleapis.com", "mistral": "api.mistral.ai",
+             "google": "generativelanguage.googleapis.com",
              "deepseek": "api.deepseek.com", "xai": "api.x.ai",
              "alibaba": "llm-example.us-east-1.maas.aliyuncs.com"}
     messages = [{"role": "system", "content": "Use euros."}, {"role": "user", "content": "Remember the plan."},
@@ -1536,6 +1578,9 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
         if request.url.path.endswith(":countTokens"):
             assert wire["generateContentRequest"]["model"] == "models/" + model.native
             return httpx.Response(200, json={"totalTokens": 25})
+        if request.url.path == "/v1/messages/count_tokens":
+            assert wire["model"] == model.native and "max_tokens" not in wire
+            return httpx.Response(200, json={"input_tokens": 25})
         provider_calls.append(request.url.path)
         if request.url.path == "/v1/responses":
             assert wire["model"] == model.native and wire["max_output_tokens"] == 256

@@ -1,0 +1,14 @@
+{
+  "mistralai/mistral-small-2603": "Mistral Small 4",
+  "openai/gpt-4o-mini": "GPT-4o mini",
+  "openai/gpt-oss-20b": "GPT-OSS 20B",
+  "deepseek/deepseek-v4-flash": "DeepSeek V4 Flash",
+  "deepseek/deepseek-v4-pro-0813": "DeepSeek V4 Pro",
+  "meta-llama/llama-4-scout": "Llama 4 Scout",
+  "baidu/ernie-5.5-flash-preview:free": "ERNIE 5.5 Flash",
+  "nvidia/nemotron-3.5-lightning:free": "Nemotron 3.5 Lightning",
+  "nvidia/nemotron-3.5-super-vl:free": "Nemotron 3.5 Super VL",
+  "google/gemma-4-26b-a4b-it:free": "Gemma 4 26B",
+  "sourceful/riverflow-v2.5-fast": "Riverflow 2.5 Fast",
+  "bytedance-seed/seedream-4.5": "Seedream 4.5"
+}

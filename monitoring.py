@@ -31,7 +31,6 @@ METADATA_URL = {
     "openai": "https://api.openai.com/v1/models/",
     "anthropic": "https://api.anthropic.com/v1/models/",
     "google": "https://generativelanguage.googleapis.com/v1beta/models/",
-    "mistral": "https://api.mistral.ai/v1/models/",
 }
 AVAILABILITY_ERRORS = {
     401: "credential_invalid", 402: "provider_billing_unavailable",
@@ -101,17 +100,16 @@ class ProviderStatus:
         if url:
             url += quote(model.native, safe="")
         else:
-            url = BALANCE_CONFIG["deepseek"][0]
+            url = "https://api.deepseek.com/models"
         try:
             async with self.probes:
                 response = await self.client.get(url, headers=headers, timeout=4)
             if response.is_success:
                 data = read_json(response.content)
                 if model.provider == "deepseek":
-                    billing = mapping(data).get("is_available")
-                    status = "provider_billing_unavailable" if billing is False else "metadata_accessible"
-                    self.observe_model(model, status, "billing_api", authenticated=True,
-                                       billing_available=billing if isinstance(billing, bool) else None)
+                    listed = {mapping(item).get("id") for item in mapping(data).get("data") or []}
+                    status = "metadata_accessible" if model.native in listed else "model_access_denied"
+                    self.observe_model(model, status, "model_list", authenticated=True)
                     return
                 reported_id = mapping(data).get("name") if model.provider == "google" else mapping(data).get("id")
                 if reported_id in {model.native, "models/" + model.native}:

@@ -5,15 +5,14 @@ from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
 
-SOL_MODEL = "openai/gpt-6.2-sol"
-RESPONSES_MODELS = {SOL_MODEL: "gpt-6.2-sol", "openai/gpt-6.2-astra": "gpt-6.2-astra"}
 URL = "https://api.openai.com/v1/responses"
 CACHE_PREFIX_BYTES = 4096
 MAX_CACHE_BREAKPOINTS = 4
 
 
-def supports_quotes(model):
-    return model.provider == "openai" and RESPONSES_MODELS.get(model.id) == model.native
+def explicit_cache(model):
+    # Only models with published cache-write prices accept and bill explicit cache breakpoints.
+    return "cache_write_30m" in model.pricing.get("base", {})
 
 
 def input_part(part):
@@ -34,6 +33,8 @@ def input_payload(model, body):
     prefix_bytes = 0
     cache_breakpoints = 0
     last_index = len(body["messages"]) - 1
+    if not explicit_cache(model):
+        cache_breakpoints = MAX_CACHE_BREAKPOINTS
     for index, message in enumerate(body["messages"]):
         role, content = message["role"], message["content"]
         if isinstance(content, list):
@@ -60,8 +61,9 @@ def request_for(model, body, output, settings):
         "stream": body["stream"],
         "store": False,
         "service_tier": "default",
-        "prompt_cache_options": {"mode": "explicit", "ttl": "30m"},
     }
+    if explicit_cache(model):
+        payload["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
     if name := body.get("artifact_tool"):
         payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
                        tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
@@ -88,7 +90,7 @@ async def count_input(client, url, headers, payload):
         raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.") from None
 
 
-def usage_from(response):
+def usage_from(response, model):
     raw = mapping(response.get("usage"))
     prompt = mapping(raw.get("input_tokens_details"))
     output = mapping(raw.get("output_tokens_details"))
@@ -101,6 +103,9 @@ def usage_from(response):
     # A total without a lifetime breakdown is 30m for our explicit request.
     if write and not details:
         writes["cache_write_30m"] = write
+    # Without explicit breakpoints there are no billed writes, so an absent count is zero.
+    if write is None and not details and not explicit_cache(model):
+        write = 0
     return Usage(
         input=count(raw.get("input_tokens")), output=count(raw.get("output_tokens")),
         cached=cached, reasoning=count(output.get("reasoning_tokens")),
@@ -127,7 +132,7 @@ def identity(response):
     return {"id": response.get("id"), "model": response.get("model")}
 
 
-def complete(response, _):
+def complete(response, model):
     message = {"role": "assistant", "content": ""}
     for item in response.get("output", []):
         if item.get("type") != "message":
@@ -138,10 +143,10 @@ def complete(response, _):
             elif part.get("type") == "refusal":
                 message["refusal"] = message.get("refusal", "") + part["refusal"]
     return Event({**identity(response), "choices": [choice("message", message, finish_reason(response))]},
-                 usage_from(response), True)
+                 usage_from(response, model), True)
 
 
-async def stream(response, _):
+async def stream(response, model):
     async for raw in sse_data(response):
         if raw == "[DONE]":
             return
@@ -157,12 +162,12 @@ async def stream(response, _):
             calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
                      if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result), tool_calls=calls, usage_final=True)
+                        usage_from(result, model), tool_calls=calls, usage_final=True)
             yield Event(terminal=True)
             return
         elif kind == "response.failed":
             result = mapping(data.get("response"))
-            yield Event(identity(result), usage_from(result), usage_final=True)
+            yield Event(identity(result), usage_from(result, model), usage_final=True)
             raise ValueError("OpenAI response failed")
         elif kind == "error":
             raise ValueError("OpenAI response failed")

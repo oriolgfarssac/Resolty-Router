@@ -37,7 +37,7 @@ from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid
 
 LOG = logging.getLogger("resolty.gateway")
 LOG.setLevel(logging.INFO)
-ADAPTERS = {"compatible": openai_compatible, "anthropic": anthropic, "google": google}
+ADAPTERS = {"compatible": openai_compatible, "responses": openai_responses, "anthropic": anthropic, "google": google}
 SAFE_ID = re.compile(r"^[@a-zA-Z0-9_.:/-]{1,180}$")
 APP_REQUEST_ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 ADMISSION_CONTRACT = "resolty-router-v1"
@@ -317,7 +317,7 @@ class Inference:
     async def nonstream(self):
         async with asyncio.timeout_at(self.deadline):
             await self.open()
-            event = self.adapter.complete(read_json(await self.response.aread()), self.model.provider)
+            event = self.adapter.complete(read_json(await self.response.aread()), self.model)
             await self.observe(event)
             if not event.payload["choices"] or self.finish_reason is None:
                 raise ValueError("Missing provider finish reason")
@@ -332,7 +332,7 @@ class Inference:
         calls = []
         draft = bytearray() if tool else None
         try:
-            parser = self.adapter.stream(self.response, self.model.provider)
+            parser = self.adapter.stream(self.response, self.model)
             if tool:
                 yield frame({**self.info, "artifact_progress": "generating"})
             while True:
@@ -426,10 +426,6 @@ def inference_error(exc):
 
 
 def adapter_for(model):
-    if model.id in openai_responses.RESPONSES_MODELS:
-        if not openai_responses.supports_quotes(model):
-            raise GatewayError(503, "model_unavailable", "The configured OpenAI model identity does not match.")
-        return openai_responses
     return ADAPTERS[PROVIDERS[model.provider].adapter]
 
 
@@ -482,7 +478,10 @@ class Gateway:
         started = utcnow()
         settings = self.settings
         quote_token = request.headers.get(QUOTE_HEADER)
-        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS or "artifact_tool" in body
+        registered = settings.models.get(model_id)
+        # Providers that can count input must always be quoted, so the hold reflects the real prompt.
+        counted = registered is not None and hasattr(ADAPTERS[PROVIDERS[registered.provider].adapter], "count_input")
+        quoted = quote_token is not None or counted or "artifact_tool" in body
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
@@ -774,14 +773,22 @@ def create_app(settings=None, *, transport=None, ledger=None):
         gateway = request.app.state.gateway
         settings = gateway.settings
         now = utcnow()
+        usable = [model for model in settings.models.values() if settings.usable(model, now)]
+        # Confirm account access with bounded, cached metadata checks so the catalog never lists
+        # a model the provider key cannot reach. A slow check leaves the model "unverified".
+        if settings.catalog_probe_seconds > 0:
+            with suppress(TimeoutError):
+                async with asyncio.timeout(settings.catalog_probe_seconds):
+                    await asyncio.gather(*(gateway.status.probe_model(model, now) for model in usable))
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
              "availability": gateway.status.model_status(model, now)["status"]}
-            for model in settings.models.values() if settings.usable(model, now)
+            for model in usable
         ]
         unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
                        for id, reason in UNAVAILABLE_MODELS.items()]
-        return JSONResponse({"object": "list", "data": data, "unavailable": unavailable}, headers=HEADERS)
+        return JSONResponse({"object": "list", "data": data, "unavailable": unavailable,
+                             "names": settings.retired_names}, headers=HEADERS)
 
     @app.get("/v1/generation", dependencies=[Depends(authorized)])
     async def generation(request: Request, id: str = "", request_key: str = ""):

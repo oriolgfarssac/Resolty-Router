@@ -1,5 +1,7 @@
 # Provider migration audit
 
+> Historical record. On 2026-12-12 Mistral and GPT-4o mini were removed, xAI and Qwen were disabled, and the catalog was expanded. The current registry is [`models.json`](../models.json).
+
 Checked 2026-12-08. The baseline is the local app checkout and the Router's loaded registry. Routes and prices below describe the checked implementation and published provider contracts. The Vercel projects require authenticated access to inspect deployed settings. Credential presence was checked locally without reading values into the report. Provider contracts and mocks establish request compatibility. Live inference, production entitlements, and balances remain unverified in this audit.
 
 ## Model routes and pricing

@@ -9,7 +9,7 @@ ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
-                "mistralai": "mistral", "x-ai": "xai", "qwen": "alibaba"}
+                "x-ai": "xai", "qwen": "alibaba"}
 UNAVAILABLE_MODELS = {
     "openai/gpt-oss-20b": "No approved direct provider route is configured.",
     "deepseek/deepseek-v4-flash": "No approved direct provider route is configured.",
@@ -30,6 +30,7 @@ UNAVAILABLE_MODELS = {
 
 @dataclass(frozen=True)
 class Provider:
+    name: str
     url: str
     key_env: str
     adapter: str = "compatible"
@@ -37,15 +38,14 @@ class Provider:
     stream_usage: bool = False
 
 
+# Display names are served in the catalog so the App can render providers without its own list.
 PROVIDERS = {
-    "openai": Provider("https://api.openai.com/v1/chat/completions", "OPENAI_API_KEY",
-                       cap_field="max_completion_tokens", stream_usage=True),
-    "anthropic": Provider("https://api.anthropic.com/v1/messages", "ANTHROPIC_API_KEY", "anthropic"),
-    "google": Provider("https://generativelanguage.googleapis.com/v1beta/models", "GEMINI_API_KEY", "google"),
-    "mistral": Provider("https://api.mistral.ai/v1/chat/completions", "MISTRAL_API_KEY"),
-    "deepseek": Provider("https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", stream_usage=True),
-    "xai": Provider("https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
-    "alibaba": Provider("https://{workspace}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+    "openai": Provider("OpenAI", "https://api.openai.com/v1/responses", "OPENAI_API_KEY", "responses"),
+    "anthropic": Provider("Anthropic", "https://api.anthropic.com/v1/messages", "ANTHROPIC_API_KEY", "anthropic"),
+    "google": Provider("Google", "https://generativelanguage.googleapis.com/v1beta/models", "GEMINI_API_KEY", "google"),
+    "deepseek": Provider("DeepSeek", "https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", stream_usage=True),
+    "xai": Provider("xAI", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
+    "alibaba": Provider("Qwen", "https://{workspace}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
                         "DASHSCOPE_API_KEY", stream_usage=True),
 }
 
@@ -82,6 +82,7 @@ class Model:
     thinking_bound: int = 0
     retires_at: str | None = None
     creator: str | None = None
+    description: str = ""
 
     @property
     def model_creator(self):
@@ -93,10 +94,7 @@ class Model:
 
     @property
     def artifact_support(self):
-        return self.tier == "paid" and (
-            self.provider in {"anthropic", "google", "mistral", "deepseek", "alibaba"}
-            or self.provider == "openai" and self.native in {"gpt-6.2-sol", "gpt-6.2-astra"}
-        )
+        return self.tier == "paid" and self.provider in {"openai", "anthropic", "google", "deepseek", "alibaba"}
 
     def catalog_entry(self, rates):
         from pricing import MILLION
@@ -105,7 +103,8 @@ class Model:
         if self.accepts_sampling:
             parameters += ["temperature", "top_p"]
         return {
-            "id": self.id, "name": self.name, "context_length": self.context,
+            "id": self.id, "name": self.name, "description": self.description,
+            "provider_name": PROVIDERS[self.provider].name, "context_length": self.context,
             "architecture": {
                 "modality": "text+image->text" if "image" in self.capabilities else "text->text",
                 "input_modalities": [kind for kind in ("text", "image", "pdf") if kind in self.capabilities],
@@ -140,8 +139,7 @@ class Model:
 
     @property
     def accepts_sampling(self):
-        return (self.provider not in {"openai", "deepseek", "anthropic", "google"}
-                or self.native.startswith("gpt-4o"))
+        return self.provider not in {"openai", "deepseek", "anthropic", "google"}
 
 
 def _validate_rates(rates):
@@ -220,9 +218,14 @@ class Settings:
         self.deepseek_holidays = set(env_json("DEEPSEEK_UTC_HOLIDAYS", "[]"))
         self.deepseek_calendar_through = os.getenv("DEEPSEEK_CALENDAR_THROUGH")
         self.models = load_models(os.getenv("GATEWAY_MODELS_FILE", ROOT / "models.json"))
+        # Display names for models that are no longer served, so saved conversations keep their labels.
+        self.retired_names = {**json.loads((ROOT / "retired_models.json").read_text(encoding="utf-8")),
+                              **{model.id: model.name for model in self.models.values()}}
         self.rpm = int(os.getenv("GATEWAY_REQUESTS_PER_MINUTE", "120"))
         self.timeout = float(os.getenv("GATEWAY_TIMEOUT_SECONDS", "120"))
         self.max_body_bytes = int(os.getenv("GATEWAY_MAX_BODY_BYTES", "2097152"))
+        # Seconds /v1/models may spend confirming account access per model. 0 disables the check.
+        self.catalog_probe_seconds = float(os.getenv("GATEWAY_CATALOG_PROBE_SECONDS", "1.5"))
         if self.rpm < 1 or not 0 < self.timeout <= 900 or self.max_body_bytes < 1024:
             raise ValueError("Invalid gateway limits")
 
