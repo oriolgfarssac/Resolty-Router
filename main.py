@@ -776,10 +776,10 @@ def create_app(settings=None, *, transport=None, ledger=None):
         usable = [model for model in settings.models.values() if settings.usable(model, now)]
         # Confirm account access with bounded, cached metadata checks so the catalog never lists
         # a model the provider key cannot reach. A slow check leaves the model "unverified".
-        if settings.catalog_probe_seconds > 0:
-            with suppress(TimeoutError):
-                async with asyncio.timeout(settings.catalog_probe_seconds):
-                    await asyncio.gather(*(gateway.status.probe_model(model, now) for model in usable))
+        if settings.catalog_probe_seconds > 0 and usable:
+            # Checks that miss the bound continue in the background and are cached for later calls.
+            await asyncio.wait([gateway.status.probe_in_background(model, now) for model in usable],
+                               timeout=settings.catalog_probe_seconds)
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
              "availability": gateway.status.model_status(model, now)["status"]}

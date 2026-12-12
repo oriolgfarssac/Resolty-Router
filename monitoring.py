@@ -62,6 +62,22 @@ class ProviderStatus:
         self.availability = {}
         self.probe_lock = asyncio.Lock()
         self.probes = asyncio.Semaphore(5)
+        self.probing = {}
+
+    def probe_in_background(self, model, now):
+        """Start one access check per model that keeps running past a caller's time limit."""
+        task = self.probing.get(model.id)
+        if task is None:
+            task = asyncio.create_task(self.probe_model(model, now))
+            self.probing[model.id] = task
+
+            def finished(done):
+                self.probing.pop(model.id, None)
+                if not done.cancelled() and done.exception():
+                    LOG.warning(encode({"event": "availability_probe_failed", "provider": model.provider}))
+
+            task.add_done_callback(finished)
+        return task
 
     def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
         checked = datetime.now(timezone.utc)
