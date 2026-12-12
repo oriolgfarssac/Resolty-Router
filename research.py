@@ -13,9 +13,10 @@ NATIVE_MODELS = {
     "anthropic/claude-haiku-5.5": ("anthropic", "claude-haiku-5-5"),
     "anthropic/claude-sonnet-5.5": ("anthropic", "claude-sonnet-5-5"),
 }
-MAX_SEARCH_CALLS = 3
+MAX_SEARCH_CALLS = 12
+PROVIDER_SEARCH_LIMITS = {"openai": MAX_SEARCH_CALLS, "anthropic": 10}
 SEARCH_RATE = Decimal("0.01")
-SEARCH_MAX_OUTPUT = 8192
+SEARCH_MAX_OUTPUT = 16_384
 SEARCH_ARTIFACTS = {"generate_pdf", "generate_docx", "generate_pptx", "generate_xlsx"}
 OPENAI_WEB_CONTEXT = 128_000
 ANTHROPIC_SERVER_ITERATIONS = 10
@@ -58,8 +59,8 @@ def input_bound(model, calls):
 def capabilities(settings, model):
     available = enabled(settings, model)
     return {"mode": "native" if available else "unavailable", "shared": False,
-            **({"processor": model.provider, "max_search_calls": MAX_SEARCH_CALLS,
-                "max_search_fee_usd": format(SEARCH_RATE * MAX_SEARCH_CALLS, "f"),
+            **({"processor": model.provider, "max_search_calls": PROVIDER_SEARCH_LIMITS[model.provider], "budget_adaptive": True,
+                "max_search_fee_usd": format(SEARCH_RATE * PROVIDER_SEARCH_LIMITS[model.provider], "f"),
                 "search_fee_per_call_usd": format(SEARCH_RATE, "f"),
                 "max_output_tokens": SEARCH_MAX_OUTPUT,
                 "artifact_tools": sorted(SEARCH_ARTIFACTS) if model.artifact_support else []}

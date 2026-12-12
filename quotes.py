@@ -10,6 +10,7 @@ from pricing import MILLION, bound_rates, input_rate_bound, rates_for
 from protocol import GatewayError
 from research import SEARCH_MAX_OUTPUT, SEARCH_RATE, input_bound, search_limit
 from validation import invalid
+import shared_research
 
 QUOTE_HEADER = "X-Resolty-Quote"
 QUOTE_TTL = 90
@@ -65,19 +66,23 @@ def signature(settings, key, claims, fingerprint, ceiling):
 
 async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None,
                       expected_output=None, on_provider_count=None):
-    search_calls = search_limit(body)
-    counter = None if search_calls else getattr(adapter, "count_input", None)
+    shared = body.get("research_mode") == "shared"
+    search_calls = 0 if shared else search_limit(body)
+    counter = None if search_calls or shared else getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
         raise invalid("Expected output tokens must be within the requested output limit.")
-    url, headers, payload = adapter.request_for(model, body, output, settings)
+    url, headers, payload = adapter.request_for(model, {"messages": body["messages"], "stream": True} if shared else body, output, settings)
     quote_id = uuid4().hex
     if counter and on_provider_count:
         on_provider_count(quote_id)
     tokens = (await counter(client, url, headers, payload) if counter
+              else shared_research.input_limit(model) if shared
               else input_bound(model, search_calls) if search_calls else model.max_input or model.context)
     now = clock()
     ceiling, revision = quoted_price(model, tokens, output, now, settings, counter is not None, search_calls)
+    if shared:
+        ceiling += settings.shared_search_budget
     expires = int(now.timestamp()) + QUOTE_TTL
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     claims = f"{expires}.{tokens}.{revision}{quote_id}"
@@ -85,12 +90,14 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
-        "input_token_basis": "provider_count" if counter else "search_context_bound" if search_calls else "context_limit",
+        "input_token_basis": "provider_count" if counter else "search_context_bound" if search_calls or shared else "context_limit",
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
     if search_calls:
         response["research"] = {"mode": "native", "provider": model.provider, "max_search_calls": search_calls,
                                 "max_search_fee_usd": format(search_calls * SEARCH_RATE, "f")}
+    if shared:
+        response["research"] = shared_research.capabilities(settings, model)
     if expected_output is not None:
         response["estimated_cost_usd"] = None
         if counter:
@@ -100,7 +107,7 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
                 estimate = (tokens * rates["input"] + (expected_output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
             response["estimated_cost_usd"] = format(estimate, "f")
             response["estimated_output_tokens"] = expected_output
-    if available is not None:
+    if available is not None and not shared:
         response["budget_preflight"] = budget_preflight(model, tokens, now, settings, ceiling, available, counter is not None, search_calls)
     return response
 
@@ -151,15 +158,18 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
     expires, tokens = int(match[1]), int(match[2])
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
-    search_calls = search_limit(body)
-    counted = not search_calls and hasattr(adapter, "count_input")
-    if not counted and tokens != (input_bound(model, search_calls) if search_calls else (model.max_input or model.context)):
+    shared = body.get("research_mode") == "shared"
+    search_calls = 0 if shared else search_limit(body)
+    counted = not search_calls and not shared and hasattr(adapter, "count_input")
+    if not counted and tokens != (shared_research.input_limit(model) if shared else input_bound(model, search_calls) if search_calls else (model.max_input or model.context)):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     output = output_limit(model, body, requested, counted)
     ceiling, revision = quoted_price(model, tokens, output, now, settings, counted, search_calls)
+    if shared:
+        ceiling += settings.shared_search_budget
     if match[3][:32] != revision:
         raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
-    url, _, payload = adapter.request_for(model, body, output, settings)
+    url, _, payload = adapter.request_for(model, {"messages": body["messages"], "stream": True} if shared else body, output, settings)
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     expected = signature(settings, key, token.rsplit(".", 1)[0], fingerprint, ceiling)
     if not hmac.compare_digest(match[4], expected):

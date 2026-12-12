@@ -13,7 +13,7 @@ PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n", "transforms", "plugins", "artifact_tool", "web_search", "max_search_calls"}
+          "top_p", "usage", "stream_options", "n", "transforms", "plugins", "artifact_tool", "web_search", "max_search_calls", "research_mode"}
 
 
 def invalid(message):
@@ -115,10 +115,14 @@ def validate(data):
         if "artifact_tool" in body and body["artifact_tool"] not in SEARCH_ARTIFACTS:
             raise GatewayError(422, "search_artifact_unsupported", "Research artifacts support PDF, Word, PowerPoint and Excel.")
         body["web_search"] = True
+    if "research_mode" in data:
+        if data["research_mode"] != "shared" or not body.get("web_search") or "artifact_tool" in body:
+            raise invalid("Shared web research supports public text replies only.")
+        body["research_mode"] = "shared"
     if "max_search_calls" in data:
         calls = data["max_search_calls"]
-        if not body.get("web_search") or type(calls) is not int or not 1 <= calls <= MAX_SEARCH_CALLS:
-            raise invalid("Max search calls must be between 1 and 3 for web research.")
+        if not body.get("web_search") or body.get("research_mode") == "shared" or type(calls) is not int or not 1 <= calls <= MAX_SEARCH_CALLS:
+            raise invalid("Max search calls must be within the Router web research limit.")
         if "artifact_tool" in body and calls != 1:
             raise invalid("Research artifacts support one search call.")
         body["max_search_calls"] = calls

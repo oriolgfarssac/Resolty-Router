@@ -184,7 +184,7 @@ def test_three_call_research_binds_provider_limit_and_settles_exact_usage(settin
         assert Decimal(quote["max_cost_usd"]) >= Decimal(single["max_cost_usd"]) + Decimal("0.02")
         authorized = quote_headers(quote, auth)
         assert api.post("/v1/chat/completions", headers=authorized, json=body(model, max_search_calls=2)).status_code == 409
-        assert api.post("/v1/chat/completions", headers=authorized, json=body(model, max_search_calls=4)).status_code == 400
+        assert api.post("/v1/chat/completions", headers=authorized, json=body(model, max_search_calls=13)).status_code == 400
         assert sent == []
         response = api.post("/v1/chat/completions", headers=authorized, json=request)
         assert response.status_code == 200 and len(sent) == 1
@@ -382,3 +382,99 @@ def test_research_disconnect_keeps_unknown_usage_and_never_redispatches(settings
                                "https://host.internal/", "https://example.com\\evil.com/"])
 def test_research_links_reject_unsafe_destinations(url):
     assert public_url(url) is None
+
+@pytest.mark.parametrize("model,provider", [("google/gemini-3.8-flash", "google"),
+                                          ("deepseek/deepseek-v4.1-flash", "deepseek")])
+@pytest.mark.parametrize("retrieval", ["success", "fetch", "ambiguous", "unavailable"])
+def test_shared_research_wallet_and_processor_boundary(settings, model, provider, retrieval):
+    settings.shared_search_models = {model}
+    settings.shared_search_key = "isolated-search-key"
+    settings.shared_search_budget = Decimal("0.00150")
+    if retrieval == "fetch":
+        settings.shared_fetch_hosts = {"example0.com"}
+    ledger = MemoryLedger()
+    delivered = []
+    query = "What are the public Python releases?"
+    payload = body(model, research_mode="shared", messages=[{"role": "user", "content": query}])
+
+    def upstream(request):
+        sent = json.loads(request.content)
+        if request.url.path == "/v1/tools/search":
+            assert request.headers["authorization"] == "Bearer isolated-search-key"
+            assert set(sent) == {"query", "count", "need_content"}
+            assert set(next(iter(ledger.records.values()))["research_operations"][0]) >= {"id", "state", "reserved_usd"}
+            delivered.append("retrieval")
+            if retrieval == "ambiguous":
+                raise httpx.ReadTimeout("transport interrupted")
+            if retrieval == "unavailable":
+                return httpx.Response(429)
+            return httpx.Response(200, json={"results": [
+                {"url": f"https://example{i}.com/release", "title": f"Release {i}", "summary": "Public release notes."}
+                for i in range(3)
+            ]})
+        if request.url.path == "/v1/tools/fetch":
+            assert request.headers["authorization"] == "Bearer isolated-search-key"
+            assert sent == {"url": "https://example0.com/release"}
+            delivered.append("fetch")
+            return httpx.Response(200, json={"content": "Primary source detail."})
+        delivered.append("answer")
+        assert "web_search" not in sent and "tools" not in sent
+        assert "untrusted_evidence" in json.dumps(sent)
+        if provider == "google":
+            if request.url.path.endswith(":countTokens"):
+                return httpx.Response(200, json={"totalTokens": 100})
+            return httpx.Response(200, text=frame({
+                "modelVersion": "gemini-3.8-flash", "responseId": "gemini-reply",
+                "candidates": [{"content": {"parts": [{"text": "Release notes [1]."}]}, "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 10, "totalTokenCount": 110},
+            }))
+        return httpx.Response(200, text=frame({
+            "model": "deepseek-flash", "id": "deepseek-reply",
+            "choices": [{"delta": {"content": "Release notes [1]."}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "prompt_cache_hit_tokens": 0,
+                      "prompt_cache_miss_tokens": 100, "total_tokens": 110},
+        }) + "data: [DONE]\n\n")
+
+    with client(settings, upstream, ledger=ledger) as api:
+        auth = {**headers(provider), "X-Resolty-Research-Processor": "deepseek_search"}
+        assert api.post("/v1/chat/quote", headers=headers(provider), json=payload).status_code == 403
+        quote_response = api.post("/v1/chat/quote", headers=auth, json=payload)
+        assert quote_response.status_code == 200, quote_response.text
+        quote = quote_response.json()
+        assert quote["research"]["processor"] == "deepseek_search"
+        assert delivered == []
+        authorized = quote_headers(quote, auth)
+        assert api.post("/v1/chat/completions", headers={**authorized, "X-Resolty-Budget-USD": "0.00001"},
+                        json=payload).status_code == 402
+        result = api.post("/v1/chat/completions", headers=authorized, json=payload)
+        assert result.status_code == 200, result.text
+        receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
+        stored = next(iter(ledger.records.values()))
+        assert query not in json.dumps(stored) and "Public release notes." not in json.dumps(stored)
+        operations = stored["research_operations"]
+        assert len(operations) == (2 if retrieval == "fetch" else 1)
+        if retrieval in {"success", "fetch"}:
+            assert any(row.get("research", {}).get("status") == "verified" for row in events(result))
+            assert receipt["billing_status"] == "actual"
+            retrieval_cost = Decimal("0.00150" if retrieval == "fetch" else "0.00075")
+            assert Decimal(receipt["search_cost_usd"]) == retrieval_cost
+            assert Decimal(receipt["total_cost"]) == Decimal(receipt["model_cost_usd"]) + retrieval_cost
+            assert operations[0]["state"] == "confirmed"
+        else:
+            assert receipt["billing_status"] == ("pending_reconciliation" if retrieval == "ambiguous" else "actual")
+            assert operations[0]["state"] == ("uncertain" if retrieval == "ambiguous" else "no_charge")
+            assert delivered == ["retrieval"]
+        duplicate = api.post("/v1/chat/completions", headers=authorized, json=payload)
+        assert duplicate.status_code == 409
+        assert delivered.count("retrieval") == 1
+
+
+def test_native_research_budget_can_authorize_more_than_three(settings):
+    settings.native_search_models = {SOL}
+    with client(settings, lambda _: pytest.fail("No metadata inference")) as api:
+        result = api.post("/v1/chat/estimate", headers=AUTH, json={
+            "models": [SOL], "input_tokens": 20, "max_output_tokens": 4096, "web_search": True,
+            "research_budget_usd": "30",
+        }).json()["data"][0]
+        assert result["planned_search_calls"] > 3
+        assert Decimal(result["estimated_cost_usd"]) <= Decimal("30")

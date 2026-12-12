@@ -217,6 +217,13 @@ class Settings:
         self.approved_free = set(env_json("GATEWAY_APPROVED_FREE_MODELS", "[]"))
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
+        self.shared_search_durable = bool(self.supabase_url) or not os.getenv("VERCEL")
+        self.shared_search_key = os.getenv("DEEPSEEK_SEARCH_API_KEY", "")
+        self.shared_fetch_hosts = set(env_json("GATEWAY_SHARED_FETCH_HOSTS", "[]"))
+        self.shared_search_models = set(env_json("GATEWAY_SHARED_SEARCH_MODELS", "[]"))
+        self.shared_search_budget = money(os.getenv("GATEWAY_SHARED_SEARCH_MAX_USD", "0.015"))
+        if not Decimal("0.00075") <= self.shared_search_budget <= Decimal("0.075"):
+            raise ValueError("Shared search budget must be between 0.00075 and 0.075 USD")
         self.native_search_models = set(env_json("GATEWAY_NATIVE_SEARCH_MODELS", "[]"))
         self.disabled_models = set(env_json("GATEWAY_DISABLE_MODELS", "[]"))
         self.monthly_limits = {
