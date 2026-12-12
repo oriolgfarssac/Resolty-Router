@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pricing import MILLION, bound_rates, input_rate_bound, rates_for
 from protocol import GatewayError
-from research import SEARCH_CALLS, SEARCH_MAX_OUTPUT, SEARCH_RATE, input_bound
+from research import SEARCH_MAX_OUTPUT, SEARCH_RATE, input_bound, search_limit
 from validation import invalid
 
 QUOTE_HEADER = "X-Resolty-Quote"
@@ -33,10 +33,10 @@ def output_limit(model, body, requested, counted):
     return requested
 
 
-def quoted_price(model, tokens, output, now, settings, counted, search=False):
+def quoted_price(model, tokens, output, now, settings, counted, search_calls=0):
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
         raise GatewayError(400, "model_context_limit", "The input and output exceed this model's context limit.")
-    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model, tokens if search else None)
+    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model, tokens if search_calls else None)
     if rates is None:
         raise GatewayError(503, "quote_unavailable", "Model pricing is temporarily unavailable.")
     # The exact input count selects the price tier. Reserve at the highest
@@ -45,9 +45,9 @@ def quoted_price(model, tokens, output, now, settings, counted, search=False):
     with localcontext() as context:
         context.prec = 60
         ceiling = (tokens * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION + rates["request"]
-        if search:
-            ceiling += SEARCH_CALLS * SEARCH_RATE
-            return ceiling, pricing_revision(model, [rates, "native-search-v1", SEARCH_CALLS, SEARCH_RATE])
+        if search_calls:
+            ceiling += search_calls * SEARCH_RATE
+            return ceiling, pricing_revision(model, [rates, "native-search-v1", search_calls, SEARCH_RATE])
     return ceiling, pricing_revision(model, rates)
 
 
@@ -65,8 +65,8 @@ def signature(settings, key, claims, fingerprint, ceiling):
 
 async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None,
                       expected_output=None, on_provider_count=None):
-    search = body.get("web_search", False)
-    counter = None if search else getattr(adapter, "count_input", None)
+    search_calls = search_limit(body)
+    counter = None if search_calls else getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
         raise invalid("Expected output tokens must be within the requested output limit.")
@@ -75,9 +75,9 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     if counter and on_provider_count:
         on_provider_count(quote_id)
     tokens = (await counter(client, url, headers, payload) if counter
-              else input_bound(model) if search else model.max_input or model.context)
+              else input_bound(model, search_calls) if search_calls else model.max_input or model.context)
     now = clock()
-    ceiling, revision = quoted_price(model, tokens, output, now, settings, counter is not None, search)
+    ceiling, revision = quoted_price(model, tokens, output, now, settings, counter is not None, search_calls)
     expires = int(now.timestamp()) + QUOTE_TTL
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     claims = f"{expires}.{tokens}.{revision}{quote_id}"
@@ -85,12 +85,12 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
-        "input_token_basis": "provider_count" if counter else "search_context_bound" if search else "context_limit",
+        "input_token_basis": "provider_count" if counter else "search_context_bound" if search_calls else "context_limit",
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
-    if search:
-        response["research"] = {"mode": "native", "provider": model.provider, "max_search_calls": SEARCH_CALLS,
-                                "max_search_fee_usd": format(SEARCH_CALLS * SEARCH_RATE, "f")}
+    if search_calls:
+        response["research"] = {"mode": "native", "provider": model.provider, "max_search_calls": search_calls,
+                                "max_search_fee_usd": format(search_calls * SEARCH_RATE, "f")}
     if expected_output is not None:
         response["estimated_cost_usd"] = None
         if counter:
@@ -101,19 +101,19 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
             response["estimated_cost_usd"] = format(estimate, "f")
             response["estimated_output_tokens"] = expected_output
     if available is not None:
-        response["budget_preflight"] = budget_preflight(model, tokens, now, settings, ceiling, available, counter is not None, search)
+        response["budget_preflight"] = budget_preflight(model, tokens, now, settings, ceiling, available, counter is not None, search_calls)
     return response
 
 
-def budget_preflight(model, tokens, now, settings, ceiling, available, counted, search=False):
-    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model, tokens if search else None)
+def budget_preflight(model, tokens, now, settings, ceiling, available, counted, search_calls=0):
+    rates = rates_for(model, now, tokens, settings) if counted else bound_rates(model, tokens if search_calls else None)
     rate = input_rate_bound(rates)
     with localcontext() as context:
         context.prec = 60
         fixed = tokens * rate / MILLION + rates["request"]
         affordable = min(model.max_output, model.context - tokens) if counted else model.max_output
-        if search:
-            fixed += SEARCH_CALLS * SEARCH_RATE
+        if search_calls:
+            fixed += search_calls * SEARCH_RATE
             affordable = min(affordable, SEARCH_MAX_OUTPUT)
         if available < fixed:
             affordable = 0
@@ -151,12 +151,12 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
     expires, tokens = int(match[1]), int(match[2])
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
-    search = body.get("web_search", False)
-    counted = not search and hasattr(adapter, "count_input")
-    if not counted and tokens != (input_bound(model) if search else (model.max_input or model.context)):
+    search_calls = search_limit(body)
+    counted = not search_calls and hasattr(adapter, "count_input")
+    if not counted and tokens != (input_bound(model, search_calls) if search_calls else (model.max_input or model.context)):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     output = output_limit(model, body, requested, counted)
-    ceiling, revision = quoted_price(model, tokens, output, now, settings, counted, search)
+    ceiling, revision = quoted_price(model, tokens, output, now, settings, counted, search_calls)
     if match[3][:32] != revision:
         raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
     url, _, payload = adapter.request_for(model, body, output, settings)

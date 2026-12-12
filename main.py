@@ -27,7 +27,7 @@ from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
-from research import SEARCH_CALLS, SEARCH_MAX_OUTPUT, SEARCH_RATE, capabilities as research_capabilities
+from research import MAX_SEARCH_CALLS, SEARCH_MAX_OUTPUT, SEARCH_RATE, search_limit, capabilities as research_capabilities
 from research import enabled as research_enabled, input_bound as research_input_bound
 from spreadsheet_ingest import SpreadsheetError
 from spreadsheet_service import (
@@ -321,8 +321,8 @@ class Inference:
             tool_fee = None if requests is None else SEARCH_RATE * requests
             research_billing = {"search_requests": requests, "search_cost_usd": None if tool_fee is None else format(tool_fee, "f"),
                                 "model_cost_usd": None if cost is None else format(cost, "f")}
-            if not rejected and (tool_fee is None or requests > SEARCH_CALLS or cost is None):
-                if requests is not None and requests > SEARCH_CALLS:
+            if not rejected and (tool_fee is None or requests > search_limit(self.body) or cost is None):
+                if requests is not None and requests > search_limit(self.body):
                     trace("search_call_limit_exceeded", self.record["key"], generation_id=self.record["id"],
                           provider=self.model.provider, search_requests=requests)
                 status, cost, calculated = "pending_reconciliation", None, None
@@ -925,16 +925,18 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def estimate(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
-        metadata = await body_from(request, 4096, {"models", "input_tokens", "max_output_tokens", "modalities", "web_search"})
+        metadata = await body_from(request, 4096, {"models", "input_tokens", "max_output_tokens", "modalities", "web_search", "max_search_calls"})
         models, tokens, output = (metadata.get(field) for field in ("models", "input_tokens", "max_output_tokens"))
         media = metadata.get("modalities", ["text"])
         search = metadata.get("web_search", False)
+        calls = metadata.get("max_search_calls", 1 if search else 0)
         if (not isinstance(models, list) or not 1 <= len(models) <= 32
                 or any(not isinstance(model, str) or not MODEL_ID.fullmatch(model) for model in models)
                 or type(tokens) is not int or not 1 <= tokens <= 10_000_000
                 or type(output) is not int or not 1 <= output <= 10_000_000
                 or not isinstance(media, list) or not 1 <= len(media) <= 3
-                or any(item not in ("text", "image", "pdf") for item in media) or type(search) is not bool):
+                or any(item not in ("text", "image", "pdf") for item in media) or type(search) is not bool
+                or type(calls) is not int or (not 1 <= calls <= MAX_SEARCH_CALLS if search else "max_search_calls" in metadata)):
             raise invalid("Invalid candidate metadata.")
         now = utcnow()
         data = []
@@ -951,16 +953,16 @@ def create_app(settings=None, *, transport=None, ledger=None):
                               and 16 <= output <= SEARCH_MAX_OUTPUT)
             cost = ranking_cost = None
             if compatible:
-                count_for_price = research_input_bound(model) if search else tokens
+                count_for_price = research_input_bound(model, calls) if search else tokens
                 cost = "0" if model.tier == "free" else format(
-                    quoted_price(model, count_for_price, output, now, settings, False, search)[0], "f"
+                    quoted_price(model, count_for_price, output, now, settings, False, calls)[0], "f"
                 )
                 if search:
                     # A common retrieved-context scenario for comparing rates. This
                     # includes uncached input, output/reasoning rates and the tool fee.
                     # Only the full contextual bound may be used for authorization.
-                    scenario_tokens = min(count_for_price, tokens + (8192 if output >= 4096 else 4096))
-                    ranking_cost = format(quoted_price(model, scenario_tokens, output, now, settings, False, True)[0], "f")
+                    scenario_tokens = min(count_for_price, tokens + calls * (8192 if output >= 4096 else 4096))
+                    ranking_cost = format(quoted_price(model, scenario_tokens, output, now, settings, False, calls)[0], "f")
             data.append({"model": id, "provider": model.provider, "availability": availability,
                          "compatible": compatible, "estimated_cost_usd": cost, "tier": model.tier,
                          "research": research_capabilities(settings, model),

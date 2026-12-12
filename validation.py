@@ -6,14 +6,14 @@ from decimal import Decimal, InvalidOperation
 from config import MODEL_ID, money
 from artifact_tools import TOOLS
 from protocol import GatewayError, read_json
-from research import PUBLIC_QUERY_BYTES, SEARCH_ARTIFACTS, SEARCH_MAX_OUTPUT
+from research import MAX_SEARCH_CALLS, PUBLIC_QUERY_BYTES, SEARCH_ARTIFACTS, SEARCH_MAX_OUTPUT
 
 IMAGE = re.compile(r"^data:image/(?:jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)$")
 PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n", "transforms", "plugins", "artifact_tool", "web_search"}
+          "top_p", "usage", "stream_options", "n", "transforms", "plugins", "artifact_tool", "web_search", "max_search_calls"}
 
 
 def invalid(message):
@@ -115,6 +115,13 @@ def validate(data):
         if "artifact_tool" in body and body["artifact_tool"] not in SEARCH_ARTIFACTS:
             raise GatewayError(422, "search_artifact_unsupported", "Research artifacts support PDF, Word, PowerPoint and Excel.")
         body["web_search"] = True
+    if "max_search_calls" in data:
+        calls = data["max_search_calls"]
+        if not body.get("web_search") or type(calls) is not int or not 1 <= calls <= MAX_SEARCH_CALLS:
+            raise invalid("Max search calls must be between 1 and 3 for web research.")
+        if "artifact_tool" in body and calls != 1:
+            raise invalid("Research artifacts support one search call.")
+        body["max_search_calls"] = calls
     for key, maximum in (("temperature", 2), ("top_p", 1)):
         if key in data:
             value = data[key]

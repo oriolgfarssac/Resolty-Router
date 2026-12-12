@@ -4,7 +4,7 @@ from artifact_tools import tool_schema
 from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
-from research import CITATION_POOL, MAX_CITATIONS, SEARCH_CALLS, SEARCH_INSTRUCTIONS, citation, public_url
+from research import CITATION_POOL, MAX_CITATIONS, citation, public_url, search_instructions, search_limit
 
 SOL_MODEL = "openai/gpt-6.2-sol"
 RESPONSES_MODELS = {SOL_MODEL: "gpt-6.2-sol", "openai/gpt-6.2-astra": "gpt-6.2-astra"}
@@ -70,9 +70,9 @@ def request_for(model, body, output, settings):
         payload["tools"] = [{"type": "web_search", "search_context_size": "medium" if output >= 4096 else "low",
                              "external_web_access": True,
                              "return_token_budget": "default"}, *payload.get("tools", [])]
-        payload.update(max_tool_calls=SEARCH_CALLS, include=["web_search_call.action.sources"],
+        payload.update(max_tool_calls=search_limit(body), include=["web_search_call.action.sources"],
                        tool_choice="auto" if name else {"type": "web_search"}, parallel_tool_calls=False,
-                       instructions=SEARCH_INSTRUCTIONS)
+                       instructions=search_instructions(search_limit(body)))
         if name:
             payload["instructions"] += (f" After successful research, give a short answer with native citations, then use {name} "
                                         "once to create the file. The application adds its source list.")

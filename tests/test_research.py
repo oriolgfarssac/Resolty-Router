@@ -159,6 +159,42 @@ def test_native_search_execution_citations_and_signed_cost(settings, model):
         assert len(sent) == 1
 
 
+@pytest.mark.parametrize("model", [SOL, HAIKU])
+def test_three_call_research_binds_provider_limit_and_settles_exact_usage(settings, model):
+    provider, native = NATIVE_MODELS[model]
+    settings.native_search_models = {model}
+    sent = []
+
+    def upstream(request):
+        payload = json.loads(request.content)
+        sent.append(payload)
+        if provider == "openai":
+            assert payload["max_tool_calls"] == 3
+            return httpx.Response(200, text=openai_stream(native, billable=2))
+        assert payload["tools"][0]["max_uses"] == 3
+        return httpx.Response(200, text=claude_stream(native, searches=2))
+
+    with client(settings, upstream) as api:
+        auth = headers(provider)
+        single = api.post("/v1/chat/quote", headers=auth, json=body(model)).json()
+        request = body(model, max_search_calls=3)
+        quote = api.post("/v1/chat/quote", headers=auth, json=request).json()
+        assert quote["research"]["max_search_calls"] == 3
+        assert quote["research"]["max_search_fee_usd"] == "0.03"
+        assert Decimal(quote["max_cost_usd"]) >= Decimal(single["max_cost_usd"]) + Decimal("0.02")
+        authorized = quote_headers(quote, auth)
+        assert api.post("/v1/chat/completions", headers=authorized, json=body(model, max_search_calls=2)).status_code == 409
+        assert api.post("/v1/chat/completions", headers=authorized, json=body(model, max_search_calls=4)).status_code == 400
+        assert sent == []
+        response = api.post("/v1/chat/completions", headers=authorized, json=request)
+        assert response.status_code == 200 and len(sent) == 1
+        receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
+        assert receipt["billing_status"] == "actual" and receipt["search_requests"] == 2
+        assert Decimal(receipt["total_cost"]) == Decimal(receipt["model_cost_usd"]) + Decimal("0.02")
+        assert api.post("/v1/chat/completions", headers=authorized, json=request).status_code == 409
+        assert len(sent) == 1
+
+
 def test_research_scenario_cost_is_not_the_quote_and_larger_answers_get_more_context(settings):
     settings.native_search_models = {SOL}
     from providers.openai_responses import request_for

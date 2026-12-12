@@ -2,7 +2,7 @@ from artifact_tools import MAX_ARGUMENTS, tool_schema
 from pricing import Usage, count
 from protocol import encode, read_json, sse_data
 from providers.base import Event, choice, mapping
-from research import CITATION_POOL, MAX_CITATIONS, SEARCH_CALLS, SEARCH_INSTRUCTIONS, citation, public_url
+from research import CITATION_POOL, MAX_CITATIONS, MAX_SEARCH_CALLS, citation, public_url, search_instructions, search_limit
 
 FINISH = {
     "end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length",
@@ -42,9 +42,9 @@ def request_for(model, body, output, settings):
         payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
         system.append(f"Use {name} exactly once to create the requested file. Put the complete file content in the tool arguments.")
     if body.get("web_search"):
-        payload["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": SEARCH_CALLS},
+        payload["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": search_limit(body)},
                             *payload.get("tools", [])]
-        system.append(SEARCH_INSTRUCTIONS)
+        system.append(search_instructions(search_limit(body)))
         if name:
             system.append(f"After successful research, give a short answer with native citations, then call {name} "
                           "once to create the file. The application adds its source list.")
@@ -103,7 +103,7 @@ async def stream(response, _):
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
             if delta.get("type") == "server_tool_use" and delta.get("name") == "web_search":
-                if isinstance(delta.get("id"), str) and len(search_ids) < SEARCH_CALLS:
+                if isinstance(delta.get("id"), str) and len(search_ids) < MAX_SEARCH_CALLS:
                     search_ids.add(delta["id"])
                     yield Event(search_progress="searching")
             elif delta.get("type") == "web_search_tool_result" and delta.get("tool_use_id") in search_ids:
