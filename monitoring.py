@@ -12,11 +12,9 @@ from config import PROVIDERS
 from pricing import Usage, count, reported_money
 from protocol import GatewayError, encode, read_json
 from providers.base import mapping
-from providers.openrouter_free import verified_routes
 
 BALANCE_CONFIG = {
     "deepseek": ("https://api.deepseek.com/user/balance", "deepseek", None),
-    "openrouter": ("https://openrouter.ai/api/v1/credits", None, "openrouter_management_key"),
 }
 LOG = logging.getLogger("resolty.gateway")
 LIMIT_PATTERN = (
@@ -34,7 +32,6 @@ METADATA_URL = {
     "anthropic": "https://api.anthropic.com/v1/models/",
     "google": "https://generativelanguage.googleapis.com/v1beta/models/",
     "mistral": "https://api.mistral.ai/v1/models/",
-    "groq": "https://api.groq.com/openai/v1/models/",
 }
 AVAILABILITY_ERRORS = {
     401: "credential_invalid", 402: "provider_billing_unavailable",
@@ -66,24 +63,6 @@ class ProviderStatus:
         self.availability = {}
         self.probe_lock = asyncio.Lock()
         self.probes = asyncio.Semaphore(5)
-        self.free_routes = {}
-        self.free_route_lock = asyncio.Lock()
-
-    def cached_free_routes(self, model):
-        cached = self.free_routes.get(model.id)
-        return cached[1] if cached and cached[0] > time.monotonic() else None
-
-    def free_price_status(self, model):
-        routes = self.cached_free_routes(model)
-        return "unverified" if routes is None else "verified_zero" if routes else "unavailable"
-
-    async def openrouter_routes(self, model):
-        async with self.free_route_lock:
-            routes = self.cached_free_routes(model)
-            if routes is None:
-                routes = await verified_routes(self.client, model, self.settings.keys["openrouter"])
-                self.free_routes[model.id] = (time.monotonic() + (30 if routes else 10), routes)
-            return routes
 
     def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
         checked = datetime.now(timezone.utc)
@@ -107,13 +86,6 @@ class ProviderStatus:
 
     async def probe_model(self, model, now):
         if not self.settings.usable(model, now):
-            return
-        if model.provider == "openrouter":
-            try:
-                await self.openrouter_routes(model)
-            except GatewayError as error:
-                status = "credential_invalid" if error.code == "provider_authentication_failed" else error.code
-                self.observe_model(model, status, "free_endpoint_pricing")
             return
         if self.model_status(model, now)["status"] != "unverified":
             return
@@ -159,7 +131,6 @@ class ProviderStatus:
             "provider": model.provider, "native_model": model.native,
             "credential_configured": bool(self.settings.keys[model.provider]),
             **self.model_status(model, now),
-            **({"free_price_status": self.free_price_status(model)} if model.provider == "openrouter" else {}),
         } for model in self.settings.models.values()}
 
     def note(self, provider, response):
@@ -175,25 +146,16 @@ class ProviderStatus:
         return max(0, int(self.cooldowns.get(provider, 0) - time.monotonic() + 0.999))
 
     async def account(self, provider):
-        if provider in BALANCE_CONFIG:
-            url, inference_key, attribute = BALANCE_CONFIG[provider]
-            key = self.settings.keys[inference_key] if inference_key else getattr(self.settings, attribute)
-            data = await json_get(self.client, url, key)
-            if not data:
+        if provider == "deepseek":
+            url, _, _ = BALANCE_CONFIG[provider]
+            data = await json_get(self.client, url, self.settings.keys[provider])
+            entries = data.get("balance_infos") if data else None
+            if not isinstance(entries, list):
                 return {}
-            if provider == "deepseek":
-                entries = data.get("balance_infos")
-                if not isinstance(entries, list):
-                    return {}
-                balances = {info["currency"]: str(amount) for info in entries if isinstance(info, dict)
-                            and info.get("currency") in {"USD", "CNY"}
-                            and (amount := reported_money(info.get("total_balance"))) is not None}
-                return {"balances": balances or None, "billing_available": data.get("is_available")}
-            data = mapping(data.get("data"))
-            total = reported_money(data.get("total_credits"))
-            used = reported_money(data.get("total_usage"))
-            if total is not None and used is not None:
-                return {"balances": {"USD": str(total - used)}, "account_usage_usd": str(used)}
+            balances = {info["currency"]: str(amount) for info in entries if isinstance(info, dict)
+                        and info.get("currency") in {"USD", "CNY"}
+                        and (amount := reported_money(info.get("total_balance"))) is not None}
+            return {"balances": balances or None, "billing_available": data.get("is_available")}
         now = datetime.now(timezone.utc)
         start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         if provider == "openai" and self.settings.openai_admin_key:
@@ -264,7 +226,7 @@ class ProviderStatus:
         if not isinstance(upstream_id, str) or not re.fullmatch(r"gen-[A-Za-z0-9_-]{1,124}", upstream_id):
             return None
         payload = await json_get(self.client, "https://openrouter.ai/api/v1/generation",
-                                 self.settings.keys["openrouter"], params={"id": upstream_id})
+                                 self.settings.legacy_openrouter_key, params={"id": upstream_id})
         data = payload.get("data") if payload else None
         if not isinstance(data, dict) or data.get("id") != upstream_id:
             return None

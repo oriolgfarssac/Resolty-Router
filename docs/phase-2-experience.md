@@ -1,8 +1,10 @@
 # Phase 2 implementation checkpoint
 
+> Native and shared web research were removed on 2026-12-12. The search sections below are historical.
+
 ## Search and image provider decision
 
-The [native-first research increment](native-web-research.md) supersedes the earlier Brave proposal. Native search is implemented for selected OpenAI and Claude routes and remains opt-in. Research can feed PDF, Word, PowerPoint, or Excel with Router-normalized citations. DeepSeek standalone Search is the candidate for a future shared tool. Shared search stays disabled until separate processor authorization, contractual checks and same-reservation accounting are complete. No paid search calls were made.
+The native-first research increment superseded the earlier Brave proposal. Native search is implemented for selected OpenAI and Claude routes and remains opt-in. Research can feed PDF, Word, PowerPoint, or Excel with Router-normalized citations. DeepSeek standalone Search is the candidate for a future shared tool. Shared search stays disabled until separate processor authorization, contractual checks and same-reservation accounting are complete. No paid search calls were made.
 
 For photographs, Wikimedia Commons is a candidate for an initial curated source. Its API can return author, license, media type and file metadata where available. Metadata may be incomplete and may contain markup. General retrieval remains disabled until per-file attribution checks, authorized query egress and a fixed-host, redirect-safe, bounded image download path are available. Existing validated uploaded-image embedding is unchanged. No AI image generation or editing is included. [MediaWiki image information](https://www.mediawiki.org/wiki/API:Imageinfo/en) · [Commons metadata](https://commons.wikimedia.org/wiki/Commons:Machine-readable_data)
 

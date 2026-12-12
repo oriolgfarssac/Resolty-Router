@@ -4,9 +4,9 @@ Resolty's backend sends an authenticated chat request to the gateway. FastAPI va
 
 The gateway records usage in the existing Resolty Supabase project. The ledger stores request and provider IDs, an HMAC for duplicate detection, the applicable pricing snapshot, token counts, and cost metadata. It stores no prompts or output text. The wallet stays in the application and settles the raw USD inference cost. Its existing recharge markup stays in the recharge flow.
 
-Phase 1 permits direct paid inference and verified zero-cost OpenRouter inference. See the [app integration contract](docs/app-integration.md) and [provider audit](docs/provider-audit.md). The current app still has legacy inference paths that need a separate cutover.
+The Router serves direct paid inference through official provider APIs only. The App chat is manual-only: the user picks one model and the Router runs exactly that model. Auto selection, web search and free OpenRouter routes were removed on 2026-12-12. See the [app integration contract](docs/app-integration.md) and [provider audit](docs/provider-audit.md).
 
-See the [chat reliability release notes](docs/chat-reliability.md) for request stages, receipt recovery, output limits, artifact recovery, and Auto model instructions.
+See the [chat reliability release notes](docs/chat-reliability.md) for request stages, receipt recovery, output limits, and artifact recovery.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ $env:GATEWAY_API_TOKEN = "local-test-gateway-token"
 
 Install `requirements.txt` in the runtime environment. Set variables through the shell or deployment secret manager. [`.env.example`](.env.example) lists the variables. The application reads the process environment. Without Supabase configuration, development uses a single-process memory ledger that disappears on restart. Tests use HTTPX's mock transport and need no provider credentials.
 
-The [Phase 1 release runbook](docs/phase-1-security.md) covers the migration, processor authorization, operations credentials, and staging checks. The [App integration contract](docs/app-integration.md) describes metadata-only model estimates and the wallet reconciliation evidence.
+The [Phase 1 release runbook](docs/phase-1-security.md) covers the migration, processor authorization, operations credentials, and staging checks. The [App integration contract](docs/app-integration.md) describes model authorization and the wallet reconciliation evidence.
 
 ## API
 
@@ -174,11 +174,11 @@ The renderer uses ReportLab, python-docx, openpyxl, python-pptx, Pillow, and Pyt
 
 The App can query complete worksheets through `/v1/attachments/spreadsheet`, retrieve structured PDF and Office evidence through `/v1/attachments/inspect`, and perform bounded source-preserving edits through `/v1/attachments/transform`. Local operations require no wallet hold. See the [document contracts, dependency review, and rollout](docs/document-processing.md) and the [spreadsheet API, limits, and benchmarks](docs/spreadsheet-analysis.md).
 
-Use explicit file intent such as “Create a PDF of this outline” or “Export this as XLSX”. Auto considers funded, allowed Gateway models that advertise document generation. Manual selection stays fixed. The app refuses the request before inference when that model lacks support or its wallet quote exceeds the usable allowance. Existing web search, image routes, and attachment reading keep their own routing. Image editing and provider-specific image tools stay outside the document workflow.
+Use explicit file intent such as “Create a PDF of this outline” or “Export this as XLSX”. The selected model stays fixed. The app refuses the request before inference when that model lacks support or its wallet quote exceeds the usable allowance. Image editing and provider-specific image tools stay outside the document workflow.
 
 ## Provider routing and configuration audit
 
-The app can call OpenRouter directly using its own `OPENROUTER_API_KEY` for routes outside the Gateway allowlist or unavailable through the app’s compatible Gateway catalog. Paid OpenRouter requests pin their approved endpoint in the existing quote before inference. In particular, the app catalog can route `qwen/qwen3.8-flash` to OpenRouter’s Alibaba US venue using this key. OpenRouter bills the app account on that path. The direct Qwen route instead requires Alibaba Model Studio’s Virginia workspace and key and is billed there. The repositories do not contain a Vercel AI Gateway client, endpoint, or OIDC credential lookup. Vercel exposes OIDC authentication to applications that call its AI Gateway, but deployment on Vercel alone does not send requests through that service. The actual live Qwen request still requires its usage record to determine which route ran. [Vercel AI Gateway authentication and BYOK](https://vercel.com/docs/ai-gateway/authentication-and-byok)
+The App never calls a provider directly. All inference goes through this Router to the provider's official API. The App keeps an OpenRouter key only to look up historical receipts.
 
 The local Router configuration was checked for credential presence only. Vercel’s dashboard required sign-in, so Production and Preview credential presence, authentication, and model access remain unverified. Put provider variables in **Router Vercel → Production** for production requests, and set them separately in **Router Vercel → Preview** when testing there. Never copy them into the frontend build. The app’s own OpenRouter key stays in the corresponding **app** environment. The currently allowlisted native identifiers and pricing links are in the registry.
 
@@ -187,16 +187,13 @@ The local Router configuration was checked for credential presence only. Vercel�
 | OpenAI | `OPENAI_API_KEY` | Yes | API project with billing and access to Responses, token counting, and Sol/Astra. ChatGPT subscriptions are separate. | [OpenAI project keys](https://platform.openai.com/api-keys) |
 | Anthropic | `ANTHROPIC_API_KEY` | Yes | Claude API organization with funded usage and Haiku/Sonnet model access. | [Claude API keys](https://platform.claude.com/settings/keys) |
 | Google Gemini | `GEMINI_API_KEY` | Yes | Gemini API project with billing and Gemini Flash access. | [Google AI Studio API keys](https://aistudio.google.com/apikey) |
-| GroqCloud for GPT-OSS | `GROQ_API_KEY` | Yes | Paid plan for `openai/gpt-oss-20b`. Enable the paid model in the app allowlist. | [GroqCloud keys](https://console.groq.com/keys) |
 | DeepSeek for V4.1 Flash | `DEEPSEEK_API_KEY` | Yes | Available balance and the `deepseek-flash` alias. Verify the UTC holiday calendar for off-peak cost reconciliation. | [DeepSeek API platform](https://platform.deepseek.com/api_keys) |
-| DeepInfra for Meta Llama 4 Scout and DeepSeek V4 Flash | `DEEPINFRA_API_KEY` | No | Standard inference billing and access to the exact DeepInfra registry IDs. Model creator and billing provider are separate. | [DeepInfra API tokens](https://deepinfra.com/dash/api_keys) |
-| Together AI for DeepSeek V4 Pro 0813 | `TOGETHER_API_KEY` | No | Available serverless credits and access to the pinned 0813 model. | [Together AI API keys](https://api.together.ai/settings/api-keys) |
 | Mistral AI | `MISTRAL_API_KEY` | Yes | Active organization limits and access to `mistral-small-2603`. The current model card lists Small 4 and its Chat Completions endpoint. | [Mistral key setup](https://docs.mistral.ai/getting-started/quickstarts/studio/activate-and-generate-api-key) |
 | Alibaba Model Studio for Qwen | `DASHSCOPE_API_KEY`, `DASHSCOPE_WORKSPACE_ID` | Key absent | Both values belong to the same US (Virginia) workspace. Check region-specific model access and billing. | [Model Studio key setup](https://www.alibabacloud.com/help/en/model-studio/get-api-key) |
-| OpenRouter | `OPENROUTER_API_KEY` | Yes | Router free routes require explicit approval and fresh zero pricing. Retain the appropriate credentials for historical reconciliation. | [OpenRouter API keys](https://openrouter.ai/keys) |
+| OpenRouter | `OPENROUTER_API_KEY` | Yes | Historical receipt lookup only. No inference uses it. | [OpenRouter API keys](https://openrouter.ai/keys) |
 | xAI for Grok | `XAI_API_KEY` | No | xAI billing and Grok model access. Separate from GroqCloud. | [xAI API console](https://console.x.ai/) |
 
-Local presence does not establish authentication or access for any row. Meta’s model weights are served by inference vendors. This Router uses DeepInfra for Llama Scout and retains the app’s OpenRouter venue. GroqCloud also documents Llama Scout, but the Router keeps the existing DeepInfra mapping and its verified prices. A GroqCloud key does not enable Grok. Current evidence does not establish why a specific production Groq, DeepSeek or Mistral request failed. Check the app allowlist and recorded route before interpreting a provider rejection. An unlisted model usually needs an app catalog or allowlist change. A listed model can still fail because of credentials, entitlements, provider limits or billing. [DeepInfra’s Meta model catalog](https://deepinfra.com/llama) · [GroqCloud models](https://console.groq.com/docs/models) · [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03)
+Local presence does not establish authentication or access for any row. A listed model can still fail because of credentials, entitlements, provider limits or billing.
 
 Call `GET /internal/availability?refresh=true` with the server-side Router token. It performs concurrent, bounded, authenticated model-metadata reads for OpenAI, Claude, Gemini, Groq and Mistral, and a balance check for DeepSeek. Other upstreams stay `unverified` until observed inference or rejection. Metadata success means `metadata_accessible`. Only a completed inference with usable usage evidence marks a model `operational`. Missing credentials, disabled policy, retirement, auth rejection, model access, billing, rate limits and temporary outages have separate statuses. Results stay cached for two minutes per running instance. `GET /v1/models` reads that cache and does not probe providers. It exposes safe availability and capability metadata. The internal endpoint adds the evidence, timestamp, and credential-presence flag. Neither exposes key values.
 
@@ -242,13 +239,9 @@ The source and verification date for each model are in [`models.json`](models.js
 | Mistral | Set `MISTRAL_API_KEY`. The gateway uses standard capacity and caps Mistral Small 4 output at 32,768 tokens. [Chat API](https://docs.mistral.ai/api/endpoint/chat), [pricing](https://docs.mistral.ai/inference/pricing) |
 | DeepSeek | Set `DEEPSEEK_API_KEY`. For China public holidays supply the verified UTC dates and calendar coverage. Unconfirmed weekday peak windows and requests crossing rate boundaries remain pending. [Chat API](https://api-docs.deepseek.com/api/create-chat-completion/), [pricing](https://api-docs.deepseek.com/quick_start/pricing/) |
 | xAI | Set `XAI_API_KEY`. The shared adapter uses the legacy Chat Completions API and reads exact provider cost ticks. [Chat API](https://docs.x.ai/developers/rest-api-reference/inference/chat-completions), [pricing](https://docs.x.ai/developers/pricing), [cost tracking](https://docs.x.ai/developers/cost-tracking) |
-| DeepInfra | Set `DEEPINFRA_API_KEY` for DeepSeek V4 Flash and Llama 4 Scout. Uses standard processing without explicit cache retention. [DeepSeek V4 Flash](https://deepinfra.com/deepseek-ai/DeepSeek-V4-Flash) · [Llama 4 Scout](https://deepinfra.com/llama) |
-| Together AI | Set `TOGETHER_API_KEY` for DeepSeek V4 Pro 0813. [Model and pricing](https://www.together.ai/models/deepseek-v4-pro-0813) |
 | Alibaba Cloud Model Studio | Set `DASHSCOPE_API_KEY` and `DASHSCOPE_WORKSPACE_ID` for a US (Virginia) workspace. Qwen 3.8 Flash uses non-thinking chat and implicit caching. [Model and pricing](https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash) · [Endpoint regions](https://www.alibabacloud.com/help/en/model-studio/base-url) |
-| GroqCloud | Set `GROQ_API_KEY` for the paid GPT-OSS route. [Chat API](https://console.groq.com/docs/api-reference), [model pricing](https://console.groq.com/docs/model/openai/gpt-oss-20b) |
-| OpenRouter | Set `OPENROUTER_API_KEY` and enable approved explicit free variants. Admission verifies every published endpoint price is zero, pins an endpoint, and sends zero price caps. [Endpoint API](https://openrouter.ai/docs/api/api-reference/endpoints/list-endpoints), [provider selection](https://openrouter.ai/docs/guides/routing/provider-selection), [free limits](https://openrouter.ai/docs/api-reference/limits) |
 
-Free entries ship disabled. Use `GATEWAY_ENABLE_MODELS` for reviewed OpenRouter variants and list their exact IDs in `GATEWAY_APPROVED_FREE_MODELS` for production. Keep the existing ZDR and data-collection restrictions. Legacy Groq, Cloudflare and NVIDIA free registry entries are blocked even if enabled. `GATEWAY_FREE_PLAN_PROVIDERS` remains a protection against running paid routes with keys configured for a free provider plan. [OpenRouter data policies](https://openrouter.ai/docs/guides/routing/provider-selection)
+`GATEWAY_ENABLE_MODELS` and `GATEWAY_DISABLE_MODELS` override the registry's `enabled` flags. Free registry entries are blocked. `GATEWAY_FREE_PLAN_PROVIDERS` protects against running paid routes with keys configured for a free provider plan.
 
 ## Monitoring and deployment
 

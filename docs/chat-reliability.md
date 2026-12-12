@@ -16,31 +16,7 @@ The Barcelona sample embeds a verified CC0 photograph and a real diagram. The ru
 
 ## Auto selection
 
-The app's `lib/ai/routing.ts` retains the general selection algorithm. `lib/ai/capabilities.ts` classifies task and input capabilities using multilingual keyword patterns and follow-up history. `lib/ai/artifact-intent.ts` handles explicit files and contextual revisions. `lib/ai/model-preference.ts` adds deterministic current-turn directives in English, Spanish and Catalan. `app/api/chat/route.ts` owns workspace eligibility, quotes, and the final dispatch decision. The Router enforces the resulting model, provider admission, and signed ceiling. There is no classifier inference, classifier prompt, embedding, extra inference charge, or measured classifier latency.
-
-Manual selection is checked first and remains fixed. In Auto an explicit directive limits eligible candidates to an exact catalog alias or a requested family. The app ranks family variants using the same criteria below. An unavailable, incompatible, or unaffordable directive returns its specific reason and compatible alternative choices. It does not silently dispatch a different family. The selection control remains Auto. Directives apply to one turn. Plain model mentions, comparison prompts, and requests to write API integration code do not set a route.
-
-For Auto without a directive, the current score is the lexicographic tuple `(quality tier, continuity, reserved EUR cost, preference index)`. There are no additive weights. For non-web requests a demanding specialist is tier 0, any other specialist or free model is tier 1, and other paid models are tier 2. The preserved web branch uses tier 1 only for demanding nonspecialists. Continuity prefers the previous model within the same quality tier for recognized follow-ups. A free route has zero cost and a paid model has the signed reserved EUR cost or infinity before preflight. Preset lists break remaining ties and stable catalog order breaks full ties. The [baseline audit](artifact-and-routing-audit.md#exact-auto-selection-algorithm) lists the exact specialist lists, demand patterns, web rules, and context thresholds in use. They are unchanged by this release.
-
-Known media capabilities, availability, prior file metadata, workspace restrictions and requested tools filter eligibility. A provisional paid winner triggers parallel quotes for eligible paid candidates. A provisional free winner skips the paid quote pass. Quotes count the exact final input for OpenAI Sol, Astra and Gemini when their provider count endpoint is available. The retained conservative bounds for other adapters may yield a larger hold. The effective allowance is the minimum of usable workspace balance and applicable workspace and member limits. A quote consuming at least 80% of that allowance can require explicit confirmation. No automatic provider fallback occurs after a paid dispatch. Quality is represented by the static preference tiers. The score does not use benchmark scores, live model latency, embeddings, or a separately paid classifier. Current-information cues can identify a web request, but the currently blocked paid search capability stays blocked. Ordinary chat uses bounded relevant history and artifacts may include the verified structured revision source under a separate bounded input limit.
-
-```mermaid
-flowchart TD
-  A[Load scoped history and files] --> B[Identify task, required file and media]
-  B --> C{Manual model selected}
-  C -->|Yes| D[Keep that model]
-  C -->|No| E{Explicit model directive in Auto}
-  E -->|Yes| F[Limit candidates to exact model or family]
-  E -->|No| G[Use shared Auto candidates]
-  D --> H[Filter by availability, permission and tools]
-  F --> H
-  G --> H
-  H --> I[Rank provisionally and quote eligible paid models]
-  I --> J{Compatible funded result}
-  J -->|No| K[Return the reason and alternatives]
-  J -->|Yes| L[Reserve the signed cost and dispatch once]
-  L --> M[Stream or recover within the same invocation]
-```
+Removed on 2026-12-12. Resolty chat is manual-only: the user selects one model and the App sends it unchanged. Auto selection and web search will be redesigned separately.
 
 ## Execution and billing contract
 

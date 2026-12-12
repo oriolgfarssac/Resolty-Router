@@ -28,9 +28,6 @@ from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
-import shared_research
-from research import MAX_SEARCH_CALLS, PROVIDER_SEARCH_LIMITS, SEARCH_MAX_OUTPUT, SEARCH_RATE, search_limit, capabilities as research_capabilities
-from research import enabled as research_enabled, input_bound as research_input_bound
 from spreadsheet_ingest import SpreadsheetError
 from spreadsheet_service import (
     ENCODED_BYTES, LIMITS as SPREADSHEET_LIMITS, REQUEST_FIELDS as SPREADSHEET_FIELDS, TIMEOUT_SECONDS,
@@ -65,23 +62,6 @@ def authorize_processor(request, settings, model):
         return
     if authorized != model.provider:
         raise GatewayError(403, "processor_not_authorized", "Authorize the selected provider before sending customer content.")
-    if model.provider == "openrouter" and (
-            not model.endpoint or request.headers.get("X-Resolty-Provider-Route") != model.endpoint):
-        raise GatewayError(403, "processor_not_authorized", "Authorize the pinned free provider route before dispatch.")
-
-
-def authorize_research(request, settings, model, body):
-    if not body.get("web_search"):
-        return
-    shared = body.get("research_mode") == "shared"
-    if not (shared_research.enabled(settings, model) if shared else research_enabled(settings, model)):
-        raise GatewayError(422, "search_unavailable", "Web research is unavailable for the selected model.")
-    if not shared and search_limit(body) > PROVIDER_SEARCH_LIMITS[model.provider]:
-        raise invalid("Requested searches exceed the selected provider's execution limit.")
-    processor = shared_research.PROCESSOR if shared else model.provider
-    if (request.headers.get("X-Resolty-Processor") != model.provider
-            or request.headers.get("X-Resolty-Research-Processor") != processor):
-        raise GatewayError(403, "research_processor_not_authorized", "Authorize the answer and research processors.")
 
 
 async def bind_processor(request, ledger, key, provider):
@@ -169,11 +149,6 @@ class Inference:
         self.rendering_usage = None
         self.artifact = None
         self.artifact_error = None
-        self.citations = []
-        self.research_progress = None
-        self.shared = shared_research.SearchSession(gateway, record) if body.get("research_mode") == "shared" else None
-        self.answer_dispatched = False
-        self.answer_rejected = False
 
     @property
     def info(self):
@@ -191,37 +166,22 @@ class Inference:
     async def open(self):
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
-        if self.model.provider == "openrouter":
-            routes = await self.gateway.status.openrouter_routes(self.model)
-            if not any(route["tag"] == self.model.endpoint and route["max_output_tokens"] >= self.output for route in routes):
-                raise GatewayError(503, "free_pricing_unverified", "The selected free endpoint could not be revalidated.")
-        answer_body = self.answer_body if self.shared else self.body
-        url, headers, payload = self.adapter.request_for(
-            self.model, answer_body, self.output, self.gateway.settings
-        )
-        if self.shared and self.model.provider == "google":
-            actual_input = await self.adapter.count_input(self.gateway.client, url, headers, payload)
-            if actual_input > self.record["quoted_input_tokens"]:
-                raise GatewayError(422, "model_context_limit", "Research evidence exceeded the authorized answer input.")
+        url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
         await self.begin_dispatch()
-        self.answer_dispatched = True
         trace("provider_dispatch", self.record["key"], generation_id=self.record["id"],
               quote_id=self.record.get("quote_id"), provider=self.model.provider)
         try:
             self.response = await self.gateway.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
             # No connection was established for the upstream request.
-            self.answer_dispatched = False
-            if not self.shared:
-                self.dispatched = False
+            self.dispatched = False
             raise
         self.gateway.status.note(self.model.provider, self.response)
         if not self.response.is_success:
             code = self.response.status_code
             error = await upstream_error(self.response)
-            self.answer_rejected = error.safe_release
             observed = (error.code if error.code == "provider_billing_unavailable"
                         else AVAILABILITY_ERRORS.get(code, "provider_temporarily_unavailable" if code >= 500 else None))
             if observed:
@@ -243,11 +203,8 @@ class Inference:
         payload = event.payload or {}
         upstream_id = normalize_id(payload.get("id"))
         upstream_model = normalize_id(payload.get("model"))
-        research = self.body.get("web_search")
-        if (self.adapter is openai_responses or research) and upstream_model and not re.fullmatch(
-            re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2})?", upstream_model
-        ):
-            self.citations = []
+        native = upstream_model.removeprefix("models/") if upstream_model and self.model.provider == "google" else upstream_model
+        if native and not re.fullmatch(re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2}|-\d{8})?", native):
             raise ValueError("The provider returned a different model than the authorized model.")
         if event.usage is not None and (event.usage_final or not self.usage_final):
             self.usage = event.usage
@@ -259,8 +216,6 @@ class Inference:
         if upstream_model and self.upstream_model is None:
             self.upstream_model = upstream_model
             new["provider_model"] = upstream_model
-        if research and not self.shared and self.upstream_model and event.citations is not None:
-            self.citations = event.citations
         if new:
             await self.gateway.ledger.update(self.record["id"], new)
         for choice in payload.get("choices", []):
@@ -308,9 +263,6 @@ class Inference:
                 "provider_http_status": self.response.status_code if self.response is not None else None,
                 "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
-                **({"research_operations": self.shared.operations} if self.shared else {}),
-                **({"research": self.research_summary("verified" if self.citations else "unverified")}
-                   if self.body.get("web_search") else {}),
                 **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
                    if "artifact_tool" in self.body else {}),
             }
@@ -339,56 +291,22 @@ class Inference:
             calculated, cost = price_usage(self.model, self.usage, self.started, utcnow(), self.gateway.settings)
             if cost is not None:
                 status = "actual"
-        research_billing = {}
-        if self.shared and not rejected:
-            requests, tool_fee = self.shared.usage
-            if self.shared.unresolved:
-                status, cost, calculated = "pending_reconciliation", None, None
-            elif not self.answer_dispatched or self.answer_rejected:
-                status, cost, calculated = "actual", tool_fee, tool_fee
-            elif cost is not None:
-                cost += tool_fee
-                if calculated is not None:
-                    calculated += tool_fee
-            research_billing = {"search_requests": requests,
-                                "search_cost_usd": format(tool_fee, "f"),
-                                "model_cost_usd": format(cost - tool_fee, "f") if cost is not None else None}
-        elif self.body.get("web_search"):
-            requests = 0 if rejected else self.usage.search_requests if self.usage_final else None
-            tool_fee = None if requests is None else SEARCH_RATE * requests
-            research_billing = {"search_requests": requests, "search_cost_usd": None if tool_fee is None else format(tool_fee, "f"),
-                                "model_cost_usd": None if cost is None else format(cost, "f")}
-            if not rejected and (tool_fee is None or requests > search_limit(self.body) or cost is None):
-                if requests is not None and requests > search_limit(self.body):
-                    trace("search_call_limit_exceeded", self.record["key"], generation_id=self.record["id"],
-                          provider=self.model.provider, search_requests=requests)
-                status, cost, calculated = "pending_reconciliation", None, None
-            elif not rejected:
-                cost += tool_fee
-                if calculated is not None:
-                    calculated += tool_fee
         billing = {"billing_status": status, "currency": "USD", "pricing_version": self.model.version,
                    "cost": str(cost) if cost is not None else None,
                    "calculated_cost": None if calculated is None else str(calculated),
                    "provider_reported_cost": None if self.usage.reported_cost is None else str(self.usage.reported_cost),
                    "cost_source": ("provider_reported" if self.usage.reported_cost is not None else "calculated")
-                   if status == "actual" else None, **research_billing}
+                   if status == "actual" else None}
         if cost is not None and cost > self.record["ceiling_decimal"]:
             billing.update(billing_status="pending_reconciliation", observed_cost=billing["cost"], cost=None, cost_source=None)
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         return billing, {**self.usage.openai(billing["cost"]), **billing}
 
-    def research_summary(self, status):
-        return {"mode": "shared" if self.shared else "native", "provider": self.model.provider,
-                **({"retrieval_processor": shared_research.PROCESSOR} if self.shared else {}),
-                "status": status, "source_count": len(self.citations)}
-
     def quoted_usage_within_limits(self):
         if "quoted_input_tokens" not in self.record:
             return True
-        if (not self.usage.valid
-                or ((self.adapter is openai_responses or self.body.get("web_search")) and not self.upstream_model)):
+        if (not self.usage.valid or (self.adapter is openai_responses and not self.upstream_model)):
             return False
         if (self.usage.input > self.record["quoted_input_tokens"]
                 or self.usage.output > self.output + self.model.thinking_bound):
@@ -413,18 +331,7 @@ class Inference:
         tool = self.body.get("artifact_tool")
         calls = []
         draft = bytearray() if tool else None
-        research = self.body.get("web_search", False)
         try:
-            if self.shared:
-                async with asyncio.timeout_at(self.deadline):
-                    await self.begin_dispatch()
-                    yield frame({**self.info, "research": self.research_summary("searching")})
-                    self.citations, self.answer_body = await self.shared.collect(self.body["messages"][0]["content"])
-                    yield frame({**self.info, "research": self.research_summary("preparing_answer")})
-                    yield frame({**self.info, "research": {
-                        **self.research_summary("verified"), "citations": self.citations,
-                    }})
-                    await self.open()
             parser = self.adapter.stream(self.response, self.model.provider)
             if tool:
                 yield frame({**self.info, "artifact_progress": "generating"})
@@ -433,15 +340,8 @@ class Inference:
                     async with asyncio.timeout_at(self.deadline):
                         event = await anext(parser)
                         await self.observe(event)
-                        if research and event.search_progress and event.search_progress != self.research_progress:
-                            self.research_progress = event.search_progress
-                            await self.gateway.ledger.update(self.record["id"], {
-                                "research": self.research_summary(event.search_progress),
-                            })
                 except StopAsyncIteration:
                     break
-                if research and event.search_progress:
-                    yield frame({**self.info, "research": self.research_summary(event.search_progress)})
                 if tool and event.tool_calls:
                     calls.extend(event.tool_calls[:2])
                     if len(calls) > 2:
@@ -462,14 +362,11 @@ class Inference:
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:
                 raise ValueError("Incomplete provider stream")
-            if research and not self.citations:
-                raise GatewayError(502, "search_unverified", "The provider did not return verifiable citations for this research.")
             if tool:
                 self.rendering_usage = billing, metered = self.metered_usage(completed=True)
                 # Preserve terminal usage before rendering or yielding control to the client.
                 await self.gateway.ledger.update(self.record["id"], {
                     "execution_status": "rendering", "billing": billing, "usage": metered,
-                    **({"research": self.research_summary("verified")} if research else {}),
                 })
                 yield frame({**self.info, "artifact_progress": "rendering"})
                 try:
@@ -491,7 +388,7 @@ class Inference:
                         images = [decode_attachment(part["image_url"]["url"], IMAGE, "image")
                                   for part in latest_user if part["type"] == "image_url"] if isinstance(latest_user, list) else []
                         self.artifact = await anyio.to_thread.run_sync(
-                            render, tool, arguments, images, *((self.citations,) if research else ()),
+                            render, tool, arguments, images,
                             abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
                         )
                 except Exception as exc:
@@ -512,10 +409,6 @@ class Inference:
             yield frame({**error.payload(), **self.info})
         if usage is not None:
             yield frame(self.response_payload([], usage))
-        if research:
-            yield frame({**self.info, "research": {
-                **self.research_summary("verified" if self.citations else "unverified"), "citations": self.citations,
-            }})
         if self.artifact_error:
             failure = GatewayError(422, self.artifact_error, "The file could not be generated. Try a shorter or simpler document.")
             yield frame({**failure.payload(), **self.info})
@@ -550,7 +443,7 @@ def select_model(settings, model_id):
     if model is None:
         raise GatewayError(404, "model_not_found", "The model is outside the gateway allowlist.")
     if not model.routing_allowed:
-        raise GatewayError(503, "route_policy_blocked", "Paid inference requires a direct route and free inference requires OpenRouter.")
+        raise GatewayError(503, "route_policy_blocked", "Inference requires an approved direct provider.")
     return model
 
 
@@ -584,19 +477,16 @@ class Gateway:
         if not IDEMPOTENCY.fullmatch(key):
             raise invalid("Send a stable Idempotency-Key for this inference.")
         budget = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
-        fallback = request.headers.get("X-Resolty-Fallback-Models", "")
-        quote_token = request.headers.get(QUOTE_HEADER)
-        fallbacks = [item.strip() for item in fallback.split(",")] if fallback else []
-        if len(fallbacks) > 4 or any(not MODEL_ID.fullmatch(item) for item in fallbacks):
-            raise invalid("Provide up to four explicit fallback model identifiers.")
+        if request.headers.get("X-Resolty-Fallback-Models"):
+            raise invalid("Select exactly one direct model.")
         started = utcnow()
         settings = self.settings
-        quoted = (quote_token is not None or model_id in openai_responses.RESPONSES_MODELS
-                  or "artifact_tool" in body or body.get("web_search", False))
+        quote_token = request.headers.get(QUOTE_HEADER)
+        quoted = quote_token is not None or model_id in openai_responses.RESPONSES_MODELS or "artifact_tool" in body
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
-        fields = [model_id, body, requested, budget_text, fallbacks]
+        fields = [model_id, body, requested, budget_text, []]
         secret = settings.signing_key.encode()
         def request_fingerprint(normalize):
             data = canonical(fields) if normalize else encode(fields).encode()
@@ -609,111 +499,66 @@ class Gateway:
             same = prior["fingerprint"] == fingerprint or prior["fingerprint"] == request_fingerprint(not quoted)
             raise duplicate_error(prior["id"], same)
 
-        primary = select_model(settings, model_id)
-        authorize_processor(request, settings, primary)
-        authorize_research(request, settings, primary, body)
-        if fallbacks and (settings.require_processor or request.headers.get("X-Resolty-Processor") is not None):
-            raise invalid("Processor-authorized inference requires one selected model without fallbacks.")
-        candidates = [primary]
-        for candidate in fallbacks:
-            if candidate not in settings.models:
-                raise invalid("Fallback models must be allowlisted and match the requested billing tier.")
-            model = select_model(settings, candidate)
-            if model.tier != primary.tier:
-                raise invalid("Fallback models must be allowlisted and match the requested billing tier.")
-            if model not in candidates:
-                candidates.append(model)
-        if primary.tier == "paid" and (budget is None or budget <= 0):
+        model = select_model(settings, model_id)
+        authorize_processor(request, settings, model)
+        if budget is None or budget <= 0:
             raise GatewayError(402, "budget_required", "Paid inference requires an authorized USD budget.")
-        if primary.tier == "free" and (budget not in (None, 0) or quoted):
-            raise invalid("Free inference must use a zero or omitted budget.")
+        unavailable = configuration_error(settings, model, started)
+        if unavailable is not None:
+            raise unavailable
+        if media - set(model.capabilities):
+            raise invalid(MEDIA_UNSUPPORTED)
+        if "artifact_tool" in body and not model.artifact_support:
+            raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
+        if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
+            raise invalid("This model does not accept gateway sampling overrides.")
+        retry = self.status.retry_after(model.provider)
+        if retry:
+            raise GatewayError(*UNAVAILABLE, {"Retry-After": str(retry)})
         request_id = "gen-" + uuid4().hex
-
-        if quoted and fallbacks:
-            raise invalid("Quoted inference must use the quoted model.")
-
-        failure = GatewayError(503, "model_unavailable", "No authorized model is currently available.")
-        for model in candidates:
-            unavailable = configuration_error(settings, model, started)
-            if unavailable is not None:
-                failure = unavailable
-                continue
-            if media - set(model.capabilities):
-                failure = invalid(MEDIA_UNSUPPORTED)
-                continue
-            if "artifact_tool" in body and not model.artifact_support:
-                raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
-            if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
-                failure = invalid("This model does not accept gateway sampling overrides.")
-                continue
-            retry = self.status.retry_after(model.provider)
-            if retry:
-                failure = GatewayError(*UNAVAILABLE, {"Retry-After": str(retry)})
-                continue
-            quote_fields = {}
-            if model.id in openai_responses.RESPONSES_MODELS and not quoted:
-                continue
-            if quoted:
-                output, ceiling, tokens, expires, quote_id = verify_quote(
-                    quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
-                )
-                quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
-            else:
-                output, ceiling = budgeted_output(model, requested, budget)
-            await bind_processor(request, self.ledger, key, model.provider)
-            if model.provider == "openrouter":
-                try:
-                    routes = await self.status.openrouter_routes(model)
-                except GatewayError as error:
-                    failure = error
-                    continue
-                route = next((route for route in routes if "image" not in media or route["image"]), None)
-                if route is None:
-                    failure = GatewayError(503, "free_pricing_unverified", "No compatible OpenRouter endpoint has verified zero pricing.")
-                    continue
-                model = replace(model, endpoint=route["tag"])
-                output = min(output, route["max_output_tokens"])
-            if not output:
-                failure = GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this model.")
-                continue
-            record = {
-                "id": request_id, "key": key, "fingerprint": fingerprint, "model": model.id,
-                "admission_version": 1,
-                "execution_status": "accepted", "upstream_dispatched": False,
-                "provider": model.provider, "model_creator": model.model_creator, "requested_model": model_id, "ceiling": str(ceiling),
-                "authorized_budget_usd": budget_text,
-                "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
-                "timeout": settings.timeout,
-                **({"provider_route": model.endpoint} if model.provider == "openrouter" else {}),
-                **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
-                **({"research": {"mode": body.get("research_mode", "native"), "provider": model.provider, "status": "pending", "source_count": 0}}
-                   if body.get("web_search") else {}),
-                **({"retrieval_budget_usd": format(settings.shared_search_budget, "f"), "research_operations": []}
-                   if body.get("research_mode") == "shared" else {}),
-                **quote_fields,
-            }
-            admitted = await self.ledger.claim(
-                record, settings.rpm, model.rpm, model.daily, settings.monthly_limits.get(model.provider)
+        quote_fields = {}
+        if quoted:
+            output, ceiling, tokens, expires, quote_id = verify_quote(
+                quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
             )
-            outcome = admitted["outcome"]
-            if outcome == "claimed":
-                trace("request_admitted", key, generation_id=request_id, quote_id=record.get("quote_id"),
-                      provider=model.provider, ceiling_usd=record["ceiling"])
-                return Inference(self, model, {**record, "ceiling_decimal": ceiling}, body, output, started)
-            if outcome == "sealed":
-                raise GatewayError(409, "request_sealed", "This request is closed to admission.")
-            if outcome == "processor_conflict":
-                raise GatewayError(409, "processor_conflict", "This request key is already bound to another provider.")
-            if outcome in {"duplicate", "conflict"}:
-                raise duplicate_error(admitted["id"], outcome == "duplicate")
-            if outcome == "gateway_rate":
-                raise GatewayError(429, "gateway_rate_limited", "The gateway request rate was exceeded.",
-                                   {"Retry-After": "60"})
-            if outcome == "provider_spend":
-                failure = GatewayError(503, "provider_spending_limit", "The configured provider spending limit was reached.")
-            else:
-                failure = GatewayError(*UNAVAILABLE)
-        raise failure
+            quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
+        else:
+            output, ceiling = budgeted_output(model, requested, budget)
+            if output < 1:
+                raise GatewayError(402, "budget_insufficient", "The budget cannot cover the permitted input and output.")
+        await bind_processor(request, self.ledger, key, model.provider)
+        record = {
+            "id": request_id, "key": key, "fingerprint": fingerprint, "model": model.id,
+            "admission_version": 1,
+            "execution_status": "accepted", "upstream_dispatched": False,
+            "provider": model.provider, "model_creator": model.model_creator, "requested_model": model_id, "ceiling": str(ceiling),
+            "authorized_budget_usd": budget_text,
+            "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
+            "timeout": settings.timeout,
+            **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
+            **quote_fields,
+        }
+        admitted = await self.ledger.claim(
+            record, settings.rpm, model.rpm, model.daily, settings.monthly_limits.get(model.provider)
+        )
+        outcome = admitted["outcome"]
+        if outcome == "claimed":
+            trace("request_admitted", key, generation_id=request_id, quote_id=record.get("quote_id"),
+                  provider=model.provider, ceiling_usd=record["ceiling"])
+            return Inference(self, model, {**record, "ceiling_decimal": ceiling}, body, output, started)
+        if outcome == "sealed":
+            raise GatewayError(409, "request_sealed", "This request is closed to admission.")
+        if outcome == "processor_conflict":
+            raise GatewayError(409, "processor_conflict", "This request key is already bound to another provider.")
+        if outcome in {"duplicate", "conflict"}:
+            raise duplicate_error(admitted["id"], outcome == "duplicate")
+        if outcome == "gateway_rate":
+            raise GatewayError(429, "gateway_rate_limited", "The gateway request rate was exceeded.",
+                               {"Retry-After": "60"})
+        if outcome == "provider_spend":
+            raise GatewayError(503, "provider_spending_limit", "The configured provider spending limit was reached.")
+        raise GatewayError(*UNAVAILABLE)
+
 
 
 def duplicate_error(request_id, same):
@@ -825,7 +670,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
     @app.get("/v1/contract", dependencies=[Depends(authorized)])
     async def contract(request: Request):
         settings = request.app.state.gateway.settings
-        return JSONResponse({"version": ADMISSION_CONTRACT, "candidate_estimates": True,
+        return JSONResponse({"version": ADMISSION_CONTRACT, "manual_chat": True,
                              "processor_authorization_required": settings.require_processor,
                              "admission_seal": True}, headers=HEADERS)
 
@@ -931,14 +776,9 @@ def create_app(settings=None, *, transport=None, ledger=None):
         now = utcnow()
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
-             "research": shared_research.capabilities(settings, model) or research_capabilities(settings, model),
-             "availability": gateway.status.model_status(model, now)["status"],
-            **({"free_price_status": gateway.status.free_price_status(model), "provider_route": model.endpoint}
-                if model.provider == "openrouter" else {})}
+             "availability": gateway.status.model_status(model, now)["status"]}
             for model in settings.models.values() if settings.usable(model, now)
         ]
-        for entry in data:
-            entry["capabilities"]["web_search"] = entry["research"]["mode"] == "native"
         unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
                        for id, reason in UNAVAILABLE_MODELS.items()]
         return JSONResponse({"object": "list", "data": data, "unavailable": unavailable}, headers=HEADERS)
@@ -991,79 +831,6 @@ def create_app(settings=None, *, transport=None, ledger=None):
         return JSONResponse({"data": await gateway.status.model_diagnostics(utcnow(), refresh),
                              "vercel_ai_gateway": "integration_not_implemented"}, headers=HEADERS)
 
-    @app.post("/v1/chat/estimate", dependencies=[Depends(authorized)])
-    async def estimate(request: Request):
-        gateway = request.app.state.gateway
-        settings = gateway.settings
-        metadata = await body_from(request, 4096, {"models", "input_tokens", "max_output_tokens", "modalities", "web_search", "max_search_calls", "shared_search", "research_budget_usd"})
-        models, tokens, output = (metadata.get(field) for field in ("models", "input_tokens", "max_output_tokens"))
-        media = metadata.get("modalities", ["text"])
-        search = metadata.get("web_search", False)
-        calls = metadata.get("max_search_calls", 1 if search else 0)
-        allow_shared = metadata.get("shared_search", False)
-        budget_text = metadata.get("research_budget_usd")
-        if "research_budget_usd" in metadata and (not search or not isinstance(budget_text, str) or "max_search_calls" in metadata):
-            raise invalid("Supply one research budget or search-call limit.")
-        research_budget = parse_budget(budget_text)
-        if type(allow_shared) is not bool or (allow_shared and not search):
-            raise invalid("Invalid shared-search candidate metadata.")
-        if (not isinstance(models, list) or not 1 <= len(models) <= 32
-                or any(not isinstance(model, str) or not MODEL_ID.fullmatch(model) for model in models)
-                or type(tokens) is not int or not 1 <= tokens <= 10_000_000
-                or type(output) is not int or not 1 <= output <= 10_000_000
-                or not isinstance(media, list) or not 1 <= len(media) <= 3
-                or any(item not in ("text", "image", "pdf") for item in media) or type(search) is not bool
-                or type(calls) is not int or (not 1 <= calls <= MAX_SEARCH_CALLS if search else "max_search_calls" in metadata)):
-            raise invalid("Invalid candidate metadata.")
-        now = utcnow()
-        data = []
-        for id in dict.fromkeys(models):
-            model = settings.models.get(id)
-            if model is None or not model.routing_allowed:
-                continue
-            availability = settings.configuration_status(model, now)
-            compatible = (set(media) <= set(model.capabilities) and output <= model.max_output
-                          and tokens <= (model.max_input or model.context) and tokens + output <= model.context
-                          and not (settings.require_processor and model.provider == "openrouter" and not model.endpoint))
-            shared = bool(search and allow_shared and shared_research.enabled(settings, model))
-            if search:
-                compatible = (compatible and (shared or research_enabled(settings, model)) and set(media) == {"text"}
-                              and 16 <= output <= SEARCH_MAX_OUTPUT)
-            planned_calls = None
-            if compatible and search and not shared:
-                provider_limit = PROVIDER_SEARCH_LIMITS[model.provider]
-                if research_budget is None and calls > provider_limit:
-                    compatible = False
-                if research_budget is not None:
-                    # Rank with a compact scenario. Admit only against the full
-                    # sustained input, output and search-fee ceiling.
-                    planned_calls = next((limit for limit in range(provider_limit, 0, -1) if
-                        quoted_price(model, research_input_bound(model, limit), output, now, settings, False, limit)[0]
-                        <= research_budget), 1)
-            cost = ranking_cost = None
-            if compatible:
-                price_calls = 0 if shared else planned_calls or calls
-                count_for_price = shared_research.input_limit(model) if shared else research_input_bound(model, price_calls) if search else tokens
-                retrieval = settings.shared_search_budget if shared else Decimal(0)
-                cost = "0" if model.tier == "free" else format(
-                    quoted_price(model, count_for_price, output, now, settings, False, price_calls)[0] + retrieval, "f"
-                )
-                if search:
-                    # A common retrieved-context scenario for comparing rates. This
-                    # includes uncached input, output/reasoning rates and the tool fee.
-                    # Only the full contextual bound may be used for authorization.
-                    scenario_tokens = min(count_for_price, tokens + calls * (8192 if output >= 4096 else 4096))
-                    ranking_cost = format(quoted_price(model, scenario_tokens, output, now, settings, False, price_calls)[0] + retrieval, "f")
-            data.append({"model": id, "provider": model.provider, "availability": availability,
-                         "compatible": compatible, "estimated_cost_usd": cost, "tier": model.tier,
-                         "research": shared_research.capabilities(settings, model) if shared else research_capabilities(settings, model),
-                         **({"planned_search_calls": planned_calls} if planned_calls is not None else {}),
-                         **({"ranking_cost_usd": ranking_cost} if ranking_cost is not None else {}),
-                         **({"provider_route": model.endpoint} if model.provider == "openrouter" else {})})
-        return JSONResponse({"data": data, "currency": "USD",
-                             "basis": "search_context_bound" if search else "caller_token_scenario",
-                             "authorization": False}, headers=HEADERS)
-
     @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
     async def quote(request: Request):
         gateway = request.app.state.gateway
@@ -1076,7 +843,6 @@ def create_app(settings=None, *, transport=None, ledger=None):
             raise invalid("Send the inference Idempotency-Key when requesting a quote.")
         model = select_model(settings, model_id)
         authorize_processor(request, settings, model)
-        authorize_research(request, settings, model, body)
         unavailable = configuration_error(settings, model, utcnow())
         if unavailable is not None:
             raise unavailable
@@ -1111,8 +877,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
                 async def open_stream():
                     async with asyncio.timeout_at(inference.deadline):
                         await inference.open()
-                if not inference.shared:
-                    await connected(request.receive, open_stream)
+                await connected(request.receive, open_stream)
                 return GatewayStream(inference)
             return await connected(request.receive, inference.nonstream)
         except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError, TimeoutError, GatewayError) as exc:

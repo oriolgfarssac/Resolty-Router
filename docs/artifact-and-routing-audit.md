@@ -27,42 +27,7 @@ The Router validates the render, returns bytes and structured source to the auth
 
 ## Exact Auto selection algorithm
 
-The decision is made by the **app**, in `app/api/chat/route.ts` and `lib/ai/routing.ts` (`resolveRoute`). The Router publishes metadata and enforces the selected route and quoted authorization. `lib/ai/capabilities.ts` classifies with deterministic keyword patterns and `lib/ai/artifact-intent.ts` detects requested output files. No classification provider call, embeddings, learned score, or latency estimate is used. Therefore there is no classifier model ID, prompt, inference charge, or model latency to report. Token counting for some quotes is a non-inference provider API call.
-
-1. Normalize case, Unicode accents, courtesy prefixes, and simple corrections. With no explicit task category, transform or writing cues resolve to writing, then code cues resolve to coding, then analysis cues resolve to analysis, else general. Web capability implies research. On certain follow-up prefixes, inspect the latest six loaded history entries, take the most recent user text as inherited topic when allowed, and use the latest assistant model as a continuity preference. Artifact follow-ups also read the latest linked generated artifact in the same conversation and resolve a named source format before choosing the newest match. History otherwise affects prompt construction, token count and cost.
-2. A task is demanding when a coding topic matches advanced/debug/stack patterns, an analysis topic matches advanced patterns, a writing topic matches professional proposal/report, legal brief, or grant proposal patterns, or a comparison/evaluation combines its keyword with a justification/recommendation/calculation/trade-off cue. A leading text transform suppresses the general demanding flag. File mode sets it explicitly. There is no prompt-length score or numeric complexity threshold. Image/PDF input requirements are hard filters. File mode requires a paid candidate with live catalog `document_generation`. Workspaces can restrict model IDs, disable models or deny paid usage. The catalog accepts `operational`, `metadata_accessible` and `unverified`; a free route also needs a verified-zero or unverified pricing flag, with the Router verifying the pin before execution. Explicit image generation and live web requests remain blocked when their feature is unavailable. The fixed photo lookup does not enable web research.
-3. Rank compatible candidates provisionally. If the provisional winner is free, the existing paid quote pass is skipped. When the provisional winner is paid, get FX and quote eligible paid candidates in parallel, or the single manual choice. Consider the workspace's balance, workspace monthly allowance and member allowance both in the preflight USD header and app EUR authorization. The reserve must fit each applicable bound. The final pass includes verified quote candidates that fit plus eligible free models. Before dispatch, wallet admission rechecks funding and history. One changed-history response allows one fresh quote for the same selected model. A quote consuming at least 80% of effective funds can require explicit confirmation. No alternative provider dispatch is made after an ambiguous failure.
-4. Sort lexicographically by `(quality tier, continuity, reserved EUR cost, preference index)`, all ascending. For the common non-web case, a demanding task's specialist has tier **0**; any free model or specialist otherwise has tier **1**; other paid models have tier **2**. The preserved web branch uses tier **1** only for demanding nonspecialists, and **0** otherwise. Continuity prefers an exact previous model within the same quality tier. Cost is zero for free and the signed quote reserve for paid, `Infinity` before a paid quote is present. Preference is the zero-based index of the first matching ID in the list or list length when absent. Full ties retain input order. These are ordered criteria, with no additive weights. If the candidate is manual, membership in the compatible list decides without ranking and the app shows no Auto rationale.
-
-| Category | Paid specialist order |
-| --- | --- |
-| General | GPT‑6.2 Sol, DeepSeek V4 Flash |
-| Writing | Claude Sonnet 5.5, Claude Haiku 5.5 |
-| Coding | DeepSeek V4 Flash, GPT‑6.2 Astra, Qwen 3.8 Flash |
-| Research | DeepSeek V4.1 Flash, DeepSeek V4 Flash, Claude Sonnet 5.5, DeepSeek V4 Pro 0813 |
-| Analysis | GPT‑6.2 Astra, Claude Sonnet 5.5, DeepSeek V4 Flash |
-
-For image input, Gemini 3.8 Flash and Llama 4 Scout are prepended to the paid specialist list and the free preference is Nemotron Super VL then Gemma. PDF, coding or analysis prefer ERNIE then Nemotron Lightning among free candidates. Other tasks prefer Lightning then ERNIE. Demanding or web tasks place the paid preference before the free preference. Other tasks reverse the preference list. This list is the final tie breaker, after quality tier, continuity and cost. No live quality benchmarking, provider latency, or probed source quality is part of the score. Quotes influence affordability and cost ordering. They do not measure semantic fit.
-
-```mermaid
-flowchart TD
-  A[Read request and workspace policy] --> B[Classify task and resolve prior artifact]
-  B --> C[Filter Router catalog by capability and permission]
-  C --> D{Manual or provisional Auto result}
-  D -->|Free| E[Use compatible free candidates]
-  D -->|Paid| F[Quote eligible paid models and check allowances]
-  F --> G[Rank funded and free candidates]
-  E --> G
-  G --> H{Compatible result and authorization}
-  H -->|Unavailable| I[Return capability or funding error]
-  H -->|Available| J[Reserve and dispatch the selected payload]
-  J --> K{File requested}
-  K -->|Yes| L[Tool result then render and verify file]
-  L --> M[Store and link file while settling usage]
-  K -->|No| N[Stream reply and settle usage]
-```
-
-For a separate routing improvement, log a structured decision record with candidate exclusions, resolved capability, reason code, quote ceiling and the winning comparison. Evaluate it against a corpus of multilingual explicit requests, reference follow-ups, descriptions, outlines and manual overrides before changing ranking. Model quality and observed latency could be measured offline and introduced as explainable inputs. An AI classifier or paid browsing would require a separately defined budget and evidence that it outperforms the current rules.
+Removed on 2026-12-12. Resolty chat is manual-only: the user selects one model and the App sends it unchanged. Auto selection and web search will be redesigned separately.
 
 ## API contract and release checks
 

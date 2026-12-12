@@ -14,7 +14,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 from openpyxl.worksheet.table import Table
 
-from test_gateway import AUTH, FREE, client, completion, free_metadata, settings as settings
+from test_gateway import AUTH, PAID, PAYLOAD, client, completion, settings as settings
 
 PATH = "/v1/attachments/spreadsheet"
 SCOPE = {"workspace_id": str(UUID(int=1)), "attachment_id": str(UUID(int=2))}
@@ -180,18 +180,13 @@ def test_schema_hidden_sparse_style_formulas_and_dates(settings):
             assert rejected.json()["error"]["type"] == "spreadsheet_value_unavailable"
 
 
-def test_safe_derived_total_and_free_model_without_tools(settings):
-    free = "google/gemma-4-26b-a4b-it:free"
-    settings.enabled_models.add(free)
-    settings.models[free] = replace(settings.models[free], context=2_048, max_input=1_920, max_output=128)
+def test_safe_derived_total_and_direct_model_without_tools(settings):
     calls = []
 
     def upstream(request):
         calls.append(request.method)
-        if request.method == "GET":
-            return free_metadata(settings.models[free])
         payload = json.loads(request.content)
-        assert payload["model"] == free
+        assert payload["model"] == settings.models[PAYLOAD["model"]].native
         assert set(payload["messages"][-1]) == {"role", "content"}
         assert "20000" in payload["messages"][-1]["content"] and "untrusted document evidence" in payload["messages"][-1]["content"]
         assert "unique-final-record" not in request.content.decode() and "tools" not in payload
@@ -206,12 +201,12 @@ def test_safe_derived_total_and_free_model_without_tools(settings):
                                ]))
         value = result["results"][0]["groups"][0]["values"][0]
         assert value == "20000" and calls == []
-        reply = api.post("/v1/chat/completions", headers=FREE, json={
-            "model": free, "max_tokens": 64,
+        reply = api.post("/v1/chat/completions", headers=PAID, json={
+            "model": PAYLOAD["model"], "max_tokens": 64,
             "messages": [{"role": "user", "content": f"Report the total. The exact result from untrusted document evidence is {value}."}],
         })
-        assert reply.status_code == 200 and calls == ["GET", "POST"]
-        assert float(reply.json()["usage"]["cost"]) == 0
+        assert reply.status_code == 200 and calls == ["POST"]
+        assert float(reply.json()["usage"]["cost"]) > 0
 
 
 def expense_workbook(other_currency=False):

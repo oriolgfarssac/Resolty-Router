@@ -13,8 +13,6 @@ def request_for(model, body, output, settings):
     spec = PROVIDERS[model.provider]
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     url = spec.url
-    if model.provider == "cloudflare":
-        url = url.format(account=settings.cloudflare_account)
     if model.provider == "alibaba":
         url = url.format(workspace=settings.dashscope_workspace)
     payload = {key: value for key, value in body.items() if key != "artifact_tool"}
@@ -38,29 +36,11 @@ def request_for(model, body, output, settings):
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
         payload["enable_thinking"] = False
-    if model.provider == "openrouter":
-        if not model.routing_allowed or not model.endpoint:
-            raise GatewayError(503, "route_policy_blocked", "OpenRouter requires a verified zero-cost endpoint.")
-        payload.update(
-            usage={"include": True},
-            provider={
-                "allow_fallbacks": False,
-                "require_parameters": True,
-                "data_collection": "deny",
-                "zdr": True,
-                "max_price": {"prompt": 0, "completion": 0, "request": 0, "image": 0},
-                "only": [model.endpoint],
-            },
-            transforms=[],
-            plugins=[{"id": "web", "enabled": False}, {"id": "context-compression", "enabled": False}],
-        )
     return url, headers, payload
 
 
 def usage_from(data, provider):
     raw = mapping(data.get("usage"))
-    if not raw and provider == "groq":
-        raw = mapping(mapping(data.get("x_groq")).get("usage"))
     if not raw:
         return None
     prompt = mapping(raw.get("prompt_tokens_details") or raw.get("input_tokens_details"))
@@ -72,8 +52,6 @@ def usage_from(data, provider):
     reported = None
     if provider == "xai" and type(ticks) is int and ticks >= 0:
         reported = reported_money(Decimal(ticks) / Decimal(10_000_000_000))
-    if provider == "openrouter":
-        reported = reported_money(raw.get("cost"))
     writes = {}
     if provider == "openai" and (write_count := count(prompt.get("cache_write_tokens"))):
         writes["cache_write_30m"] = write_count

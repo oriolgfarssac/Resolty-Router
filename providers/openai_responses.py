@@ -4,7 +4,6 @@ from artifact_tools import tool_schema
 from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
-from research import CITATION_POOL, MAX_CITATIONS, citation, public_url, search_instructions, search_limit
 
 SOL_MODEL = "openai/gpt-6.2-sol"
 RESPONSES_MODELS = {SOL_MODEL: "gpt-6.2-sol", "openai/gpt-6.2-astra": "gpt-6.2-astra"}
@@ -66,16 +65,6 @@ def request_for(model, body, output, settings):
     if name := body.get("artifact_tool"):
         payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
                        tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
-    if body.get("web_search"):
-        payload["tools"] = [{"type": "web_search", "search_context_size": "medium" if output >= 4096 else "low",
-                             "external_web_access": True,
-                             "return_token_budget": "default"}, *payload.get("tools", [])]
-        payload.update(max_tool_calls=search_limit(body), include=["web_search_call.action.sources"],
-                       tool_choice="auto" if name else {"type": "web_search"}, parallel_tool_calls=False,
-                       instructions=search_instructions(search_limit(body)))
-        if name:
-            payload["instructions"] += (f" After successful research, give a short answer with native citations, then use {name} "
-                                        "once to create the file. The application adds its source list.")
     return URL, headers, payload
 
 
@@ -118,44 +107,7 @@ def usage_from(response):
         total=count(raw.get("total_tokens")), writes=writes,
         missing_dimensions=cached is None or write is None or write != sum(writes.values())
         or response.get("service_tier") not in (None, "default"),
-        search_requests=count(mapping(mapping(response.get("tool_usage")).get("web_search")).get("num_requests")),
     )
-
-
-def search_citations(response):
-    output = response.get("output") or []
-    sources = {}
-    for item in output:
-        if item.get("type") == "web_search_call" and item.get("status") == "completed":
-            for source in (mapping(item.get("action")).get("sources") or [])[:CITATION_POOL]:
-                source = mapping(source)
-                if url := public_url(source.get("url")):
-                    sources[url] = source
-
-    citations = {}
-    offset = 0
-    for item in output:
-        if item.get("type") != "message":
-            continue
-        for part in item.get("content") or []:
-            if part.get("type") != "output_text":
-                continue
-            length = len(part.get("text") or "")
-            for annotation in (part.get("annotations") or [])[:CITATION_POOL]:
-                if annotation.get("type") != "url_citation":
-                    continue
-                url = public_url(annotation.get("url"))
-                if url not in sources or url in citations:
-                    continue
-                start, end = annotation.get("start_index"), annotation.get("end_index")
-                location = {"start": offset + start, "end": offset + end} if (
-                    type(start) is int and type(end) is int and 0 <= start <= end <= length
-                ) else None
-                citations[url] = citation("openai", annotation, sources[url], location)
-                if len(citations) == MAX_CITATIONS:
-                    return list(citations.values())
-            offset += length
-    return list(citations.values())
 
 
 def finish_reason(response):
@@ -197,10 +149,6 @@ async def stream(response, _):
         kind = data.get("type")
         if kind == "response.created":
             yield Event({**identity(data["response"]), "choices": [choice("delta", {"role": "assistant"})]})
-        elif kind == "response.web_search_call.searching":
-            yield Event(search_progress="searching")
-        elif kind == "response.web_search_call.completed":
-            yield Event(search_progress="preparing_answer")
         elif kind in {"response.output_text.delta", "response.refusal.delta"}:
             field = "content" if kind == "response.output_text.delta" else "refusal"
             yield Event({"choices": [choice("delta", {field: data["delta"]})]})
@@ -209,12 +157,12 @@ async def stream(response, _):
             calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
                      if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result), tool_calls=calls, usage_final=True, citations=search_citations(result))
+                        usage_from(result), tool_calls=calls, usage_final=True)
             yield Event(terminal=True)
             return
         elif kind == "response.failed":
             result = mapping(data.get("response"))
-            yield Event(identity(result), usage_from(result), usage_final=True, citations=search_citations(result))
+            yield Event(identity(result), usage_from(result), usage_final=True)
             raise ValueError("OpenAI response failed")
         elif kind == "error":
             raise ValueError("OpenAI response failed")

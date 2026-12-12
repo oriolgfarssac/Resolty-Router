@@ -32,7 +32,6 @@ class Usage:
     writes: dict[str, int] = field(default_factory=dict)
     reported_cost: Decimal | None = None
     missing_dimensions: bool = False
-    search_requests: int | None = None
 
     @property
     def valid(self):
