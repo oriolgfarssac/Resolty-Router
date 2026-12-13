@@ -171,3 +171,50 @@ def test_public_names_keep_supported_extensions_only():
     assert generated_files.public_name("..pdf") == "file.pdf"
     assert generated_files.artifact("data.csv", b"\xff\xfe") is None
     assert generated_files.artifact("data.csv", "a,b\n1,2\n".encode())["mime"] == "text/csv"
+
+
+def activities(frames):
+    return [part["activity"] for part in frames if "activity" in part]
+
+
+def test_the_status_names_the_file_format_the_sandbox_code_is_writing(settings, monkeypatch):
+    claude = [
+        {"type": "message_start", "message": {"id": "msg", "model": "claude-sonnet-5-5",
+                                              "usage": {"input_tokens": 9000, "output_tokens": 0}}},
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": ""}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_start", "index": 1, "content_block": {"type": "server_tool_use", "id": "srv",
+                                                                       "name": "bash_code_execution", "input": {}}},
+        {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta",
+                                                              "partial_json": "{\"command\": \"python make.py && cp rain.p"}},
+        {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta",
+                                                              "partial_json": "ptx $OUTPUT_DIR/\"}"}},
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "Done."}},
+        {"type": "content_block_stop", "index": 2},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"input_tokens": 9000, "output_tokens": 200}},
+        {"type": "message_stop"},
+    ]
+    _, _, _, frames, _ = run(settings, monkeypatch, "anthropic/claude-sonnet-5.5", claude, {})
+    assert activities(frames) == [{"state": "thinking"}, {"state": "creating_file"},
+                                  {"state": "creating_file", "format": "pptx"}]
+
+    gpt = [
+        {"type": "response.created", "response": {"id": "resp", "model": "gpt-6.2-sol"}},
+        {"type": "response.output_item.added", "output_index": 0, "item": {"type": "reasoning", "id": "rs"}},
+        {"type": "response.output_item.added", "output_index": 1,
+         "item": {"type": "code_interpreter_call", "id": "ci", "container_id": "cntr_1"}},
+        {"type": "response.code_interpreter_call_code.delta", "output_index": 1,
+         "delta": "import matplotlib; plt.savefig('chart.png'); report.save('/mnt/data/q4.pdf')"},
+        *openai_reply([], calls=()),
+    ]
+    _, _, _, frames, _ = run(settings, monkeypatch, "openai/gpt-6.2-sol", gpt, {})
+    # A chart saved for the report does not hide that the user receives a PDF.
+    assert activities(frames) == [{"state": "thinking"}, {"state": "creating_file"},
+                                  {"state": "creating_file", "format": "pdf"}]
+
+
+def test_the_reported_format_prefers_what_the_user_receives():
+    assert generated_files.code_format("df.to_excel('totals.xlsx'); open('notes.txt')") == "xlsx"
+    assert generated_files.code_format("print('no files')") is None

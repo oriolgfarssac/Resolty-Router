@@ -156,6 +156,7 @@ class Inference:
         self.resumes = 0
         self.earlier_usage = None
         self.text_length = 0
+        self.activity = None
 
     @property
     def info(self):
@@ -256,6 +257,24 @@ class Inference:
             self.file_refs += event.files or []
             self.containers.update(event.containers or [])
         return self.observe_search(event.search)
+
+    def activity_update(self, event):
+        """The model's current activity for the App's status line, when it changed."""
+        activity = event.activity
+        if activity and activity.get("state") == "creating_file" and not self.files:
+            activity = None
+        if activity is None and any(isinstance((choice.get("delta") or {}).get("reasoning"), str)
+                                    and choice["delta"]["reasoning"] for choice in (event.payload or {}).get("choices") or []):
+            activity = {"state": "thinking"}
+        if activity is None:
+            if any((choice.get("delta") or {}).get("content") for choice in (event.payload or {}).get("choices") or []):
+                self.activity = None
+            return None
+        activity = {"state": activity["state"], **({"format": activity["format"]} if activity.get("format") else {})}
+        if activity == self.activity:
+            return None
+        self.activity = activity
+        return activity
 
     def observe_search(self, update):
         """Apply a provider search update. Returns True when the public progress changed."""
@@ -402,6 +421,9 @@ class Inference:
                     break
                 if progressed:
                     yield frame({**self.info, "research": self.evidence.public()})
+                activity = self.activity_update(event)
+                if activity:
+                    yield frame({**self.info, "activity": activity})
                 if event.terminal:
                     if event.paused:
                         async with asyncio.timeout_at(self.deadline):

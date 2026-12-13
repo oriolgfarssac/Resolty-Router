@@ -7,6 +7,8 @@ from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
 
 COUNT_FIELDS = ("model", "messages", "system", "tools", "tool_choice")
+# Server tools that run code in the sandbox (code_execution_20250825 and later).
+CODE_TOOLS = {"bash_code_execution", "text_editor_code_execution", "code_execution"}
 
 FINISH = {
     "end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length",
@@ -186,6 +188,8 @@ async def stream(response, _, offset=0):
     content, partial = {}, {}
     container = None
     stop = None
+    # Code the model is running, by block, to tell which file format it is writing.
+    code, written = {}, None
     async for raw in sse_data(response):
         data = read_json(raw)
         kind = data.get("type")
@@ -198,6 +202,17 @@ async def stream(response, _, offset=0):
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
             keep(content, partial, data.get("index"), kind, delta)
+            if kind == "content_block_start" and delta.get("type") in {"thinking", "redacted_thinking"}:
+                yield Event(activity={"state": "thinking"})
+            elif kind == "content_block_start" and delta.get("type") == "server_tool_use" and delta.get("name") in CODE_TOOLS:
+                code[data.get("index")] = ""
+                yield Event(activity={"state": "creating_file", "format": written})
+            elif delta.get("type") == "input_json_delta" and data.get("index") in code:
+                code[data["index"]] += delta.get("partial_json", "")
+                found = generated_files.code_format(code[data["index"]])
+                if found and found != written:
+                    written = found
+                    yield Event(activity={"state": "creating_file", "format": written})
             if kind == "content_block_start" and delta.get("type") == "server_tool_use" and delta.get("name") == "web_search":
                 yield Event(search={"searching": True})
             elif kind == "content_block_start" and delta.get("type") == "bash_code_execution_tool_result":

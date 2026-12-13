@@ -37,6 +37,16 @@ WHERE = {"openai": "Save it under /mnt/data and link it once in your reply as [n
 ANTHROPIC_SKILLS = ("pptx", "xlsx", "docx", "pdf")
 
 
+# Formats in the order that names what the user receives: a chart image saved for a deck is still a deck.
+FORMAT_ORDER = ("pptx", "xlsx", "docx", "pdf", "csv", "txt", "png")
+
+
+def code_format(code):
+    """The file format the sandbox code is writing, from the extensions it names, or None."""
+    found = set(re.findall(r"\.(pptx|xlsx|docx|pdf|csv|txt|png)\b", code.lower())) if isinstance(code, str) else set()
+    return next((kind for kind in FORMAT_ORDER if kind in found), None)
+
+
 def supported(model):
     return model.file_creation
 

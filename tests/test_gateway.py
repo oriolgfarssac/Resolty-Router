@@ -1196,8 +1196,14 @@ def test_native_sse_events(settings, monkeypatch, model_id, sse, expected_cost):
         response = api.post("/v1/chat/completions", headers=quote_headers(get_quote(api, body)), json=body)
         assert response.status_code == 200, response.text
         data = events(response)
-        choices = [choice for event in data for choice in event["choices"]]
+        choices = [choice for event in data for choice in event.get("choices", [])]
         assert any(choice["delta"].get("reasoning") == "thought" for choice in choices)
+        # Reasoning is reported once as the model's activity, before the answer.
+        activities = [index for index, event in enumerate(data) if "activity" in event]
+        assert [data[index]["activity"] for index in activities] == [{"state": "thinking"}]
+        answer = next(index for index, event in enumerate(data) if any(
+            choice["delta"].get("content") == "answer" for choice in event.get("choices", [])))
+        assert activities[0] < answer
         assert any(choice["delta"].get("content") == "answer" for choice in choices)
         assert any(choice["finish_reason"] == "stop" for choice in choices)
         assert data[-1]["usage"]["completion_tokens"] == 7

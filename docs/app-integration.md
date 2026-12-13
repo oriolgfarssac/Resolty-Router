@@ -121,6 +121,17 @@ After the provider stream ends, the Router saves the usage and copies up to thre
 
 Retention: Anthropic code execution and Files API data are not eligible for zero data retention. Container data is kept up to 30 days, and created files until the Router deletes them. OpenAI discards a container after 20 idle minutes, and the Router deletes it right away.
 
+## Activity records
+
+While the model works before or between text, the stream carries `{"activity": {"state": ...}}` records, sent only when the state changes:
+
+| State | Source |
+| --- | --- |
+| `thinking` | Reasoning in the provider stream: Claude thinking blocks, OpenAI reasoning items, Gemini thoughts, DeepSeek reasoning text |
+| `creating_file` | The model starts running sandbox code (only when the quote reserved the sandbox). `format` (`pptx`, `xlsx`, `docx`, `pdf`, `csv`, `txt`, `png`) appears once the code names the file it writes; a deck or report wins over the chart images it embeds |
+
+Web search keeps its own `research` records. Text deltas end the current activity.
+
 ## Long turns and limits
 
 The Router imposes no output or context limit of its own. Each request's `max_tokens` is checked against the model's published maximum output, and the prompt against its context window. Reasoning, search and code execution all count toward the requested output, so the App sizes `max_tokens` with room for them.

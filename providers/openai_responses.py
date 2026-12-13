@@ -197,6 +197,8 @@ def complete(response, model):
 
 
 async def stream(response, model):
+    # Code the model is running, by output item, to tell which file format it is writing.
+    code, written = {}, None
     async for raw in sse_data(response):
         if raw == "[DONE]":
             return
@@ -206,6 +208,17 @@ async def stream(response, model):
             yield Event({**identity(data["response"]), "choices": [choice("delta", {"role": "assistant"})]})
         elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "web_search_call":
             yield Event(search={"searching": True})
+        elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "reasoning":
+            yield Event(activity={"state": "thinking"})
+        elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "code_interpreter_call":
+            code[data.get("output_index")] = ""
+            yield Event(activity={"state": "creating_file", "format": written})
+        elif kind == "response.code_interpreter_call_code.delta" and data.get("output_index") in code:
+            code[data["output_index"]] += data.get("delta") or ""
+            found = generated_files.code_format(code[data["output_index"]])
+            if found and found != written:
+                written = found
+                yield Event(activity={"state": "creating_file", "format": written})
         elif kind in {"response.output_text.delta", "response.refusal.delta"}:
             field = "content" if kind == "response.output_text.delta" else "refusal"
             yield Event({"choices": [choice("delta", {field: data["delta"]})]})
