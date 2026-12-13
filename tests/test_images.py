@@ -76,7 +76,7 @@ def test_image_mode_sends_only_the_image_tool_and_bills_the_reported_image_token
     payload = sent[0]
     assert payload["tools"] == [{"type": "image_generation", "model": "gpt-image-2", "quality": "medium", "size": "auto",
                                  "output_format": "webp", "output_compression": 90, "partial_images": 0}]
-    assert payload["tool_choice"] == {"type": "image_generation"} and payload["max_tool_calls"] == 3
+    assert payload["tool_choice"] == "auto" and payload["max_tool_calls"] == 3
     assert payload["instructions"] == generated_images.INSTRUCTIONS
 
     frames = events(response)

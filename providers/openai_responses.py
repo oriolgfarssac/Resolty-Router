@@ -66,8 +66,8 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
     if explicit_cache(model):
         payload["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
     if images:
-        # Image mode: only the image tool, limited to the quoted number of images.
-        payload.update(tools=[generated_images.tool()], tool_choice={"type": "image_generation"},
+        # Image mode: only the image tool, limited to the quoted number of images. The model decides whether to use it.
+        payload.update(tools=[generated_images.tool()], tool_choice="auto",
                        max_tool_calls=images, instructions=generated_images.INSTRUCTIONS)
         return URL, headers, payload
     tools = []

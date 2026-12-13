@@ -1,7 +1,8 @@
 """Images the model creates with its provider's own image tool (OpenAI's Responses `image_generation`).
 
-The App turns this on per message ("Create image"). The reply then has only the image tool, limited to
-the number of images the caller's budget covers. Each image is billed from the provider's reported
+The App turns this on for a message that asks for an image, or to change an attached one. The reply then
+offers only the image tool, limited to the number of images the caller's budget covers, and the model
+decides whether to use it. Each image is billed from the provider's reported
 `tool_usage.image_gen` tokens at the image model's published rates, and sent to the App as a file.
 """
 
@@ -28,10 +29,11 @@ OUTPUT_BOUND = 8_000
 # Each image call returns to the model, which reads the call's result before writing its reply.
 RESULT_TOKENS = 2_000
 
-INSTRUCTIONS = ("The user turned on image creation for this message. Create the image they describe with the "
-                "image generation tool; when they attached an image and ask to change it, edit that image. "
-                "Create more than one image only when they ask for several. The images are attached to your "
-                "reply, so describe them in a sentence or two and do not include links or image data.")
+INSTRUCTIONS = ("You can create images with the image generation tool. When the user asks for an image, create it; "
+                "when they attached an image and ask to change it, edit that image. If they are not asking for an "
+                "image, answer normally without the tool. Create more than one image only when they ask for several. "
+                "Images are attached to your reply, so describe them in a sentence or two and do not include links "
+                "or image data.")
 
 
 def supported(model):
