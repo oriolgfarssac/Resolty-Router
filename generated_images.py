@@ -43,12 +43,14 @@ INSTRUCTIONS = ("You can create images with the image generation tool. When the 
                 "or image data.")
 
 
-# Google's image model for Gemini chats. Its default output is a 1K image (1,120 image tokens at $30 per 1M).
-GOOGLE_MODEL = "gemini-nano-banana-3"
-# Reservation bounds for one Google reply: image tokens per image, and text plus thinking tokens. A reply
-# that costs more than its hold settles through reconciliation.
+# Google's image model for Gemini chats: Nano Banana 2 Lite, 1K images only (1,120 image tokens at $30 per 1M),
+# input $0.25 and text and thinking $1.50 per 1M. It accepts text, images, video and PDF and writes at most
+# 4,096 output tokens.
+GOOGLE_MODEL = "gemini-3.1-flash-lite-image"
+# Reservation bounds for one Google reply: image tokens per image, and text plus thinking tokens (the model's
+# whole output limit). A reply that costs more than its hold settles through reconciliation.
 GOOGLE_IMAGE_TOKENS = 2_000
-GOOGLE_TEXT_BOUND = 8_000
+GOOGLE_TEXT_BOUND = 4_096
 # Pixel limit for a provider image the Router converts, well above Google's 4K output.
 MAX_PIXELS = 4096 * 4096
 

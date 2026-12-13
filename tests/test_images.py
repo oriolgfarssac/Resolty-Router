@@ -195,7 +195,7 @@ GOOGLE_USAGE = {"promptTokenCount": 30, "candidatesTokenCount": 1140, "thoughtsT
                 "candidatesTokensDetails": [{"modality": "TEXT", "tokenCount": 20}, {"modality": "IMAGE", "tokenCount": 1120}]}
 
 
-def google_images(images, usage=GOOGLE_USAGE, text="Here is a red circle.", model="gemini-nano-banana-3"):
+def google_images(images, usage=GOOGLE_USAGE, text="Here is a red circle.", model="gemini-3.1-flash-lite-image"):
     parts = [{"inlineData": {"mimeType": mime, "data": base64.b64encode(data).decode()}} for data, mime in images]
     return [{"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}], "modelVersion": model, "responseId": "g1"},
             {"candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}],
@@ -229,7 +229,7 @@ def test_gemini_image_requests_go_to_googles_image_model_and_bill_its_reported_t
     quote, sent, response, receipt = run_google(settings, monkeypatch, google_images([(png(), "image/png")]))
     assert response.status_code == 200
     path, payload = sent[0]
-    assert path.endswith("/models/gemini-nano-banana-3:streamGenerateContent")
+    assert path.endswith("/models/gemini-3.1-flash-lite-image:streamGenerateContent")
     # The documented minimum: the latest user message and text plus image output, nothing else.
     assert payload == {"contents": [{"role": "user", "parts": [{"text": "Draw a red circle."}]}],
                        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
@@ -240,8 +240,8 @@ def test_gemini_image_requests_go_to_googles_image_model_and_bill_its_reported_t
     [artifact] = [part["artifact"] for part in frames if "artifact" in part]
     content = base64.b64decode(artifact["base64"])
     assert artifact["name"] == "generated-image.webp" and artifact["mime"] == "image/webp" and content[8:12] == b"WEBP"
-    # 30 input at $1.50, 20 text and 100 thinking at $7.50, 1,120 image tokens at $30, per million.
-    expected = (30 * Decimal("1.50") + 120 * Decimal("7.50") + 1120 * Decimal("30.00")) / 1_000_000
+    # 30 input at $0.25, 20 text and 100 thinking at $1.50, 1,120 image tokens at $30, per million.
+    expected = (30 * Decimal("0.25") + 120 * Decimal("1.50") + 1120 * Decimal("30.00")) / 1_000_000
     assert receipt["billing_status"] == "actual" and Decimal(receipt["total_cost"]) == expected
     assert receipt["images"] == 1 and Decimal(receipt["image_cost_usd"]) == expected
     assert Decimal(receipt["total_cost"]) <= Decimal(quote["max_cost_usd"])
@@ -260,7 +260,7 @@ def test_a_text_only_google_reply_bills_text_at_the_image_models_rates(settings,
              "candidatesTokensDetails": [{"modality": "TEXT", "tokenCount": 40}]}
     _, _, response, receipt = run_google(settings, monkeypatch, google_images([], usage=usage))
     assert not [part for part in events(response) if "artifact" in part]
-    assert Decimal(receipt["total_cost"]) == (30 * Decimal("1.50") + 40 * Decimal("7.50")) / 1_000_000
+    assert Decimal(receipt["total_cost"]) == (30 * Decimal("0.25") + 40 * Decimal("1.50")) / 1_000_000
 
 
 def test_a_google_reply_from_another_model_is_refused(settings, monkeypatch):
