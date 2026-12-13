@@ -30,10 +30,7 @@ def input_part(part):
 
 def request_for(model, body, output, settings, searches=0, files=False, paused=None):
     headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
-    # Automatic prompt caching (5-minute TTL). Each server tool step (search, code execution) and the
-    # next turn of a conversation re-read the earlier context at the cache-read price instead of in full.
-    payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": [],
-               "cache_control": {"type": "ephemeral"}}
+    payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
     system = []
     for message in body["messages"]:
         role, content = message["role"], message["content"]
@@ -95,10 +92,7 @@ def usage_from(raw):
         "cache_write_5m": count(detail.get("ephemeral_5m_input_tokens")) or 0,
         "cache_write_1h": count(detail.get("ephemeral_1h_input_tokens")) or 0,
     }
-    if write and not detail:
-        # The Router only requests the 5-minute TTL, and server tools add only 5-minute writes.
-        writes["cache_write_5m"] = write
-    # A breakdown that disagrees with the total needs reconciliation.
+    # This adapter never supplies cache_control. A nonzero write with an unknown TTL needs reconciliation.
     return Usage(
         input=ordinary + (cached or 0) + write if ordinary is not None else None,
         output=count(raw.get("output_tokens")), cached=cached, writes=writes,

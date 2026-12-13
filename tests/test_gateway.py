@@ -1062,7 +1062,6 @@ def test_provider_request_contracts(settings, provider, host, cap):
     assert any(f"{provider}-server-key" in value for value in headers.values())
     if provider == "anthropic":
         assert payload["system"] == "instructions" and payload["messages"] == PAYLOAD["messages"]
-        assert payload["cache_control"] == {"type": "ephemeral"}
     if provider == "google":
         assert url.endswith(":streamGenerateContent?alt=sse")
         assert payload["systemInstruction"]["parts"][0]["text"] == "instructions"
@@ -1078,20 +1077,6 @@ def test_native_usage_normalization_and_price_rules(settings):
     model = settings.models["anthropic/claude-haiku-5.5"]
     assert raw.input == 15 and raw.output == 5
     assert price_usage(model, raw, now, now, settings)[1] == Decimal("0.000003855")
-    # The PDF reply audited on 2026-12-13: five Sonnet 5.5 passes billed 108,185 uncached input tokens ($0.30286).
-    # Cached, each pass writes only its new context and re-reads the rest at $0.10 per million.
-    sonnet = settings.models["anthropic/claude-sonnet-5.5"]
-    passes = [(7724, 0), (19920, 7724), (26152, 19920), (26505, 26152), (27884, 26505)]
-    cached = sum(read for _, read in passes)
-    written = sum(total - read for total, read in passes)
-    reply = anthropic.usage_from({"input_tokens": 0, "cache_read_input_tokens": cached, "cache_creation_input_tokens": written,
-                                  "cache_creation": {"ephemeral_5m_input_tokens": written, "ephemeral_1h_input_tokens": 0},
-                                  "output_tokens": 7649, "server_tool_use": {"web_search_requests": 1}})
-    assert reply.input == 108185 and not reply.missing_dimensions
-    assert price_usage(sonnet, reply, now, now, settings)[1] == Decimal("0.1642301")
-    # A write total without a TTL breakdown is the 5-minute TTL the Router requests, not an unpriced reply.
-    undetailed = anthropic.usage_from({"input_tokens": 100, "cache_creation_input_tokens": 50, "output_tokens": 1})
-    assert not undetailed.missing_dimensions and undetailed.writes["cache_write_5m"] == 50
     gemini = google.usage_from({
         "promptTokenCount": 12, "candidatesTokenCount": 4, "thoughtsTokenCount": 5,
         "cachedContentTokenCount": 3, "totalTokenCount": 21,
