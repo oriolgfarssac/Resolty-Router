@@ -218,3 +218,54 @@ def test_the_status_names_the_file_format_the_sandbox_code_is_writing(settings, 
 def test_the_reported_format_prefers_what_the_user_receives():
     assert generated_files.code_format("df.to_excel('totals.xlsx'); open('notes.txt')") == "xlsx"
     assert generated_files.code_format("print('no files')") is None
+
+
+def test_a_file_the_model_did_not_link_is_found_in_its_container(settings, monkeypatch):
+    files = {
+        "/v1/containers/cntr_1/files": (200, {"object": "list", "data": [
+            {"id": "cfile_chart", "path": "/mnt/data/chart.png", "source": "assistant"},
+            {"id": "cfile_in", "path": "/mnt/data/upload.pdf", "source": "user"},
+            {"id": "cfile_deck", "path": "/mnt/data/Rain Deck.pptx", "source": "assistant"},
+        ]}),
+        "/v1/containers/cntr_1/files/cfile_deck/content": (200, PPTX),
+        "/v1/containers/cntr_1/files/cfile_chart/content": (200, b"\x89PNG\r\n\x1a\n" + b"x" * 20),
+    }
+    _, _, deleted, frames, receipt = run(settings, monkeypatch, "openai/gpt-6.2-sol", openai_reply([]), files)
+    # The deck comes first; the user's own upload is never returned as a created file.
+    assert [part["artifact"]["name"] for part in frames if "artifact" in part] == ["rain-deck.pptx", "chart.png"]
+    assert deleted == ["/v1/containers/cntr_1"]
+    assert receipt["artifact_count"] == 2
+
+
+def test_files_created_before_an_interrupted_reply_are_still_delivered(settings, monkeypatch):
+    interrupted = [
+        {"type": "response.created", "response": {"id": "resp", "model": "gpt-6.2-sol"}},
+        {"type": "response.output_item.added", "output_index": 0,
+         "item": {"type": "code_interpreter_call", "id": "ci", "container_id": "cntr_1"}},
+        {"type": "response.output_text.delta", "delta": "Here is your deck: [deck](sandbox:/mnt/data/deck.pptx)"},
+    ]
+    files = {"/v1/containers/cntr_1/files": (200, {"data": [{"id": "cfile_deck", "path": "/mnt/data/deck.pptx",
+                                                              "source": "assistant"}]}),
+             "/v1/containers/cntr_1/files/cfile_deck/content": (200, PPTX)}
+    _, _, deleted, frames, receipt = run(settings, monkeypatch, "openai/gpt-6.2-sol", interrupted, files)
+    error = next(index for index, part in enumerate(frames) if "error" in part)
+    artifact = next(index for index, part in enumerate(frames) if "artifact" in part)
+    assert error < artifact and frames[artifact]["artifact"]["name"] == "deck.pptx"
+    assert deleted == ["/v1/containers/cntr_1"]
+    assert receipt["execution_status"] == "failed" and receipt["artifact_count"] == 1
+
+    claude = [
+        {"type": "message_start", "message": {"id": "msg", "model": "claude-sonnet-5-5",
+                                              "usage": {"input_tokens": 9000, "output_tokens": 0}}},
+        {"type": "content_block_start", "index": 0, "content_block": {
+            "type": "bash_code_execution_tool_result", "tool_use_id": "srv", "content": {
+                "type": "bash_code_execution_result", "stdout": "", "stderr": "", "return_code": 0,
+                "content": [{"type": "bash_code_execution_output", "file_id": "file_1"}]}}},
+        {"type": "content_block_stop", "index": 0},
+    ]
+    files = {"/v1/files/file_1": (200, {"id": "file_1", "filename": "report.pdf", "size_bytes": len(PDF), "downloadable": True}),
+             "/v1/files/file_1/content": (200, PDF)}
+    _, _, deleted, frames, _ = run(settings, monkeypatch, "anthropic/claude-sonnet-5.5", claude, files)
+    assert any("error" in part for part in frames)
+    assert [part["artifact"]["name"] for part in frames if "artifact" in part] == ["report.pdf"]
+    assert deleted == ["/v1/files/file_1"]

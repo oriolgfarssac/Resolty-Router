@@ -181,7 +181,6 @@ def resumable(blocks, partial):
 
 async def stream(response, _, offset=0):
     raw_usage = {}
-    files = []
     emitted = offset
     blocks = {}
     # Every content block, kept so a paused turn can be resumed.
@@ -216,7 +215,10 @@ async def stream(response, _, offset=0):
             if kind == "content_block_start" and delta.get("type") == "server_tool_use" and delta.get("name") == "web_search":
                 yield Event(search={"searching": True})
             elif kind == "content_block_start" and delta.get("type") == "bash_code_execution_tool_result":
-                files += created_files(delta)
+                # Reported at once, so a file survives a reply that is interrupted later.
+                created = created_files(delta)
+                if created:
+                    yield Event(files=created)
             elif kind == "content_block_start" and delta.get("type") == "web_search_tool_result":
                 yield Event(search={"sources": result_sources(delta)})
             elif kind == "content_block_start" and delta.get("type") == "text":
@@ -242,7 +244,7 @@ async def stream(response, _, offset=0):
                         usage_final=bool(reason and count(delta_usage.get("output_tokens")) is not None))
         elif kind == "message_stop":
             paused = {"content": resumable(content, partial), "container": container} if stop == "pause_turn" else None
-            yield Event(terminal=True, files=files, paused=paused)
+            yield Event(terminal=True, paused=paused)
             return
         elif kind == "error":
             raise ValueError("Anthropic stream error")

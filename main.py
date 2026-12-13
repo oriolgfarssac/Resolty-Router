@@ -157,6 +157,7 @@ class Inference:
         self.earlier_usage = None
         self.text_length = 0
         self.activity = None
+        self.files_collected = False
 
     @property
     def info(self):
@@ -220,6 +221,26 @@ class Inference:
         if not self.response.is_success:
             raise await upstream_error(self.response)
         return True
+
+    async def collect_files(self):
+        # A bounded window of its own, so files are copied and containers removed even after a timeout.
+        try:
+            with anyio.CancelScope(shield=True):
+                async with asyncio.timeout(generated_files.DOWNLOAD_SECONDS + 10):
+                    self.artifacts, self.files_skipped = await generated_files.collect(
+                        self.gateway.client, self.model, self.gateway.settings, self.file_refs, sorted(self.containers))
+        except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
+            self.artifacts, self.files_skipped = [], len(self.file_refs)
+            LOG.warning("Generated files could not be copied for %s", self.record["id"])
+        self.files_collected = True
+
+    async def discard_files(self):
+        """The App left before the files could be delivered: still remove the provider copies."""
+        if self.files and not self.files_collected and (self.file_refs or self.containers):
+            with suppress(TimeoutError, httpx.HTTPError):
+                async with asyncio.timeout(15):
+                    await generated_files.discard(self.gateway.client, self.model, self.gateway.settings,
+                                                  self.file_refs, sorted(self.containers))
 
     async def begin_dispatch(self):
         if self.dispatch_started:
@@ -411,64 +432,61 @@ class Inference:
         terminal = False
         error = None
         try:
-            parser = self.adapter.stream(self.response, self.model)
-            while True:
-                try:
-                    async with asyncio.timeout_at(self.deadline):
-                        event = await anext(parser)
-                        progressed = await self.observe(event)
-                except StopAsyncIteration:
-                    break
-                if progressed:
-                    yield frame({**self.info, "research": self.evidence.public()})
-                activity = self.activity_update(event)
-                if activity:
-                    yield frame({**self.info, "activity": activity})
-                if event.terminal:
-                    if event.paused:
+            try:
+                parser = self.adapter.stream(self.response, self.model)
+                while True:
+                    try:
                         async with asyncio.timeout_at(self.deadline):
-                            resumed = await self.resume(event.paused)
-                        if resumed:
-                            await parser.aclose()
-                            parser = self.adapter.stream(self.response, self.model, offset=self.text_length)
-                            continue
-                        # The turn cannot resume within its budget or deadline: keep the partial reply.
-                        self.finish_reason = "length"
-                        yield frame(self.response_payload([{"index": 0, "delta": {}, "finish_reason": "length"}]))
-                    terminal = True
-                    break
-                choices = [choice for choice in (event.payload or {}).get("choices") or []
-                           if not (self.resumes and "role" in (choice.get("delta") or {}))]
-                if self.adapter is anthropic:
-                    # A pause is not the end of the reply; the Router resumes it or reports "length".
-                    choices = [{**choice, "finish_reason": None} if choice.get("finish_reason") == "provider_incomplete"
-                               else choice for choice in choices]
-                if choices:
-                    yield frame(self.response_payload(choices))
-            if not terminal or not self.finish_reason:
-                raise ValueError("Incomplete provider stream")
-            if self.file_refs or self.containers:
-                self.rendering_usage = billing, metered = self.metered_usage(completed=True)
-                # Preserve terminal usage before copying files or yielding control to the client.
-                await self.gateway.ledger.update(self.record["id"], {
-                    "execution_status": "rendering", "billing": billing, "usage": metered,
-                })
-                if self.file_refs:
-                    yield frame({**self.info, "artifact_progress": "rendering"})
-                try:
-                    async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time()
-                                                      + generated_files.DOWNLOAD_SECONDS + 10)):
-                        self.artifacts, self.files_skipped = await generated_files.collect(
-                            self.gateway.client, self.model, self.gateway.settings, self.file_refs, self.containers)
-                except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
-                    self.artifacts, self.files_skipped = [], len(self.file_refs)
-                    LOG.warning("Generated files could not be copied for %s", self.record["id"])
-        except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, AttributeError, GatewayError) as exc:
-            error = inference_error(exc)
+                            event = await anext(parser)
+                            progressed = await self.observe(event)
+                    except StopAsyncIteration:
+                        break
+                    if progressed:
+                        yield frame({**self.info, "research": self.evidence.public()})
+                    activity = self.activity_update(event)
+                    if activity:
+                        yield frame({**self.info, "activity": activity})
+                    if event.terminal:
+                        if event.paused:
+                            async with asyncio.timeout_at(self.deadline):
+                                resumed = await self.resume(event.paused)
+                            if resumed:
+                                await parser.aclose()
+                                parser = self.adapter.stream(self.response, self.model, offset=self.text_length)
+                                continue
+                            # The turn cannot resume within its budget or deadline: keep the partial reply.
+                            self.finish_reason = "length"
+                            yield frame(self.response_payload([{"index": 0, "delta": {}, "finish_reason": "length"}]))
+                        terminal = True
+                        break
+                    choices = [choice for choice in (event.payload or {}).get("choices") or []
+                               if not (self.resumes and "role" in (choice.get("delta") or {}))]
+                    if self.adapter is anthropic:
+                        # A pause is not the end of the reply; the Router resumes it or reports "length".
+                        choices = [{**choice, "finish_reason": None} if choice.get("finish_reason") == "provider_incomplete"
+                                   else choice for choice in choices]
+                    if choices:
+                        yield frame(self.response_payload(choices))
+                if not terminal or not self.finish_reason:
+                    raise ValueError("Incomplete provider stream")
+                if self.file_refs or self.containers:
+                    self.rendering_usage = billing, metered = self.metered_usage(completed=True)
+                    # Preserve terminal usage before copying files or yielding control to the client.
+                    await self.gateway.ledger.update(self.record["id"], {
+                        "execution_status": "rendering", "billing": billing, "usage": metered,
+                    })
+            except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, AttributeError, GatewayError) as exc:
+                error = inference_error(exc)
+            # Files the model already created are complete and paid for: keep them even when the
+            # reply did not finish, and always remove the provider copies.
+            if self.files and (self.file_refs or self.containers):
+                yield frame({**self.info, "artifact_progress": "rendering"})
+                await self.collect_files()
         finally:
             with anyio.CancelScope(shield=True):
                 if parser is not None:
                     await parser.aclose()
+                await self.discard_files()
                 try:
                     usage = await self.finalize(completed=terminal and bool(self.finish_reason) and error is None,
                                                 rejected=not self.dispatched, failure=error.code if error else "provider_stream_interrupted" if not terminal else None)
@@ -478,11 +496,10 @@ class Inference:
             yield frame({**error.payload(), **self.info})
         if usage is not None:
             yield frame(self.response_payload([], usage))
-        if error is None:
-            for artifact in self.artifacts:
-                yield frame({**self.info, "artifact": artifact})
-            if self.files_skipped:
-                yield frame({**self.info, "files_skipped": self.files_skipped})
+        for artifact in self.artifacts:
+            yield frame({**self.info, "artifact": artifact})
+        if self.files_skipped:
+            yield frame({**self.info, "files_skipped": self.files_skipped})
         yield "data: [DONE]\n\n"
 
 

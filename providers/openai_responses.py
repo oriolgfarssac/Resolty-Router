@@ -212,7 +212,10 @@ async def stream(response, model):
             yield Event(activity={"state": "thinking"})
         elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "code_interpreter_call":
             code[data.get("output_index")] = ""
-            yield Event(activity={"state": "creating_file", "format": written})
+            container = mapping(data.get("item")).get("container_id")
+            # Known before the reply ends, so files survive an interrupted reply and the container is removed.
+            yield Event(activity={"state": "creating_file", "format": written},
+                        containers=[container] if isinstance(container, str) and container else None)
         elif kind == "response.code_interpreter_call_code.delta" and data.get("output_index") in code:
             code[data["output_index"]] += data.get("delta") or ""
             found = generated_files.code_format(code[data["output_index"]])

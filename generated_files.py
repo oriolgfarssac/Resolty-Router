@@ -100,6 +100,9 @@ async def collect(client, model, settings, references, containers=()):
     Returns (artifacts, skipped): files that could not be copied or are unsupported count as skipped.
     """
     artifacts, skipped, seen = [], 0, set()
+    if model.provider == "openai" and not references and containers:
+        # The model did not link its file; the container still lists what it wrote.
+        references = await openai_listed(client, settings, containers)
     for reference in references:
         key = (reference.get("container_id"), reference["file_id"])
         if key in seen:
@@ -119,6 +122,27 @@ async def collect(client, model, settings, references, containers=()):
     await discard(client, model, settings, references, containers)
     unique = {file["name"]: file for file in artifacts}
     return list(unique.values()), skipped + len(artifacts) - len(unique)
+
+
+async def openai_listed(client, settings, containers):
+    """Files the model wrote under /mnt/data, deliverable formats first."""
+    headers = {"Authorization": f"Bearer {settings.keys['openai']}"}
+    found = []
+    for container in containers:
+        try:
+            response = await client.get(f"https://api.openai.com/v1/containers/{container}/files",
+                                        headers=headers, timeout=DOWNLOAD_SECONDS)
+            items = response.json().get("data") if response.is_success else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            continue
+        for item in items if isinstance(items, list) else []:
+            path = item.get("path") if isinstance(item, dict) else None
+            name = public_name(path.rsplit("/", 1)[-1]) if isinstance(path, str) and path.startswith("/mnt/data/") else None
+            if name and item.get("source") != "user" and isinstance(item.get("id"), str):
+                found.append({"file_id": item["id"], "container_id": container, "filename": path.rsplit("/", 1)[-1],
+                              "rank": FORMAT_ORDER.index(name.rsplit(".", 1)[1])})
+    found.sort(key=lambda reference: reference["rank"])
+    return found
 
 
 async def openai_file(client, settings, reference):
