@@ -17,7 +17,7 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
-from artifact_tools import MAX_ARGUMENTS, ArtifactError, render
+import generated_files
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
@@ -25,7 +25,7 @@ from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, verify_quote
 from search import Evidence
-from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
+from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
 LOG.setLevel(logging.INFO)
@@ -139,9 +139,12 @@ class Inference:
         self.dispatched = False
         self.final_changes = None
         self.rendering_usage = None
-        self.artifact = None
-        self.artifact_error = None
         self.searches = record.get("searches", 0)
+        self.files = record.get("files", False)
+        self.file_refs = []
+        self.containers = set()
+        self.artifacts = []
+        self.files_skipped = 0
         self.evidence = Evidence()
 
     @property
@@ -161,7 +164,7 @@ class Inference:
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
         url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings,
-                                                         self.searches)
+                                                         self.searches, self.files)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
         await self.begin_dispatch()
@@ -216,6 +219,9 @@ class Inference:
         for choice in payload.get("choices", []):
             if isinstance(choice.get("finish_reason"), str) and choice["finish_reason"]:
                 self.finish_reason = choice["finish_reason"]
+        if self.files:
+            self.file_refs += event.files or []
+            self.containers.update(event.containers or [])
         return self.observe_search(event.search)
 
     def observe_search(self, update):
@@ -259,7 +265,6 @@ class Inference:
             if billing["billing_status"] == "actual" and completed:
                 self.gateway.status.observe_model(self.model, "operational", "inference",
                                                   authenticated=True, model_access=True, billing_available=True)
-            failure = failure or self.artifact_error
             if rejected:
                 execution = "rejected"
             elif self.finish_reason == "length" and completed and not failure:
@@ -279,8 +284,7 @@ class Inference:
                 "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
                 **({"research": self.research} if self.searches else {}),
-                **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
-                   if "artifact_tool" in self.body else {}),
+                **({"artifact_count": len(self.artifacts), "files_skipped": self.files_skipped} if self.files else {}),
             }
             return await self.persist_final()
 
@@ -318,11 +322,15 @@ class Inference:
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         usage = {**self.usage.openai(billing["cost"]), **billing}
-        if self.searches:
+        if self.searches or self.files:
             rates = rates_for(self.model, self.started, self.usage.input, self.gateway.settings) or bound_rates(self.model)
-            fee = self.usage.searches * rates["search"]
-            usage.update(search_requests=self.usage.searches, search_cost_usd=str(fee),
-                         model_cost_usd=str(cost - fee) if billing["cost"] is not None else None)
+            search_fee = self.usage.searches * rates["search"]
+            sandbox_fee = self.usage.containers * rates["container"]
+            if self.searches:
+                usage.update(search_requests=self.usage.searches, search_cost_usd=str(search_fee))
+            if self.files:
+                usage.update(sandbox_sessions=self.usage.containers, sandbox_cost_usd=str(sandbox_fee))
+            usage["model_cost_usd"] = str(cost - search_fee - sandbox_fee) if billing["cost"] is not None else None
         return billing, usage
 
     def quoted_usage_within_limits(self):
@@ -350,13 +358,8 @@ class Inference:
         parser = None
         terminal = False
         error = None
-        tool = self.body.get("artifact_tool")
-        calls = []
-        draft = bytearray() if tool else None
         try:
             parser = self.adapter.stream(self.response, self.model)
-            if tool:
-                yield frame({**self.info, "artifact_progress": "generating"})
             while True:
                 try:
                     async with asyncio.timeout_at(self.deadline):
@@ -366,58 +369,30 @@ class Inference:
                     break
                 if progressed:
                     yield frame({**self.info, "research": self.evidence.public()})
-                if tool and event.tool_calls:
-                    calls.extend(event.tool_calls[:2])
-                    if len(calls) > 2:
-                        calls = calls[:2]
                 if event.terminal:
                     terminal = True
                     break
                 choices = (event.payload or {}).get("choices")
                 if choices:
-                    if tool:
-                        for item in choices:
-                            value = (item.get("delta") or {}).get("content")
-                            if draft is not None and isinstance(value, str):
-                                draft.extend(value.encode("utf-8"))
-                                if len(draft) > MAX_ARGUMENTS:
-                                    draft = None
-                        choices = [{**choice, "delta": {}} for choice in choices]
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:
                 raise ValueError("Incomplete provider stream")
-            if tool:
+            if self.file_refs or self.containers:
                 self.rendering_usage = billing, metered = self.metered_usage(completed=True)
-                # Preserve terminal usage before rendering or yielding control to the client.
+                # Preserve terminal usage before copying files or yielding control to the client.
                 await self.gateway.ledger.update(self.record["id"], {
                     "execution_status": "rendering", "billing": billing, "usage": metered,
                 })
-                yield frame({**self.info, "artifact_progress": "rendering"})
+                if self.file_refs:
+                    yield frame({**self.info, "artifact_progress": "rendering"})
                 try:
-                    if len(calls) == 1 and calls[0][0] == tool and self.finish_reason in {"stop", "tool_calls"}:
-                        arguments = calls[0][1]
-                    elif not calls and draft and self.finish_reason == "stop":
-                        # Recover one complete structured object from the existing paid response.
-                        # The renderer validates the same schema; there is no second inference call.
-                        arguments = draft.decode().strip()
-                        fenced = re.fullmatch(r"```json\s*(\{[\s\S]*\})\s*```", arguments)
-                        if fenced:
-                            arguments = fenced[1]
-                        if not arguments.startswith("{") or not arguments.endswith("}"):
-                            raise ArtifactError("The model did not return structured file content.")
-                    else:
-                        raise ArtifactError("The model did not return one complete document.")
-                    async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time() + 8)):
-                        latest_user = next(message["content"] for message in reversed(self.body["messages"]) if message["role"] == "user")
-                        images = [decode_attachment(part["image_url"]["url"], IMAGE, "image")
-                                  for part in latest_user if part["type"] == "image_url"] if isinstance(latest_user, list) else []
-                        self.artifact = await anyio.to_thread.run_sync(
-                            render, tool, arguments, images,
-                            abandon_on_cancel=True, limiter=self.gateway.renderer_slots,
-                        )
-                except Exception as exc:
-                    self.artifact_error = "artifact_generation_failed"
-                    LOG.warning("Artifact rendering failed for %s (%s)", self.record["id"], type(exc).__name__)
+                    async with asyncio.timeout_at(min(self.deadline, asyncio.get_running_loop().time()
+                                                      + generated_files.DOWNLOAD_SECONDS + 10)):
+                        self.artifacts, self.files_skipped = await generated_files.collect(
+                            self.gateway.client, self.model, self.gateway.settings, self.file_refs, self.containers)
+                except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
+                    self.artifacts, self.files_skipped = [], len(self.file_refs)
+                    LOG.warning("Generated files could not be copied for %s", self.record["id"])
         except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, AttributeError, GatewayError) as exc:
             error = inference_error(exc)
         finally:
@@ -433,11 +408,11 @@ class Inference:
             yield frame({**error.payload(), **self.info})
         if usage is not None:
             yield frame(self.response_payload([], usage))
-        if self.artifact_error:
-            failure = GatewayError(422, self.artifact_error, "The file could not be generated. Try a shorter or simpler document.")
-            yield frame({**failure.payload(), **self.info})
-        if self.artifact is not None and error is None:
-            yield frame({**self.info, "artifact": self.artifact})
+        if error is None:
+            for artifact in self.artifacts:
+                yield frame({**self.info, "artifact": artifact})
+            if self.files_skipped:
+                yield frame({**self.info, "files_skipped": self.files_skipped})
         yield "data: [DONE]\n\n"
 
 
@@ -485,7 +460,6 @@ class Gateway:
         self.settings = settings
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
-        self.renderer_slots = anyio.CapacityLimiter(2)
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -500,7 +474,7 @@ class Gateway:
         registered = settings.models.get(model_id)
         # Providers that can count input must always be quoted, so the hold reflects the real prompt.
         counted = registered is not None and hasattr(ADAPTERS[PROVIDERS[registered.provider].adapter], "count_input")
-        quoted = quote_token is not None or counted or "artifact_tool" in body
+        quoted = quote_token is not None or counted
         budget_text = format(budget, "f") if budget is not None else None
         if budget_text and "." in budget_text:
             budget_text = budget_text.rstrip("0").rstrip(".")
@@ -526,8 +500,6 @@ class Gateway:
             raise unavailable
         if media - set(model.capabilities):
             raise invalid(MEDIA_UNSUPPORTED)
-        if "artifact_tool" in body and not model.artifact_support:
-            raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
         if ("temperature" in body or "top_p" in body) and not model.accepts_sampling:
             raise invalid("This model does not accept gateway sampling overrides.")
         retry = self.status.retry_after(model.provider)
@@ -536,11 +508,11 @@ class Gateway:
         request_id = "gen-" + uuid4().hex
         quote_fields = {}
         if quoted:
-            output, ceiling, tokens, expires, quote_id, searches = verify_quote(
+            output, ceiling, tokens, expires, quote_id, searches, files = verify_quote(
                 quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
             )
             quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id,
-                            **({"searches": searches} if searches else {})}
+                            **({"searches": searches} if searches else {}), **({"files": True} if files else {})}
         else:
             output, ceiling = budgeted_output(model, requested, budget)
             if output < 1:
@@ -554,7 +526,6 @@ class Gateway:
             "authorized_budget_usd": budget_text,
             "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
             "timeout": settings.timeout,
-            **({"artifact_tool": body["artifact_tool"]} if "artifact_tool" in body else {}),
             **quote_fields,
         }
         admitted = await self.ledger.claim(
@@ -625,10 +596,13 @@ def generation_data(record):
         "requested_model": record.get("requested_model"),
         "fallback_used": record["model"] != record.get("requested_model", record["model"]),
         "artifact_tool": record.get("artifact_tool"), "artifact_count": record.get("artifact_count", 0),
-        "artifact_error": record.get("artifact_error"),
+        "artifact_error": record.get("artifact_error"), "file_creation": record.get("files", False),
+        "files_skipped": record.get("files_skipped", 0),
         **({"research": record["research"], "search_requests": usage.get("search_requests"),
             "search_cost_usd": usage.get("search_cost_usd"), "model_cost_usd": usage.get("model_cost_usd")}
            if "research" in record else {}),
+        **({"sandbox_sessions": usage.get("sandbox_sessions"), "sandbox_cost_usd": usage.get("sandbox_cost_usd"),
+            "model_cost_usd": usage.get("model_cost_usd")} if record.get("files") else {}),
         "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
         "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
     }
@@ -788,8 +762,6 @@ def create_app(settings=None, *, transport=None, ledger=None):
             raise invalid("Free models do not require a wallet quote.")
         if media - set(model.capabilities):
             raise invalid(MEDIA_UNSUPPORTED)
-        if "artifact_tool" in body and not model.artifact_support:
-            raise GatewayError(422, "capability_unsupported", "This model cannot generate downloadable files.")
         available = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
         expected = request.headers.get("X-Resolty-Expected-Output-Tokens")
         if expected is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", expected):

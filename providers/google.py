@@ -2,7 +2,6 @@ import json
 
 import httpx
 
-from artifact_tools import tool_schema
 from pricing import Usage, count
 from protocol import GatewayError, invalid_constant, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
@@ -17,7 +16,7 @@ FINISH = {
 }
 
 
-def request_for(model, body, output, settings, searches=0):
+def request_for(model, body, output, settings, searches=0, files=False):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model.native}"
     url += ":streamGenerateContent?alt=sse" if body["stream"] else ":generateContent"
     headers = {"x-goog-api-key": settings.keys["google"]}
@@ -43,11 +42,6 @@ def request_for(model, body, output, settings, searches=0):
     if system:
         payload["systemInstruction"] = {"parts": system}
     payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low", "includeThoughts": True}
-    if name := body.get("artifact_tool"):
-        tool = tool_schema(name)
-        payload["tools"] = [{"functionDeclarations": [{"name": name, "description": tool["description"],
-                                                        "parametersJsonSchema": tool["parameters"]}]}]
-        payload["toolConfig"] = {"functionCallingConfig": {"mode": "ANY", "allowedFunctionNames": [name]}}
     if searches:
         # Grounding with Google Search: the model decides whether and what to search.
         payload["tools"] = [{"google_search": {}}]
@@ -128,13 +122,9 @@ def translate(data, key, grounding=None):
     if data.get("error"):
         raise ValueError("Gemini provider error")
     choices = []
-    calls = []
     search = None
     for item in data.get("candidates", []):
         parts = mapping(item.get("content")).get("parts", [])
-        if key == "delta":
-            calls.extend((part["functionCall"].get("name"), json.dumps(part["functionCall"].get("args", {})))
-                         for part in parts if isinstance(part.get("functionCall"), dict))
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         thinking = "".join(p.get("text", "") for p in parts if p.get("thought"))
         message = {"role": "assistant"}
@@ -155,7 +145,7 @@ def translate(data, key, grounding=None):
         # Google bills each search query the model runs; the response reports its queries.
         usage.searches = len(grounding.queries)
     return Event({"id": data.get("responseId"), "model": data.get("modelVersion"), "choices": choices},
-                 usage, key == "message", tool_calls=calls, usage_final=finished, search=search)
+                 usage, key == "message", usage_final=finished, search=search)
 
 
 def complete(data, _):

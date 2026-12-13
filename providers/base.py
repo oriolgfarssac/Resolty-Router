@@ -9,11 +9,14 @@ class Event:
     payload: dict[str, Any] | None = None
     usage: Usage | None = None
     terminal: bool = False
-    tool_calls: list[tuple[str, str]] | None = None
     usage_final: bool = False
     # Native web search: {"searching": bool, "sources": [(url, title, published)],
     # "citations": [(url, title, start, end)], "suggestions": html}, in reply-text code points.
     search: dict[str, Any] | None = None
+    # Files the model created in the provider sandbox: [{"file_id", "container_id"?, "filename"?}].
+    files: list[dict[str, Any]] | None = None
+    # Provider sandbox sessions used in this reply, discarded after the files are copied.
+    containers: list[str] | None = None
 
 
 def mapping(value):

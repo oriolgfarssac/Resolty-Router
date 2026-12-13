@@ -92,7 +92,7 @@ def test_anthropic_native_search_streams_progress_citations_and_settles_the_fee(
     ]
     quote, sent, frames, receipt = run(settings, monkeypatch, "anthropic/claude-sonnet-5.5", provider_frames)
     assert quote["web_search"]["max_searches"] == search.MAX_SEARCHES
-    assert sent[0]["tools"] == [{"type": "web_search_20250305", "name": "web_search", "max_uses": search.MAX_SEARCHES}]
+    assert sent[0]["tools"][0] == {"type": "web_search_20250305", "name": "web_search", "max_uses": search.MAX_SEARCHES}
     research = check_reply(frames, quote, receipt, 1, "0.01")
     assert research["citations"][0]["published_date"] == "2026-12-07"
     # Unsafe source URLs never reach the App.
@@ -121,8 +121,9 @@ def test_openai_native_search_counts_calls_and_maps_annotations(settings, monkey
                                      "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}}}},
     ]
     quote, sent, frames, receipt = run(settings, monkeypatch, "openai/gpt-6.2-sol", provider_frames)
-    assert sent[0]["tools"] == [{"type": "web_search"}] and sent[0]["tool_choice"] == "auto"
-    assert sent[0]["max_tool_calls"] == quote["web_search"]["max_searches"] >= 1
+    assert sent[0]["tools"][0] == {"type": "web_search"} and sent[0]["tool_choice"] == "auto"
+    # Search and the file sandbox share OpenAI's per-response tool call limit.
+    assert sent[0]["max_tool_calls"] == quote["web_search"]["max_searches"] + 6
     # The failed call is not billed.
     check_reply(frames, quote, receipt, 1, "0.01")
 

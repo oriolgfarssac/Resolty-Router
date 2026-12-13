@@ -23,22 +23,25 @@ MAX_CITATIONS = 40
 MAX_SUGGESTIONS_BYTES = 65_536
 
 
-def supported(model, body):
-    return "search" in model.capabilities and model.tier == "paid" and "artifact_tool" not in body
+def supported(model):
+    return "search" in model.capabilities and model.tier == "paid"
 
 
-def input_bound(model, tokens, output, searches):
-    """The most input the provider can bill for a reply that uses `searches` searches."""
-    if not searches:
+def input_bound(model, tokens, output, searches, code_steps=0, code_tokens=0):
+    """The most input the provider can bill for a reply using `searches` searches and `code_steps` code steps."""
+    if not searches and not code_steps:
         return tokens
     prompt = tokens + TOOL_TOKENS
-    results = RESULT_TOKENS[model.provider]
     if model.provider in SINGLE_PASS:
-        return min(model.context, prompt + searches * results)
-    # Each later step re-reads the prompt, earlier results and earlier output.
+        return min(model.context, prompt + searches * RESULT_TOKENS[model.provider])
+    # Each later step re-reads the prompt, earlier results and earlier output. Larger results come first.
+    results = [RESULT_TOKENS[model.provider]] * searches + [code_tokens] * code_steps
     generated = output + model.thinking_bound
-    return sum(min(model.context, prompt + step * results + (generated if step else 0))
-               for step in range(searches + 1))
+    bound, seen = min(model.context, prompt), 0
+    for result in results:
+        seen += result
+        bound += min(model.context, prompt + seen + generated)
+    return bound
 
 
 def allowance(price, available):

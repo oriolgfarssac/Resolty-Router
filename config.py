@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
-PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search")
+PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search", "container")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
                 "x-ai": "xai", "qwen": "alibaba"}
 UNAVAILABLE_MODELS = {
@@ -93,8 +93,9 @@ class Model:
         return self.tier == "paid" and MODEL_OWNERS.get(self.id.split("/", 1)[0]) == self.provider
 
     @property
-    def artifact_support(self):
-        return self.tier == "paid" and self.provider in {"openai", "anthropic", "google", "deepseek", "alibaba"}
+    def file_creation(self):
+        # The model creates files in its provider's own sandbox.
+        return self.tier == "paid" and "files" in self.capabilities
 
     def catalog_entry(self, rates):
         from pricing import MILLION
@@ -127,10 +128,10 @@ class Model:
             "provider": self.provider, "model_creator": self.model_creator, "tier": self.tier, "pricing_source": self.source,
             "pricing_version": self.version, "pricing_updated": self.updated,
             "capabilities": {
-                "tool_calling": self.artifact_support,
-                "document_generation": self.artifact_support,
-                "spreadsheet_generation": self.artifact_support,
-                "charts": self.artifact_support,
+                "tool_calling": False,
+                "document_generation": self.file_creation,
+                "spreadsheet_generation": self.file_creation,
+                "charts": self.file_creation,
                 "structured_output": False,
                 "image_generation": False,
                 "image_editing": False,

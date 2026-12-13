@@ -1,6 +1,5 @@
 from decimal import Decimal
 
-from artifact_tools import MAX_ARGUMENTS, tool_schema
 from config import PROVIDERS
 from pricing import Usage, count, reported_money
 from protocol import GatewayError, read_json, sse_data
@@ -9,23 +8,16 @@ from providers.base import Event, mapping
 ERROR_FINISH = {"error", "insufficient_system_resource", "aborted"}
 
 
-def request_for(model, body, output, settings, searches=0):
+def request_for(model, body, output, settings, searches=0, files=False):
     spec = PROVIDERS[model.provider]
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     url = spec.url
     if model.provider == "alibaba":
         url = url.format(workspace=settings.dashscope_workspace)
-    payload = {key: value for key, value in body.items() if key != "artifact_tool"}
+    payload = dict(body)
     payload.update({"model": model.native, spec.cap_field: output})
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
-    if name := body.get("artifact_tool"):
-        payload.update(tools=[{"type": "function", "function": tool_schema(name)}],
-                       tool_choice={"type": "function", "function": {"name": name}})
-        if model.provider == "deepseek":
-            payload["thinking"] = {"type": "disabled"}
-        else:
-            payload["parallel_tool_calls"] = False
     if searches and model.provider == "deepseek":
         # DeepSeek runs its own search steps; the step count has no request parameter.
         payload["tools"] = [{"type": "deepseek_web_search"}]
@@ -117,10 +109,9 @@ def complete(data, model):
 
 
 async def stream(response, model):
-    tool_calls = {}
     async for raw in sse_data(response):
         if raw.strip() == "[DONE]":
-            yield Event(terminal=True, tool_calls=list(tool_calls.values()))
+            yield Event(terminal=True)
             return
         data = read_json(raw)
         if data.get("error"):
@@ -132,15 +123,7 @@ async def stream(response, model):
                 raise ValueError("Provider stream error")
             delta = normalize_content(item.get("delta") or {})
             search = search_evidence(delta) or search
-            for part in delta.pop("tool_calls", []) or []:
-                index = part.get("index")
-                if type(index) is not int or index not in (0, 1):
-                    raise ValueError("Invalid streamed tool call index")
-                function = mapping(part.get("function"))
-                name, arguments = tool_calls.get(index, ("", ""))
-                if len(arguments) <= MAX_ARGUMENTS:
-                    tool_calls[index] = (name + function.get("name", "")[:101],
-                                         arguments + function.get("arguments", "")[:MAX_ARGUMENTS + 1])
+            delta.pop("tool_calls", None)
             choices.append({**item, "delta": delta})
         usage = usage_from(data, model.provider)
         final_usage = usage and data.get("choices") == [] and usage.reported_cost is not None

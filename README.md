@@ -156,25 +156,9 @@ After the Sol smoke test, add the other provider keys on the Router, verify each
 
 ### Downloadable files
 
-The app can request one file by setting `artifact_tool` on both the streaming quote and completion payload. The names are `generate_pdf`, `generate_docx`, `generate_xlsx`, `generate_pptx`, `generate_csv`, `generate_chart` (PNG bar chart), and `generate_text_file`. Discover the supported routes via `capabilities.document_generation` in the authenticated model catalog. Keep the requested model and set `stream: true`. The Router requires a signed paid quote and blocks fallback for this request. The app builds its final context and reserves against a 4,096-token output cap. Clients may use a different cap within the published model limit.
-
-OpenAI Responses, Claude Messages, Gemini GenerateContent, DeepSeek and Alibaba Qwen translate the same tool schema to their native request and streaming formats. Claude Sonnet 5.5 needs automatic tool choice with strict arguments. The DeepSeek and Qwen document routes use non-thinking mode so the Router can choose the specific tool. OpenAI, Claude and Gemini count the tool schema, choice, attachments and context in preflight. DeepSeek and Qwen keep their full-context ceiling. The Router accepts at most one complete matching call and renders locally. It uses a single authorized inference call and assembles the file response itself. A future model continuation requires a separate quoted budget for the additional prompt and completion. [OpenAI token count API](https://developers.openai.com/api/reference/python/resources/responses/subresources/input_tokens/methods/count) · [Claude tool choice limits](https://platform.claude.com/docs/en/build-with-claude/thinking) · [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
-
-The existing SSE stream adds these server-only records. Each record includes the ordinary Gateway request ID.
-
-| Record | Meaning |
-| --- | --- |
-| `artifact_progress` | `generating` while the model prepares arguments, then `rendering` while the Router builds the file |
-| `artifact` | `{name, mime, size, base64}` for the validated file, emitted after provider usage |
-| Error `artifact_generation_failed` | Rendering failed or the model produced invalid or incomplete arguments. Provider usage is still emitted when available. |
-
-The authenticated app checks the bytes and MIME against the requested format. It uploads the file to the existing private `chat-attachments` bucket and atomically binds it to the assistant message when it settles the wallet. Apply app migration `20261207120000_chat_generated_artifacts.sql` before deploying the app. Storage, user, workspace, conversation, attachment visibility, and deletion remain app-owned. The browser receives attachment metadata and uses its authenticated download route, which issues a 60-second signed URL. Unbound drafts use the existing cleanup path. Router ledgers retain tool metadata and provider costs. File bytes and model arguments travel inside the authenticated Router-to-app stream and are kept out of the ledger and browser stream.
-
-The renderer uses ReportLab, python-docx, openpyxl, python-pptx, Pillow, and Python's standard CSV and text I/O. PDF, Word, and PowerPoint can embed attached photos and rendered diagrams or charts. PowerPoint supports widescreen slides, editable text and tables, and speaker notes. XLSX supports multiple sheets, bounded formulas across sheets, charts, column formats, filters and conditional highlighting. CSV and spreadsheet cells treat model-supplied expressions as text. The renderer accepts no code, macros, HTML templates, paths or model-supplied URLs. Renderers use memory buffers with a 64 KiB argument limit, a 1 MiB file limit, and an 8-second rendering deadline. See the [artifact and Auto selection audit](docs/artifact-and-routing-audit.md) for the application migration, stream contract and validation. [Vercel Python runtime](https://vercel.com/docs/functions/runtimes/python)
+GPT and Claude models create files in their provider's own sandbox: OpenAI Code Interpreter and Anthropic code execution with the built-in `pptx`, `xlsx`, `docx` and `pdf` skills. The model decides when a file helps; the App sends no flag. Gemini and DeepSeek models create no files. Gemini code execution returns only images, and DeepSeek has no sandbox. The catalog reports `capabilities.document_generation`. See [file creation](docs/app-integration.md#file-creation) for reservation, the stream records and retention.
 
 The Router does not read uploaded documents itself. Images and PDFs travel inline in the chat body to the selected provider, which reads them natively. Office files, spreadsheets and CSV are not accepted as input.
-
-Use explicit file intent such as “Create a PDF of this outline” or “Export this as XLSX”. The selected model stays fixed. The app refuses the request before inference when that model lacks support or its wallet quote exceeds the usable allowance. Image editing and provider-specific image tools stay outside the document workflow.
 
 ## Provider routing and configuration audit
 

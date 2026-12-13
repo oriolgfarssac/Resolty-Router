@@ -33,6 +33,8 @@ class Usage:
     reported_cost: Decimal | None = None
     missing_dimensions: bool = False
     searches: int = 0
+    # Provider sandbox sessions used to create files.
+    containers: int = 0
 
     @property
     def valid(self):
@@ -128,6 +130,7 @@ def price_usage(model, usage, started, finished, settings):
                 tokens += (usage.cached or 0) * rates["cache_read"]
                 tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
                 calculated = tokens / MILLION + rates["request"] + usage.searches * rates["search"]
+                calculated += usage.containers * rates["container"]
     if model.provider == "openrouter" and model.tier == "paid" and usage.reported_cost is None:
         return calculated, None
     cost = usage.reported_cost if usage.reported_cost is not None else calculated

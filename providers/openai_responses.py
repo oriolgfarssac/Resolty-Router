@@ -1,6 +1,6 @@
 import httpx
 
-from artifact_tools import tool_schema
+import generated_files
 from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
@@ -53,7 +53,7 @@ def input_payload(model, body):
     return {"model": model.native, "input": messages, "truncation": "disabled"}
 
 
-def request_for(model, body, output, settings, searches=0):
+def request_for(model, body, output, settings, searches=0, files=False):
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     payload = {
         **input_payload(model, body),
@@ -64,12 +64,18 @@ def request_for(model, body, output, settings, searches=0):
     }
     if explicit_cache(model):
         payload["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
-    if name := body.get("artifact_tool"):
-        payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
-                       tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
+    tools = []
     if searches:
-        payload.update(tools=[{"type": "web_search"}], tool_choice="auto", max_tool_calls=searches,
-                       include=["web_search_call.action.sources"])
+        tools.append({"type": "web_search"})
+        payload["include"] = ["web_search_call.action.sources"]
+    if files:
+        # The model builds files in an OpenAI-managed container and cites them in its reply.
+        tools.append({"type": "code_interpreter", "container": {"type": "auto", "memory_limit": "1g"}})
+        payload["instructions"] = generated_files.instructions("openai")
+    if tools:
+        # All built-in tools share one call limit per response.
+        payload.update(tools=tools, tool_choice="auto",
+                       max_tool_calls=searches + (generated_files.CODE_STEPS if files else 0))
     return URL, headers, payload
 
 
@@ -118,7 +124,23 @@ def usage_from(response, model):
         # Each web search tool call is billed; failed calls are not.
         searches=sum(1 for item in response.get("output") or [] if mapping(item).get("type") == "web_search_call"
                      and item.get("status") != "failed"),
+        # Code Interpreter is billed per container session.
+        containers=len(containers(response)),
     )
+
+
+def containers(response):
+    return {item["container_id"] for item in response.get("output") or []
+            if mapping(item).get("type") == "code_interpreter_call" and isinstance(item.get("container_id"), str)}
+
+
+def created_files(response):
+    """Container files the reply cites with container_file_citation annotations."""
+    return [{"container_id": note["container_id"], "file_id": note["file_id"], "filename": note.get("filename")}
+            for item in response.get("output") or [] if mapping(item).get("type") == "message"
+            for part in item.get("content") or [] if mapping(part).get("type") == "output_text"
+            for note in part.get("annotations") or [] if mapping(note).get("type") == "container_file_citation"
+            and isinstance(note.get("container_id"), str) and isinstance(note.get("file_id"), str)]
 
 
 def search_evidence(response):
@@ -170,7 +192,8 @@ def complete(response, model):
             elif part.get("type") == "refusal":
                 message["refusal"] = message.get("refusal", "") + part["refusal"]
     return Event({**identity(response), "choices": [choice("message", message, finish_reason(response))]},
-                 usage_from(response, model), True, search=search_evidence(response))
+                 usage_from(response, model), True, search=search_evidence(response),
+                 files=created_files(response), containers=sorted(containers(response)))
 
 
 async def stream(response, model):
@@ -188,15 +211,13 @@ async def stream(response, model):
             yield Event({"choices": [choice("delta", {field: data["delta"]})]})
         elif kind in {"response.completed", "response.incomplete"}:
             result = data["response"]
-            calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
-                     if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result, model), tool_calls=calls, usage_final=True, search=search_evidence(result))
-            yield Event(terminal=True)
+                        usage_from(result, model), usage_final=True, search=search_evidence(result))
+            yield Event(terminal=True, files=created_files(result), containers=sorted(containers(result)))
             return
         elif kind == "response.failed":
             result = mapping(data.get("response"))
-            yield Event(identity(result), usage_from(result, model), usage_final=True)
+            yield Event(identity(result), usage_from(result, model), usage_final=True, containers=sorted(containers(result)))
             raise ValueError("OpenAI response failed")
         elif kind == "error":
             raise ValueError("OpenAI response failed")

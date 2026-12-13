@@ -1,0 +1,151 @@
+"""Files the model creates in its provider's own sandbox (OpenAI Code Interpreter, Anthropic code execution).
+
+The Router reserves one sandbox session and a bounded number of code steps per reply, then copies
+the files the model returned, removes the provider copies, and streams them to the App.
+"""
+
+import base64
+import re
+
+import httpx
+
+# Code steps reserved per reply. Each step re-reads the prompt and earlier step results.
+CODE_STEPS = 6
+CODE_RESULT_TOKENS = 4_000
+# The App stores at most three generated files of 1 MiB each on one reply.
+MAX_FILES = 3
+MAX_FILE_BYTES = 1_048_576
+DOWNLOAD_SECONDS = 20
+MIME = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "csv": "text/csv",
+    "txt": "text/plain",
+    "png": "image/png",
+}
+SIGNATURES = {"pdf": b"%PDF-", "docx": b"PK\x03\x04", "xlsx": b"PK\x03\x04", "pptx": b"PK\x03\x04",
+              "png": b"\x89PNG\r\n\x1a\n"}
+INSTRUCTIONS = ("When a downloadable file would help the user, or the user asks for one, create it with code execution "
+                "as a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, PNG or text file of at most 1 MB. "
+                "{where} The file is attached to your reply for download, so do not paste its full contents.")
+WHERE = {"openai": "Save it under /mnt/data and cite it in your reply.",
+         "anthropic": "Save it at the top level of $OUTPUT_DIR."}
+ANTHROPIC_SKILLS = ("pptx", "xlsx", "docx", "pdf")
+
+
+def supported(model):
+    return model.file_creation
+
+
+def instructions(provider):
+    return INSTRUCTIONS.format(where=WHERE[provider])
+
+
+def public_name(filename):
+    """A short lowercase name the App accepts, keeping a supported extension, or None."""
+    if not isinstance(filename, str):
+        return None
+    stem, dot, extension = filename.rsplit("/", 1)[-1].rpartition(".")
+    extension = extension.lower()
+    if not dot or extension not in MIME:
+        return None
+    stem = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-")[:70] or "file"
+    return f"{stem}.{extension}"
+
+
+def artifact(filename, content):
+    name = public_name(filename)
+    if not name or not 0 < len(content) <= MAX_FILE_BYTES:
+        return None
+    extension = name.rsplit(".", 1)[1]
+    if not content.startswith(SIGNATURES.get(extension, b"")):
+        return None
+    if extension in {"csv", "txt"}:
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+    return {"name": name, "mime": MIME[extension], "size": len(content),
+            "base64": base64.b64encode(content).decode("ascii")}
+
+
+async def read_limited(response):
+    if not response.is_success:
+        return None
+    data = bytearray()
+    async for chunk in response.aiter_bytes():
+        data.extend(chunk)
+        if len(data) > MAX_FILE_BYTES:
+            return None
+    return bytes(data)
+
+
+async def collect(client, model, settings, references, containers=()):
+    """Copy up to MAX_FILES provider files, then delete the provider copies.
+
+    Returns (artifacts, skipped): files that could not be copied or are unsupported count as skipped.
+    """
+    artifacts, skipped, seen = [], 0, set()
+    for reference in references:
+        key = (reference.get("container_id"), reference["file_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(artifacts) >= MAX_FILES:
+            skipped += 1
+            continue
+        try:
+            file = await (openai_file if model.provider == "openai" else anthropic_file)(client, settings, reference)
+        except httpx.HTTPError:
+            file = None
+        if file:
+            artifacts.append(file)
+        else:
+            skipped += 1
+    await discard(client, model, settings, references, containers)
+    unique = {file["name"]: file for file in artifacts}
+    return list(unique.values()), skipped + len(artifacts) - len(unique)
+
+
+async def openai_file(client, settings, reference):
+    headers = {"Authorization": f"Bearer {settings.keys['openai']}"}
+    url = f"https://api.openai.com/v1/containers/{reference['container_id']}/files/{reference['file_id']}/content"
+    async with client.stream("GET", url, headers=headers, timeout=DOWNLOAD_SECONDS) as response:
+        content = await read_limited(response)
+    return artifact(reference.get("filename"), content) if content else None
+
+
+def anthropic_headers(settings):
+    return {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
+
+
+async def anthropic_file(client, settings, reference):
+    url = f"https://api.anthropic.com/v1/files/{reference['file_id']}"
+    metadata = await client.get(url, headers=anthropic_headers(settings), timeout=DOWNLOAD_SECONDS)
+    if not metadata.is_success:
+        return None
+    details = metadata.json()
+    if details.get("downloadable") is False or not isinstance(details.get("size_bytes", 0), int) \
+            or details.get("size_bytes", 0) > MAX_FILE_BYTES:
+        return None
+    async with client.stream("GET", url + "/content", headers=anthropic_headers(settings), timeout=DOWNLOAD_SECONDS) as response:
+        content = await read_limited(response)
+    return artifact(details.get("filename"), content) if content else None
+
+
+async def discard(client, model, settings, references, containers=()):
+    """Remove provider copies so generated files are not retained outside Resolty."""
+    if model.provider == "openai":
+        headers = {"Authorization": f"Bearer {settings.keys['openai']}"}
+        targets = {f"https://api.openai.com/v1/containers/{container}"
+                   for container in {*containers, *(reference.get("container_id") for reference in references)} if container}
+    else:
+        headers = anthropic_headers(settings)
+        targets = {f"https://api.anthropic.com/v1/files/{reference['file_id']}" for reference in references}
+    for url in targets:
+        try:
+            await client.delete(url, headers=headers, timeout=10)
+        except httpx.HTTPError:
+            pass

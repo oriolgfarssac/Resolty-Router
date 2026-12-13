@@ -74,7 +74,6 @@ OpenAI and Google counting can disclose the prepared instructions, history, prom
 3. Use `usage.cost` or the generation's `data.total_cost` only when `billing_status: "actual"`. `cost_source` distinguishes provider-confirmed cost from a calculation at the recorded rates from provider usage. `calculated_cost`, `provider_reported_cost`, and `observed_cost` can be null or diverge. Keep the hold pending after an ambiguous failure or missing usage and reconcile the same generation. Release unused funds once on settlement. A definitive pre-dispatch failure can release the hold. Generation receipts also include the sanitized `failure_code`, `provider_http_status`, and whether upstream dispatch was attempted when recorded. `rejected` is the authoritative no-charge disposition for definitive rejections or requests that never reached upstream. A transport failure after a possible dispatch stays pending. On `409 duplicate_request`, read `X-Request-ID` and recover the original generation. A different payload or budget under the same admitted key returns `idempotency_conflict`. Do not dispatch elsewhere after an ambiguous result.
 4. Free execution uses the same server authentication and idempotency key and a zero USD budget (or an omitted budget). It needs no paid quote or wallet hold, including for a workspace with zero credits. The Router selects only a verified zero-cost OpenRouter endpoint and disables provider fallback. `free_pricing_unverified`, free quota exhaustion, or a temporarily unavailable route can be surfaced as an availability result.
 
-For file tools, send the same `artifact_tool` on the quote and streaming completion. `artifact_progress` reports `generating` then `rendering`. After usage, the Router sends `{name,mime,size,base64,source,embedded_visuals,missing_visuals}`. The app validates the file, stores it in the private attachment bucket and keeps `source` server-side for scoped revisions. Failed rendering can still incur the actual model cost. The Router uses the same inference result to render the file. See [the artifact workflow and release checks](artifact-and-routing-audit.md#api-contract-and-release-checks).
 
 ### Admission evidence and wallet reconciliation
 
@@ -106,6 +105,21 @@ Other models, including DeepSeek V4 Pro, have no internet access.
 The quote sizes the allowance from `X-Resolty-Budget-USD` alone. It picks the most searches, up to 10 per reply, whose reservation fits the budget. Each search reserves its fee plus result input tokens that every later step of the provider's search loop re-reads (`search.input_bound`). Gemini grounds in one pass. When even one search does not fit, the request is sent without search tools. The allowance is signed in the quote token, and `web_search` in the quote response reports `max_searches` and `input_token_bound`. Settlement uses actual usage plus the searches billed. A reply whose usage exceeds the bound stays `pending_reconciliation`, as for any quote.
 
 Streaming sends `{"research": {"status": "searching", "citations": []}}` when the first search starts. The final usage frame and the generation receipt carry `research` with `status` (`verified` or `unverified`) and `citations` (`id`, `url`, `title`, `published_date`, optional `location` in reply code points). The receipt also carries `search_requests`, `search_cost_usd` and `model_cost_usd`. Gemini replies also include `search_suggestions`: Google's Search Suggestions HTML. The App must show it unmodified with the grounded reply, and only to the user who asked.
+
+## File creation
+
+Models whose catalog entry has `capabilities.document_generation: true` (GPT and Claude) can create files in their provider's own sandbox whenever the model decides a file helps:
+
+| Provider | Request | Created files | Sandbox fee |
+| --- | --- | --- | --- |
+| OpenAI Responses | `code_interpreter` with an auto 1 GB container; shares `max_tool_calls` with search | `container_file_citation` annotations, downloaded from `/v1/containers/{id}/files/{file}/content` | $0.03 per container session |
+| Anthropic Messages | `code_execution_20250825` with the Anthropic `pptx`, `xlsx`, `docx` and `pdf` skills | `file_id` entries in `bash_code_execution_tool_result` (files saved in `$OUTPUT_DIR`), downloaded from the Files API | $0.0042 per reply that runs code (the 5-minute minimum at $0.05 per hour, charged at list price without the monthly free hours) |
+
+The quote enables the sandbox only when the budget covers one session plus six code steps, each re-reading 4,000 result tokens (`generated_files.CODE_STEPS`, `CODE_RESULT_TOKENS`). Search allowances are sized from the rest. The flag is signed in the quote token and reported as `file_creation`.
+
+After the provider stream ends, the Router saves the usage and copies up to three files of at most 1 MiB. It accepts PDF, DOCX, XLSX, PPTX, CSV, PNG and TXT, checked by file signature. It then deletes the provider copies: the OpenAI container, or the Anthropic file. The stream sends `artifact_progress: "rendering"` while copying, `artifact` records `{name, mime, size, base64}` after the usage frame, and `files_skipped` when a created file could not be kept. The receipt carries `artifact_count`, `files_skipped`, `sandbox_sessions`, `sandbox_cost_usd` and `model_cost_usd`.
+
+Retention: Anthropic code execution and Files API data are not eligible for zero data retention. Container data is kept up to 30 days, and created files until the Router deletes them. OpenAI discards a container after 20 idle minutes, and the Router deletes it right away.
 
 ## Attachment limits
 

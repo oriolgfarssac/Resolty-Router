@@ -1,19 +1,14 @@
 import asyncio
 import json
 import os
-from base64 import b64decode, b64encode
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from io import BytesIO
 from pathlib import Path
-from zipfile import ZipFile
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
-from pypdf import PdfReader
 
 from config import PROVIDERS, Model, Settings, _validate_rates, load_models
 from ledger import MemoryLedger
@@ -36,9 +31,6 @@ FINAL_USAGE = {
     "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15,
     "prompt_tokens_details": {"cached_tokens": 2}, "completion_tokens_details": {"reasoning_tokens": 1},
 }
-PDF_TOOL = {"title": "Planificació", "sections": [{"heading": "Introducció", "paragraphs": ["Bon dia."],
-            "bullets": [], "table": [], "page_break": False}]}
-
 
 @pytest.fixture
 def settings(monkeypatch):
@@ -270,263 +262,6 @@ def test_operational_diagnostics_can_use_a_separate_credential(settings):
         assert api.get("/internal/availability?refresh=private-value", headers=ops).json()["error"]["type"] == "invalid_request"
 
 
-def test_artifact_usage_is_recoverable_if_final_receipt_cannot_be_written(settings, monkeypatch):
-    class Ledger(MemoryLedger):
-        async def update(self, request_id, changes, expected="running"):
-            if changes.get("state") == "finished":
-                raise GatewayError(503, "ledger_unavailable", "Simulated failure storing final state")
-            return await super().update(request_id, changes, expected)
-
-    ledger = Ledger()
-
-    def upstream(request):
-        if request.url.path.endswith("/input_tokens"):
-            return httpx.Response(200, json={"input_tokens": 33})
-        terminal = {"type": "response.completed", "response": {"id": "resp-test", "model": "gpt-6.2-sol",
-                    "status": "completed", "usage": {"input_tokens": 33, "output_tokens": 10,
-                    "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
-                    "output": [{"type": "function_call", "name": "generate_pdf", "arguments": json.dumps(PDF_TOOL)}]}}
-        return httpx.Response(200, content=frame(terminal))
-
-    def render_crash(*_):
-        record = next(iter(ledger.records.values()))
-        assert record["execution_status"] == "rendering" and record["billing"]["billing_status"] == "actual"
-        raise RuntimeError("Simulated renderer failure after metering")
-
-    monkeypatch.setattr("main.render", render_crash)
-    with client(settings, upstream, ledger) as api:
-        payload = {**SOL, "artifact_tool": "generate_pdf"}
-        quote = get_quote(api, payload, PHASE1_HEADERS)
-        response = api.post("/v1/chat/completions", headers=quote_headers(quote, PHASE1_HEADERS), json=payload)
-        assert not any("artifact" in event for event in events(response))
-        receipt = api.get("/v1/generation", headers=AUTH, params={"request_key": PHASE1_KEY}).json()["data"]
-        assert receipt["billing_status"] == "actual" and Decimal(receipt["total_cost"]) > 0
-        assert receipt["execution_status"] == "rendering" and receipt["artifact_count"] == 0
-
-
-@pytest.mark.parametrize("arguments, expected_file", [(PDF_TOOL, True), ({"title": "Incomplete"}, False)])
-def test_sol_document_quote_stream_and_settlement(settings, arguments, expected_file):
-    seen = []
-
-    def endpoint(request):
-        body = json.loads(request.content)
-        seen.append((request.url.path, body))
-        assert body["tools"][0]["name"] == "generate_pdf" and body["parallel_tool_calls"] is False
-        if request.url.path.endswith("/input_tokens"):
-            return httpx.Response(200, json={"input_tokens": 130})
-        response = {
-            "id": "resp-artifact", "model": "gpt-6.2-sol", "status": "completed",
-            "usage": {"input_tokens": 130, "output_tokens": 80,
-                      "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
-            "output": [{"type": "function_call", "name": "generate_pdf", "arguments": json.dumps(arguments)}],
-        }
-        return httpx.Response(200, content=frame({"type": "response.completed", "response": response}))
-
-    with client(settings, endpoint) as api:
-        body = {**SOL, "artifact_tool": "generate_pdf"}
-        quote = get_quote(api, body)
-        headers = quote_headers(quote)
-        changed = api.post("/v1/chat/completions", headers=headers, json={**body, "artifact_tool": "generate_docx"})
-        assert changed.status_code == 409
-        result = api.post("/v1/chat/completions", headers=headers, json=body)
-        messages = events(result)
-        artifacts = [event["artifact"] for event in messages if "artifact" in event]
-        assert bool(artifacts) == expected_file
-        if expected_file:
-            assert artifacts[0]["base64"].startswith("JVBERi0")
-            assert artifacts[0]["mime"] == "application/pdf"
-        else:
-            assert messages[-1]["error"]["type"] == "artifact_generation_failed"
-        assert [event["usage"]["billing_status"] for event in messages if "usage" in event] == ["actual"]
-        replay = api.post("/v1/chat/completions", headers=headers, json=body)
-        assert replay.status_code == 409
-        trace = api.get("/v1/generation", params={"id": result.headers["X-Request-ID"]}, headers=AUTH).json()["data"]
-        assert trace["artifact_tool"] == "generate_pdf" and trace["artifact_count"] == int(expected_file)
-        assert len(seen) == 2 and seen[0][1]["tool_choice"] == seen[1][1]["tool_choice"]
-
-
-def examples():
-    photo = {"kind": "photo", "title": "Bambu Lab A1 mini build plate", "image": 1, "labels": [], "values": []}
-    diagram = {"kind": "diagram", "title": "First print workflow", "image": 0,
-               "labels": ["Prepare the build plate", "Load filament", "Observe the first layer"], "values": []}
-    slide = {"heading": "Getting started", "bullets": ["Place the printer on a stable surface.", "Load filament and run calibration.",
-                                                           "Observe the first layer before continuing."],
-             "notes": "Show the build plate and discuss why a clean surface matters.", "visuals": [photo]}
-    section = {"heading": "Prepare a first print", "paragraphs": ["Prepare the printer, then check the first layer during a small test print."],
-               "bullets": ["Check the build plate", "Use the correct filament profile"],
-               "table": [["Check", "Action"], ["Surface", "Clean when cool"]], "page_break": False, "visuals": [photo, diagram]}
-    workbook = {"title": "3D printing expenses", "headers": ["Category", "Cost EUR"],
-                "rows": [["Filament", "19.50"], ["Build plate", "14.00"], ["Total", ""]],
-                "formulas": [{"cell": "B4", "function": "SUM", "range": "B2:B3"}],
-                "formats": ["general", "currency_eur"], "chart_column": 2, "chart_rows": 2, "highlight_column": 2,
-                "worksheets": [{"title": "Summary", "headers": ["Metric", "EUR"], "rows": [["Overall expense", ""]],
-                                "formulas": [{"cell": "B2", "function": "SUM", "range": "B2:B3", "source_sheet": "Data"}],
-                                "formats": ["general", "currency_eur"]}]}
-    return [
-        ("Create a PowerPoint presentation about the Bambu Lab A1 mini.", "pptx", "01-a1-mini",
-         {"title": "Bambu Lab A1 mini", "slides": [slide, {"heading": "First print checklist", "bullets": ["Prepare", "Calibrate", "Observe"],
-                                                                          "visuals": [diagram], "table": [["Before", "During"], ["Clean plate", "Monitor layer"]]}]}),
-        ("Create a professional PDF about the Bambu Lab A1 mini with images.", "pdf", "02-a1-mini-guide",
-         {"title": "Bambu Lab A1 mini | First print guide", "sections": [section],
-          "sources": ["Build plate photograph: NAS 238 WMMNO, Wikimedia Commons, CC0 1.0.",
-                      "https://commons.wikimedia.org/w/index.php?oldid=1269257983"]}),
-        ("Create an Excel workbook to track my 3D printing expenses, with formulas and charts.", "xlsx", "03-printing-expenses", workbook),
-        ("Create a Word document explaining how to maintain a 3D printer.", "docx", "04-printer-maintenance",
-         {"title": "3D printer maintenance", "sections": [{**section, "heading": "Routine inspection", "visuals": [diagram]}]}),
-        ("Add more images to the previous PowerPoint.", "pptx", "05-a1-mini-with-visuals",
-         {"title": "Bambu Lab A1 mini | Visual guide", "slides": [slide, {"heading": "First print workflow", "bullets": ["Start with a small test print."], "visuals": [diagram]}]}),
-        ("Translate the previous presentation into Catalan.", "pptx", "06-a1-mini-catala",
-         {"title": "Bambu Lab A1 mini | Primers passos", "slides": [{"heading": "Abans de la primera impressió",
-          "bullets": ["Revisa la superfície i carrega el filament.", "Observa la primera capa."], "notes": "Mostra la placa d’impressió.", "visuals": [photo]}]}),
-        ("Convert the previous PDF into a PowerPoint.", "pptx", "07-pdf-to-powerpoint",
-         {"title": "First print guide | Slide edition", "slides": [slide, {"heading": "Preparation checks", "bullets": section["bullets"], "table": section["table"]}]}),
-        ("Export the first print checklist as CSV.", "csv", "08-print-checklist",
-         {"title": "First print checklist", "headers": ["Check", "Action"], "rows": section["table"][1:]}),
-        ("Create a professional PDF about Barcelona with actual embedded images.", "pdf", "09-barcelona-guide",
-         {"title": "Barcelona | Architecture and city walks", "sections": [{
-             "heading": "Sagrada Família and the Eixample", "paragraphs": [
-                 "Start with the basilica and use the surrounding streets to see how the landmark sits within the Eixample grid."],
-             "bullets": ["Check official visitor information before making plans."], "table": [["Area", "Look for"],
-                 ["Eixample", "The relationship between formal street grids and individual buildings"]], "page_break": False,
-             "visuals": [{**photo, "title": "Sagrada Família, Barcelona"}, {**diagram, "title": "Suggested visit sequence",
-                          "labels": ["Orient yourself in the Eixample", "View the basilica", "Explore nearby streets"]}],
-         }], "sources": ["Sagrada Família photograph: Ax Ra, Wikimedia Commons, CC0 1.0.",
-                         "https://commons.wikimedia.org/wiki/File:Barcelona_Sagrada_Familia_(233549549).jpeg"]}),
-        ("Create a professional presentation about software development technologies for 2026–2027.", "pptx", "10-software-development-2026-27",
-         {"title": "Software development technologies | 2026–2027", "slides": [
-             {"heading": "Choose tools by the workload", "bullets": ["Separate language, runtime, and delivery decisions.",
-                 "Evaluate maintainability, compatibility, and upgrade costs."], "notes": "Distinguish verified releases from planning assumptions."},
-             {"heading": "Validate a runtime and compiler upgrade", "bullets": ["Compare support windows and compiler migration notes.",
-                 "Run the current test suite before introducing changes."], "notes": "References: https://nodejs.org/en/about/previous-releases and https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html",
-              "visuals": [{**diagram, "title": "Upgrade workflow", "labels": ["Inventory", "Prove compatibility", "Release progressively"]}]},
-             {"heading": "Set evidence-based adoption criteria", "bullets": ["Measure defects, upgrade effort, and performance with a pilot."],
-              "table": [["Evaluate", "Evidence"], ["Runtime", "Support window and cold start"], ["Tooling", "CI duration and compatibility"]]},
-         ]}),
-    ]
-
-
-@pytest.mark.parametrize("prompt,extension,filename,arguments", examples())
-def test_artifact_chat_returns_valid_download_and_billable_usage(settings, prompt, extension, filename, arguments):
-    picture = BytesIO()
-    example_image = os.getenv("RESOLTY_BARCELONA_EXAMPLE_IMAGE" if filename.startswith("09-") else "RESOLTY_ARTIFACT_EXAMPLE_IMAGE")
-    if example_image:
-        with Image.open(example_image) as image:
-            image.thumbnail((600, 650))
-            image.convert("RGB").save(picture, format="JPEG")
-    else:
-        Image.new("RGB", (280, 190), "#CBE8EB").save(picture, format="JPEG")
-    tool = "generate_" + extension
-    body = {**SOL, "artifact_tool": tool, "messages": [{"role": "user", "content": [{"type": "text", "text": prompt},
-        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b64encode(picture.getvalue()).decode()}}]}]}
-    posted = []
-
-    def endpoint(request):
-        payload = json.loads(request.content)
-        posted.append(payload)
-        assert payload["tool_choice"]["name"] == tool
-        if request.url.path.endswith("/input_tokens"):
-            return httpx.Response(200, json={"input_tokens": 240})
-        response = {"id": "resp-test", "model": "gpt-6.2-sol", "status": "completed",
-                    "usage": {"input_tokens": 240, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
-                    "output": [{"type": "function_call", "name": tool, "arguments": json.dumps(arguments)}]}
-        return httpx.Response(200, content=frame({"type": "response.completed", "response": response}))
-
-    with client(settings, endpoint) as api:
-        quote = get_quote(api, body)
-        result = api.post("/v1/chat/completions", headers=quote_headers(quote), json=body)
-        assert result.status_code == 200 and result.text.rstrip().endswith("data: [DONE]")
-        frames = events(result)
-        assert all("error" not in item for item in frames) and len(posted) == 2
-        artifact = next(item["artifact"] for item in frames if "artifact" in item)
-        assert json.loads(artifact["source"])["title"] == arguments["title"]
-        status = api.get("/v1/generation", headers=AUTH, params={"id": result.headers["X-Request-ID"]}).json()["data"]
-        assert status["artifact_count"] == 1 and status["billing_status"] == "actual" and status["total_cost"] == "0.00148"
-        raw = b64decode(artifact["base64"], validate=True)
-        assert len(raw) == artifact["size"]
-
-    if extension == "pdf":
-        pdf = PdfReader(BytesIO(raw))
-        assert len(pdf.pages[0].images) == 2 and arguments["sections"][0]["heading"] in pdf.pages[0].extract_text()
-    elif extension == "pptx":
-        from pptx import Presentation
-        deck = Presentation(BytesIO(raw))
-        assert abs(deck.slide_width / deck.slide_height - 16 / 9) < 0.001
-        assert len(deck.slides) >= 2 and deck.slides[1].notes_slide.notes_text_frame.text
-        with ZipFile(BytesIO(raw)) as archive:
-            assert any(name.startswith("ppt/media/") for name in archive.namelist())
-    elif extension == "xlsx":
-        from openpyxl import load_workbook
-        workbook = load_workbook(BytesIO(raw))
-        assert workbook["Summary"]["B2"].value == "=SUM('Data'!B2:B3)" and workbook["Data"]["B4"].value == "=SUM(B2:B3)"
-        assert workbook["Data"]._charts and workbook["Data"].conditional_formatting
-    elif extension == "docx":
-        from docx import Document
-        word = Document(BytesIO(raw))
-        assert word.inline_shapes and word.tables and word.paragraphs[0].text == arguments["title"]
-    else:
-        assert raw.decode("utf-8-sig").splitlines()[0] == "Check,Action"
-
-    if folder := os.getenv("RESOLTY_ARTIFACT_EXAMPLES_DIR"):
-        (Path(folder) / f"{filename}.{extension}").write_bytes(raw)
-
-
-@pytest.mark.parametrize("provider, model", [
-    ("anthropic", "anthropic/claude-sonnet-5.5"), ("google", "google/gemini-3.8-flash"),
-    ("deepseek", "deepseek/deepseek-v4.1-flash"), ("alibaba", "qwen/qwen3.8-flash"),
-])
-def test_native_tool_calls_use_shared_renderer(settings, provider, model, monkeypatch):
-    if provider == "deepseek":
-        monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 7, 12, tzinfo=timezone.utc))
-    arguments = {"title": "Nota", "text": "Dilluns"}
-
-    def endpoint(request):
-        payload = json.loads(request.content)
-        if request.url.path.endswith(":countTokens"):
-            assert payload["generateContentRequest"]["tools"]
-            return httpx.Response(200, json={"totalTokens": 20})
-        if request.url.path.endswith("/count_tokens"):
-            assert payload["tools"]
-            return httpx.Response(200, json={"input_tokens": 20})
-        assert payload["tools"]
-        if provider == "anthropic":
-            assert payload["tool_choice"] == {"type": "auto", "disable_parallel_tool_use": True}
-            assert payload["tools"][0]["strict"] is True
-            frames = [
-                {"type": "message_start", "message": {"model": "claude-sonnet-5-5", "usage": {"input_tokens": 20}}},
-                {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "name": "generate_text_file", "input": {}}},
-                {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(arguments)}},
-                {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 25}},
-                {"type": "message_stop"},
-            ]
-        elif provider == "google":
-            frames = [{"candidates": [{"finishReason": "STOP", "content": {"parts": [
-                {"functionCall": {"name": "generate_text_file", "args": arguments}}]}}],
-                "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 25}}]
-        else:
-            encoded = json.dumps(arguments)
-            assert payload["tool_choice"]["function"]["name"] == "generate_text_file"
-            if provider == "deepseek":
-                assert payload["thinking"] == {"type": "disabled"}
-            if provider == "alibaba":
-                assert payload["enable_thinking"] is False
-            usage = FINAL_USAGE.copy()
-            frames = [
-                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "generate_text_file",
-                  "arguments": encoded[:10]}}]}, "finish_reason": None}]},
-                {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"arguments": encoded[10:]}}]},
-                  "finish_reason": "tool_calls"}], "usage": usage},
-            ]
-        return httpx.Response(200, content="".join(map(frame, frames)) + "data: [DONE]\n\n")
-
-    with client(settings, endpoint) as api:
-        body = {**SOL, "model": model, "artifact_tool": "generate_text_file"}
-        result = api.post("/v1/chat/completions", headers=quote_headers(get_quote(api, body)), json=body)
-        assert result.status_code == 200
-        chunks = events(result)
-        assert chunks[-1]["artifact"]["name"] == "nota.txt"
-        assert next(row["usage"] for row in chunks if "usage" in row)["billing_status"] == "actual"
-
-
 def test_protected_availability_probes_are_cached_and_never_treat_metadata_as_inference(settings):
     calls = []
 
@@ -576,7 +311,7 @@ def test_catalog_confirms_access_within_a_bound(settings):
 
 def test_quote_preflight_distinguishes_budget_pressure_and_counted_input_reduction(settings):
     with client(settings, lambda _: httpx.Response(200, json={"input_tokens": 130})) as api:
-        payload = {**SOL, "max_tokens": 16, "artifact_tool": "generate_pdf"}
+        payload = {**SOL, "max_tokens": 16}
         squeezed = get_quote(api, payload, {**PAID, "X-Resolty-Budget-USD": "0.0007"})
         status = squeezed["budget_preflight"]
         assert status["fits"] is False
@@ -1117,35 +852,6 @@ def test_stream_usage_and_incomplete_stream(settings):
             assert receipt["billing_status"] == expected
 
 
-@pytest.mark.parametrize("structured", [True, False])
-def test_missing_artifact_tool_recovers_only_valid_structured_output(settings, structured):
-    calls = []
-
-    def upstream(request):
-        calls.append(request.url.path)
-        if request.url.path.endswith("/input_tokens"):
-            return httpx.Response(200, json={"input_tokens": 60})
-        answer = json.dumps(PDF_TOOL) if structured else "from reportlab import pdfgen\n# draft response"
-        return httpx.Response(200, content=(
-            frame({"type": "response.output_text.delta", "delta": answer}) +
-            frame({"type": "response.completed", "response": {
-                "id": "resp-recovery", "model": "gpt-6.2-sol", "status": "completed", "output": [],
-                "usage": {"input_tokens": 60, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}},
-            }})
-        ))
-
-    with client(settings, upstream) as api:
-        payload = {**SOL, "artifact_tool": "generate_pdf"}
-        quote = get_quote(api, payload)
-        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
-        items = events(response)
-        assert len(calls) == 2  # one token count and one authorized inference
-        assert any("artifact" in item for item in items) == structured
-        assert any(item.get("error", {}).get("type") == "artifact_generation_failed" for item in items) != structured
-        assert any(item.get("usage", {}).get("billing_status") == "actual" for item in items)
-        assert "reportlab import" not in response.text
-
-
 def test_live_stream_arrives_before_completion_and_disconnect_closes_provider(settings):
     class SlowStream(httpx.AsyncByteStream):
         async def __aiter__(self):
@@ -1588,12 +1294,16 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
         else:
             tools = [{key: value for key, value in tool.items() if key != "max_uses"} for tool in wire["tools"]]
             assert 1 <= wire["tools"][0].get("max_uses", 1) <= 10
+            sandbox = {"openai": [{"type": "code_interpreter", "container": {"type": "auto", "memory_limit": "1g"}}],
+                       "anthropic": [{"type": "code_execution_20250825", "name": "code_execution"}]}
             assert tools == {"openai": [{"type": "web_search"}],
                              "anthropic": [{"type": "web_search_20250305", "name": "web_search"}],
                              "google": [{"google_search": {}}],
-                             "deepseek": [{"type": "deepseek_web_search"}]}[model.provider]
+                             "deepseek": [{"type": "deepseek_web_search"}]}[model.provider] + sandbox.get(model.provider, [])
             if model.provider == "openai":
-                assert wire["max_tool_calls"] >= 1 and wire["include"] == ["web_search_call.action.sources"]
+                assert wire["max_tool_calls"] >= 7 and wire["include"] == ["web_search_call.action.sources"]
+            if model.provider == "anthropic":
+                assert [skill["skill_id"] for skill in wire["container"]["skills"]] == ["pptx", "xlsx", "docx", "pdf"]
         if request.url.path == "/v1/responses/input_tokens":
             assert wire["model"] == model.native
             return httpx.Response(200, json={"input_tokens": 25})

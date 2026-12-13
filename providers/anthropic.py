@@ -1,8 +1,8 @@
 import httpx
 
-from artifact_tools import MAX_ARGUMENTS, tool_schema
+import generated_files
 from pricing import Usage, count
-from protocol import GatewayError, encode, read_json, sse_data, upstream_error
+from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
 
 COUNT_FIELDS = ("model", "messages", "system", "tools", "tool_choice")
@@ -25,7 +25,7 @@ def input_part(part):
     }}
 
 
-def request_for(model, body, output, settings, searches=0):
+def request_for(model, body, output, settings, searches=0, files=False):
     headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
     payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
     system = []
@@ -37,16 +37,18 @@ def request_for(model, body, output, settings, searches=0):
         if isinstance(content, list):
             content = [input_part(part) for part in content]
         payload["messages"].append({"role": role, "content": content})
-    if name := body.get("artifact_tool"):
-        tool = tool_schema(name)
-        payload["tools"] = [{"name": name, "description": tool["description"], "input_schema": tool["parameters"],
-                             "strict": True}]
-        # Sonnet 5.5 rejects forced tool choice even with adaptive thinking.
-        payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
-        system.append(f"Use {name} exactly once to create the requested file. Put the complete file content in the tool arguments.")
+    tools = []
     if searches:
         # The basic server tool runs searches directly, without code execution, on every listed Claude model.
-        payload["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": searches}]
+        tools.append({"type": "web_search_20250305", "name": "web_search", "max_uses": searches})
+    if files:
+        # Claude builds files in Anthropic's sandbox with its built-in document skills.
+        tools.append({"type": "code_execution_20250825", "name": "code_execution"})
+        payload["container"] = {"skills": [{"type": "anthropic", "skill_id": skill, "version": "latest"}
+                                           for skill in generated_files.ANTHROPIC_SKILLS]}
+        system.append(generated_files.instructions("anthropic"))
+    if tools:
+        payload["tools"] = tools
     if system:
         payload["system"] = "\n\n".join(system)
     # Anthropic accepts either sampling control, with availability depending on the model.
@@ -88,7 +90,16 @@ def usage_from(raw):
         output=count(raw.get("output_tokens")), cached=cached, writes=writes,
         missing_dimensions=sum(writes.values()) != write,
         searches=count(mapping(raw.get("server_tool_use")).get("web_search_requests")) or 0,
+        # One sandbox session serves every code execution in a reply; its minimum billed time is charged.
+        containers=1 if count(mapping(raw.get("server_tool_use")).get("code_execution_requests")) else 0,
     )
+
+
+def created_files(block):
+    """File IDs captured from $OUTPUT_DIR by one bash code execution result."""
+    result = mapping(block.get("content"))
+    return [{"file_id": item["file_id"]} for item in result.get("content") or []
+            if isinstance(mapping(item).get("file_id"), str)]
 
 
 def result_sources(block):
@@ -103,7 +114,7 @@ def located(citations, start, end):
 
 
 def complete(data, _):
-    text, sources, citations = "", [], []
+    text, sources, citations, files = "", [], [], []
     for block in data["content"]:
         if block["type"] == "text":
             start = len(text)
@@ -111,6 +122,8 @@ def complete(data, _):
             citations += located(block.get("citations") or [], start, len(text))
         elif block["type"] == "web_search_tool_result":
             sources += result_sources(block)
+        elif block["type"] == "bash_code_execution_tool_result":
+            files += created_files(block)
     message = {"role": "assistant", "content": text}
     thinking = "".join(block.get("thinking", "") for block in data["content"] if block["type"] == "thinking")
     if thinking:
@@ -119,13 +132,13 @@ def complete(data, _):
         {"id": data.get("id"), "model": data.get("model"),
          "choices": [choice("message", message, FINISH.get(data.get("stop_reason")))]},
         usage_from(mapping(data.get("usage"))), True,
-        search={"sources": sources, "citations": citations} if sources or citations else None,
+        search={"sources": sources, "citations": citations} if sources or citations else None, files=files,
     )
 
 
 async def stream(response, _):
     raw_usage = {}
-    tool_inputs = {}
+    files = []
     emitted = 0
     blocks = {}
     async for raw in sse_data(response):
@@ -138,20 +151,16 @@ async def stream(response, _):
                          "choices": [choice("delta", {"role": "assistant"})]}, usage_from(raw_usage))
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
-            if kind == "content_block_start" and delta.get("type") == "server_tool_use":
+            if kind == "content_block_start" and delta.get("type") == "server_tool_use" and delta.get("name") == "web_search":
                 yield Event(search={"searching": True})
+            elif kind == "content_block_start" and delta.get("type") == "bash_code_execution_tool_result":
+                files += created_files(delta)
             elif kind == "content_block_start" and delta.get("type") == "web_search_tool_result":
                 yield Event(search={"sources": result_sources(delta)})
             elif kind == "content_block_start" and delta.get("type") == "text":
                 blocks[data.get("index")] = (emitted, [])
             elif delta.get("type") == "citations_delta" and data.get("index") in blocks:
                 blocks[data["index"]][1].append(mapping(delta.get("citation")))
-            if delta.get("type") == "tool_use" and len(tool_inputs) < 2:
-                tool_inputs[data["index"]] = (delta.get("name"), "", delta.get("input", {}))
-            if delta.get("type") == "input_json_delta" and data.get("index") in tool_inputs:
-                name, arguments, initial = tool_inputs[data["index"]]
-                if len(arguments) <= MAX_ARGUMENTS:
-                    tool_inputs[data["index"]] = (name, arguments + delta["partial_json"][:MAX_ARGUMENTS + 1], initial)
             fields = {dst: delta[src] for src, dst in (("text", "content"), ("thinking", "reasoning"))
                       if isinstance(delta.get(src), str) and delta[src]}
             if fields:
@@ -168,8 +177,7 @@ async def stream(response, _):
             yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage),
                         usage_final=bool(reason and count(delta_usage.get("output_tokens")) is not None))
         elif kind == "message_stop":
-            yield Event(terminal=True, tool_calls=[(name, arguments or encode(initial))
-                                                   for name, arguments, initial in tool_inputs.values()])
+            yield Event(terminal=True, files=files)
             return
         elif kind == "error":
             raise ValueError("Anthropic stream error")
