@@ -1,4 +1,5 @@
 import json
+import re
 from decimal import Decimal
 
 import httpx
@@ -11,6 +12,8 @@ class GatewayError(Exception):
         self.code = code
         self.headers = headers or {}
         self.safe_release = safe_release
+        # For a provider rejection: the provider's error status and the request fields it names. Never its text.
+        self.diagnostic = {}
 
     def payload(self):
         return {"error": {"code": self.status, "type": self.code, "message": str(self)}}
@@ -32,6 +35,21 @@ def frame(payload):
     return "data: " + encode(payload) + "\n\n"
 
 
+def rejection_fields(error):
+    """A loggable summary of a provider rejection: its status word and the request field paths it names.
+
+    Only short identifier-like values are kept, so no provider message or request content can enter logs.
+    """
+    if not isinstance(error, dict):
+        return {}
+    word = lambda value: isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,80}", value)
+    fields = [violation.get("field") for detail in error.get("details") or [] if isinstance(detail, dict)
+              for violation in detail.get("fieldViolations") or [] if isinstance(violation, dict)]
+    summary = {"provider_status": error.get("status") if word(error.get("status")) else None,
+               "fields": [field for field in fields if word(field)][:5]}
+    return {key: value for key, value in summary.items() if value}
+
+
 async def upstream_error(response):
     status = response.status_code
     retry = response.headers.get("retry-after", "")
@@ -46,6 +64,7 @@ async def upstream_error(response):
         except (ValueError, httpx.HTTPError):
             pass
         error = payload.get("error") if isinstance(payload, dict) else None
+        diagnostic = rejection_fields(error)
         if isinstance(error, dict):
             values = {value for value in (error.get("code"), error.get("type")) if isinstance(value, str)}
             if values & {"insufficient_quota", "insufficient_credits", "billing_hard_limit_reached", "payment_required"}:
@@ -55,7 +74,9 @@ async def upstream_error(response):
     if status == 429:
         return GatewayError(429, "provider_rate_limited", "The provider rate limit or quota was reached.", headers, True)
     if status in {400, 413, 422}:
-        return GatewayError(400, "provider_rejected", "The provider rejected the request parameters or context.", safe_release=True)
+        rejected = GatewayError(400, "provider_rejected", "The provider rejected the request parameters or context.", safe_release=True)
+        rejected.diagnostic = diagnostic if status == 400 else {}
+        return rejected
     if status == 401:
         return GatewayError(503, "provider_authentication_failed", "The provider rejected the Router credential.", safe_release=True)
     if status == 402:

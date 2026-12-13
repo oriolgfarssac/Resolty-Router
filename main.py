@@ -210,6 +210,9 @@ class Inference:
             if observed:
                 self.gateway.status.observe_model(self.model, observed, "inference",
                                                   authenticated=False if code == 401 else None)
+            if error.code == "provider_rejected":
+                trace("provider_rejected", self.record["key"], generation_id=self.record["id"], provider=self.model.provider,
+                      image_mode=bool(self.images), **error.diagnostic)
             raise error
         request_id = normalize_id(self.response.headers.get("x-request-id") or self.response.headers.get("request-id"))
         if request_id:

@@ -43,15 +43,12 @@ INSTRUCTIONS = ("You can create images with the image generation tool. When the 
                 "or image data.")
 
 
-# Google's image model for Gemini chats, asked for 1K images (1,120 image tokens each at $30 per 1M).
+# Google's image model for Gemini chats. Its default output is a 1K image (1,120 image tokens at $30 per 1M).
 GOOGLE_MODEL = "gemini-nano-banana-3"
-GOOGLE_IMAGE_SIZE = "1K"
-# Reservation bounds for one Google reply: image tokens per image, and text plus thinking tokens.
+# Reservation bounds for one Google reply: image tokens per image, and text plus thinking tokens. A reply
+# that costs more than its hold settles through reconciliation.
 GOOGLE_IMAGE_TOKENS = 2_000
 GOOGLE_TEXT_BOUND = 8_000
-GOOGLE_INSTRUCTIONS = ("Create the image the user asks for; when they attached an image and ask to change it, edit "
-                       "that image. Create more than one image only when they ask for several. Add a sentence or two "
-                       "about the image. If they are not asking for an image, answer without one.")
 # Pixel limit for a provider image the Router converts, well above Google's 4K output.
 MAX_PIXELS = 4096 * 4096
 
@@ -76,10 +73,6 @@ def google_bound(rates, tokens, images):
     """The most one Google image reply can cost, in per-million units: the prompt, text, and `images` images."""
     return (tokens * max(rates["image_text_input"], rates["image_input"]) + GOOGLE_TEXT_BOUND * rates["image_text_output"]
             + images * GOOGLE_IMAGE_TOKENS * rates["image_output"])
-
-
-def google_output_limit(images):
-    return GOOGLE_TEXT_BOUND + images * GOOGLE_IMAGE_TOKENS
 
 
 def input_images(body):

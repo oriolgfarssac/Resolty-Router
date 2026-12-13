@@ -230,10 +230,10 @@ def test_gemini_image_requests_go_to_googles_image_model_and_bill_its_reported_t
     assert response.status_code == 200
     path, payload = sent[0]
     assert path.endswith("/models/gemini-nano-banana-3:streamGenerateContent")
-    assert payload["generationConfig"] == {"maxOutputTokens": generated_images.google_output_limit(3), "candidateCount": 1,
-                                           "responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"imageSize": "1K"}}
-    assert payload["systemInstruction"]["parts"] == [{"text": "Be brief."}, {"text": generated_images.GOOGLE_INSTRUCTIONS}]
-    assert "tools" not in payload and quote["image_generation"] == {"max_images": 3}
+    # The documented minimum: the latest user message and text plus image output, nothing else.
+    assert payload == {"contents": [{"role": "user", "parts": [{"text": "Draw a red circle."}]}],
+                       "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
+    assert quote["image_generation"] == {"max_images": 3}
     frames = events(response)
     assert {"state": "creating_image"} in [part.get("activity") for part in frames]
     # The PNG arrives as WebP.
@@ -289,3 +289,45 @@ def test_provider_images_are_converted_to_webp_within_the_file_limit():
     assert generated_images.artifact(0, base64.b64encode(b"<svg/>").decode(), "image/png") is None
     assert generated_images.artifact(0, base64.b64encode(png()).decode(), "image/svg+xml") is None
     assert generated_images.artifact(0, "not base64!", "image/png") is None
+
+
+def test_google_image_requests_carry_only_the_latest_message_and_its_images(settings, monkeypatch):
+    pdf = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.7 test").decode()
+    photo = "data:image/png;base64," + base64.b64encode(png()).decode()
+    body = {"model": GEMINI, "stream": True, "max_tokens": 256, "image_generation": True, "messages": [
+        {"role": "user", "content": [{"type": "text", "text": "Summarise this."},
+                                     {"type": "file", "file": {"filename": "a.pdf", "file_data": pdf}}]},
+        {"role": "assistant", "content": "It is about rain."},
+        {"role": "user", "content": [{"type": "text", "text": "Make the sky purple."},
+                                     {"type": "image_url", "image_url": {"url": photo}}]}]}
+    _, sent, response, _ = run_google(settings, monkeypatch, google_images([(png(), "image/png")]), body=body)
+    assert response.status_code == 200
+    [turn] = sent[0][1]["contents"]
+    assert turn["parts"][0] == {"text": "Make the sky purple."}
+    assert [part["inlineData"]["mimeType"] for part in turn["parts"][1:]] == ["image/png"]
+
+
+def test_a_provider_rejection_logs_only_its_status_and_field_names(settings, monkeypatch, caplog):
+    import logging
+    monkeypatch.setattr("main.utcnow", lambda: NOW)
+    rejection = {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "secret user words in provider text",
+                           "details": [{"@type": "type.googleapis.com/google.rpc.BadRequest", "fieldViolations": [
+                               {"field": "generation_config.response_modalities", "description": "more provider text"}]}]}}
+
+    def endpoint(request):
+        if request.url.path.endswith(":countTokens"):
+            return httpx.Response(200, json={"totalTokens": 30})
+        return httpx.Response(400, json=rejection)
+
+    headers = {**PAID, "X-Resolty-Budget-USD": "20"}
+    body = {"model": GEMINI, "messages": [{"role": "user", "content": "Draw a red circle."}],
+            "stream": True, "max_tokens": 256, "image_generation": True}
+    with caplog.at_level(logging.INFO), client(settings, endpoint) as api:
+        quote = get_quote(api, body, headers)
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote, headers), json=body)
+    assert response.status_code == 400 and response.json()["error"]["type"] == "provider_rejected"
+    [line] = [record.getMessage() for record in caplog.records if '"event":"provider_rejected"' in record.getMessage()]
+    logged = json.loads(line)
+    assert logged["provider_status"] == "INVALID_ARGUMENT" and logged["image_mode"] is True
+    assert logged["fields"] == ["generation_config.response_modalities"]
+    assert "provider text" not in line and "Draw" not in line

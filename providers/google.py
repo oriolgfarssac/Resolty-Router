@@ -44,11 +44,13 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
                     parts.append({"inlineData": {"mimeType": media[5:].split(";")[0], "data": data}})
         payload["contents"].append({"role": "model" if role == "assistant" else "user", "parts": parts})
     if images:
-        payload["systemInstruction"] = {"parts": system + [{"text": generated_images.GOOGLE_INSTRUCTIONS}]}
-        payload["generationConfig"] = {"maxOutputTokens": generated_images.google_output_limit(images), "candidateCount": 1,
-                                       "responseModalities": ["TEXT", "IMAGE"],
-                                       "imageConfig": {"imageSize": generated_images.GOOGLE_IMAGE_SIZE}}
-        return url, headers, payload
+        # The image model gets the documented minimum: the latest user message with its text and images, and
+        # text plus image output. Earlier turns (other models' replies, PDFs) and system text are left out.
+        latest = next((turn for turn in reversed(payload["contents"]) if turn["role"] == "user"), {"parts": []})
+        parts = [part for part in latest["parts"]
+                 if "text" in part or str(part["inlineData"]["mimeType"]).startswith("image/")]
+        return url, headers, {"contents": [{"role": "user", "parts": parts}],
+                              "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
     if system:
         payload["systemInstruction"] = {"parts": system}
     payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low", "includeThoughts": True}
