@@ -35,6 +35,11 @@ class Usage:
     searches: int = 0
     # Provider sandbox sessions used to create files.
     containers: int = 0
+    # Image tool tokens (OpenAI tool_usage.image_gen), billed at the image model's rates.
+    images: int = 0
+    image_text_input: int = 0
+    image_input: int = 0
+    image_output: int = 0
 
     @property
     def valid(self):
@@ -56,7 +61,9 @@ class Usage:
                      total=add(self.total, later.total), writes=writes,
                      reported_cost=add(self.reported_cost, later.reported_cost),
                      missing_dimensions=self.missing_dimensions or later.missing_dimensions,
-                     searches=self.searches + later.searches, containers=max(self.containers, later.containers))
+                     searches=self.searches + later.searches, containers=max(self.containers, later.containers),
+                     images=self.images + later.images, image_text_input=self.image_text_input + later.image_text_input,
+                     image_input=self.image_input + later.image_input, image_output=self.image_output + later.image_output)
 
     def openai(self, cost):
         return {
@@ -128,6 +135,13 @@ def budgeted_output(model, requested, budget):
         return allowed, fixed + allowed * rates["output"] / MILLION
 
 
+def image_cost(usage, rates):
+    with localcontext() as context:
+        context.prec = 60
+        return (usage.image_text_input * rates["image_text_input"] + usage.image_input * rates["image_input"]
+                + usage.image_output * rates["image_output"]) / MILLION
+
+
 def price_usage(model, usage, started, finished, settings):
     if not usage.valid:
         return None, None
@@ -145,6 +159,7 @@ def price_usage(model, usage, started, finished, settings):
                 tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
                 calculated = tokens / MILLION + rates["request"] + usage.searches * rates["search"]
                 calculated += usage.containers * rates["container"]
+                calculated += image_cost(usage, rates)
     if model.provider == "openrouter" and model.tier == "paid" and usage.reported_cost is None:
         return calculated, None
     cost = usage.reported_cost if usage.reported_cost is not None else calculated

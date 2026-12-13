@@ -7,7 +7,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
-PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search", "container")
+PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search", "container",
+                "image_text_input", "image_input", "image_output")
+# The image model's per-million-token rates, billed from the provider's reported image tool usage.
+IMAGE_PRICE_FIELDS = ("image_text_input", "image_input", "image_output")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
                 "x-ai": "xai", "qwen": "alibaba"}
 UNAVAILABLE_MODELS = {
@@ -93,6 +96,12 @@ class Model:
         return self.tier == "paid" and MODEL_OWNERS.get(self.id.split("/", 1)[0]) == self.provider
 
     @property
+    def image_generation(self):
+        # The model creates images with its provider's image tool, at the image model's verified rates.
+        return (self.tier == "paid" and "image_generation" in self.capabilities
+                and all(self.pricing.get("base", {}).get(key) for key in IMAGE_PRICE_FIELDS))
+
+    @property
     def file_creation(self):
         # The model creates files in its provider's own sandbox.
         return self.tier == "paid" and "files" in self.capabilities
@@ -124,6 +133,8 @@ class Model:
                 "input_cache_write": str(rates["cache_write_5m"] / MILLION),
                 "input_cache_write_1h": str(rates["cache_write_1h"] / MILLION),
                 "web_search": str(rates["search"]),
+                **({"image_input": str(rates["image_input"] / MILLION), "image_output": str(rates["image_output"] / MILLION)}
+                   if self.image_generation else {}),
             },
             "provider": self.provider, "model_creator": self.model_creator, "tier": self.tier, "pricing_source": self.source,
             "pricing_version": self.version, "pricing_updated": self.updated,
@@ -133,8 +144,8 @@ class Model:
                 "spreadsheet_generation": self.file_creation,
                 "charts": self.file_creation,
                 "structured_output": False,
-                "image_generation": False,
-                "image_editing": False,
+                "image_generation": self.image_generation,
+                "image_editing": self.image_generation and "image" in self.capabilities,
                 "multimodal_input": "image" in self.capabilities or "pdf" in self.capabilities,
                 "reasoning": "reasoning" in self.capabilities,
                 "web_search": "search" in self.capabilities,
@@ -173,6 +184,9 @@ def load_models(path):
                 not model.pricing["base"]["input"] or not model.pricing["base"]["output"]
             ):
                 raise ValueError(f"Paid model {model.id} requires verified input and output pricing")
+            if "image_generation" in model.capabilities and not all(
+                    model.pricing["base"].get(key) for key in IMAGE_PRICE_FIELDS):
+                raise ValueError(f"Model {model.id} creates images without verified image pricing")
             if model.tier == "free" and any(model.pricing["base"].values()):
                 raise ValueError(f"Free model {model.id} cannot carry paid pricing")
         models[model.id] = model

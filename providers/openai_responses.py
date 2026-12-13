@@ -1,6 +1,7 @@
 import httpx
 
 import generated_files
+import generated_images
 from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
@@ -53,7 +54,7 @@ def input_payload(model, body):
     return {"model": model.native, "input": messages, "truncation": "disabled"}
 
 
-def request_for(model, body, output, settings, searches=0, files=False):
+def request_for(model, body, output, settings, searches=0, files=False, images=0):
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     payload = {
         **input_payload(model, body),
@@ -64,6 +65,11 @@ def request_for(model, body, output, settings, searches=0, files=False):
     }
     if explicit_cache(model):
         payload["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
+    if images:
+        # Image mode: only the image tool, limited to the quoted number of images.
+        payload.update(tools=[generated_images.tool()], tool_choice={"type": "image_generation"},
+                       max_tool_calls=images, instructions=generated_images.INSTRUCTIONS)
+        return URL, headers, payload
     tools = []
     if searches:
         tools.append({"type": "web_search"})
@@ -99,8 +105,28 @@ async def count_input(client, url, headers, payload):
         raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.") from None
 
 
+def image_usage(response):
+    """Finished image calls and the image tool's reported tokens. None when an image has no reported usage."""
+    calls = [item for item in response.get("output") or [] if mapping(item).get("type") == "image_generation_call"]
+    if not calls:
+        return 0, 0, 0, 0
+    usage = mapping(mapping(response.get("tool_usage")).get("image_gen"))
+    prompt, output = mapping(usage.get("input_tokens_details")), mapping(usage.get("output_tokens_details"))
+    counts = (count(prompt.get("text_tokens")), count(prompt.get("image_tokens")), count(output.get("image_tokens")))
+    # Text input and image input make up the reported input; the image model writes only image tokens.
+    if None in counts or counts[0] + counts[1] != count(usage.get("input_tokens")) or counts[2] != count(usage.get("output_tokens")):
+        return None
+    return len([item for item in calls if item.get("status") == "completed"]), *counts
+
+
+def images_from(response):
+    return [(item.get("id"), item.get("result"), item.get("output_format")) for item in response.get("output") or []
+            if mapping(item).get("type") == "image_generation_call" and item.get("status") == "completed"]
+
+
 def usage_from(response, model):
     raw = mapping(response.get("usage"))
+    images = image_usage(response)
     prompt = mapping(raw.get("input_tokens_details"))
     output = mapping(raw.get("output_tokens_details"))
     cached = count(prompt.get("cached_tokens"))
@@ -120,12 +146,13 @@ def usage_from(response, model):
         cached=cached, reasoning=count(output.get("reasoning_tokens")),
         total=count(raw.get("total_tokens")), writes=writes,
         missing_dimensions=cached is None or write is None or write != sum(writes.values())
-        or response.get("service_tier") not in (None, "default"),
+        or response.get("service_tier") not in (None, "default") or images is None,
         # Each web search tool call is billed; failed calls are not.
         searches=sum(1 for item in response.get("output") or [] if mapping(item).get("type") == "web_search_call"
                      and item.get("status") != "failed"),
         # Code Interpreter is billed per container session.
         containers=len(containers(response)),
+        **(dict(zip(("images", "image_text_input", "image_input", "image_output"), images)) if images else {}),
     )
 
 
@@ -193,7 +220,7 @@ def complete(response, model):
                 message["refusal"] = message.get("refusal", "") + part["refusal"]
     return Event({**identity(response), "choices": [choice("message", message, finish_reason(response))]},
                  usage_from(response, model), True, search=search_evidence(response),
-                 files=created_files(response), containers=sorted(containers(response)))
+                 files=created_files(response), containers=sorted(containers(response)), images=images_from(response))
 
 
 async def stream(response, model):
@@ -210,6 +237,13 @@ async def stream(response, model):
             yield Event(search={"searching": True})
         elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "reasoning":
             yield Event(activity={"state": "thinking"})
+        elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "image_generation_call":
+            yield Event(activity={"state": "creating_image"})
+        elif kind == "response.output_item.done" and mapping(data.get("item")).get("type") == "image_generation_call":
+            item = data["item"]
+            # Sent as soon as it is finished, so an image survives a reply that is cut short afterwards.
+            if item.get("status") == "completed":
+                yield Event(images=[(item.get("id"), item.get("result"), item.get("output_format"))])
         elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "code_interpreter_call":
             code[data.get("output_index")] = ""
             container = mapping(data.get("item")).get("container_id")

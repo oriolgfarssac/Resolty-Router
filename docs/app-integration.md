@@ -121,6 +121,18 @@ After the provider stream ends, the Router saves the usage and copies up to thre
 
 Retention: Anthropic code execution and Files API data are not eligible for zero data retention. Container data is kept up to 30 days, and created files until the Router deletes them. OpenAI discards a container after 20 idle minutes, and the Router deletes it right away.
 
+## Image creation
+
+Models whose catalog entry has `capabilities.image_generation: true` create images with their provider's image tool. Today these are the 15 OpenAI models, through the Responses API `image_generation` tool with `gpt-image-2`. Claude and DeepSeek models have no image tool. Google, xAI and Qwen create images only with separate image models, which are not in the catalog. A model is marked only when it has `image_generation` in its capabilities and verified `image_text_input`, `image_input` and `image_output` rates ($5, $8 and $30 per million tokens for `gpt-image-2`). The catalog also reports `capabilities.image_editing` and `pricing.image_input` and `pricing.image_output` per token.
+
+The App turns image creation on per message with `"image_generation": true` in the chat body, sent identically to the quote and the dispatch. The quote then reserves only the image tool. It allows as many images as the budget covers, from one to three (`generated_images.MAX_IMAGES`), reported as `image_generation: {"max_images": n}`, and the number is signed in the quote token. A body whose flag does not match its quote is refused with `quote_mismatch`, and a model without the capability returns 400. Searches and the file sandbox are off in image mode.
+
+The request sends `{"type": "image_generation", "model": "gpt-image-2", "quality": "medium", "size": "auto", "output_format": "webp", "output_compression": 90, "partial_images": 0}` with `tool_choice: {"type": "image_generation"}` and `max_tool_calls` equal to the allowance. Each image reserves 4,000 text input tokens, 8,000 image output tokens, and 8,000 image input tokens for each image attached to the request (an edit reads them). Every image call also adds 2,000 result tokens to the mainline model's input bound. These bounds are above OpenAI's published per-image prices, because OpenAI does not publish token counts for `gpt-image-2`. A reply that still costs more than its hold is held for reconciliation, as for every model.
+
+Billing reads `tool_usage.image_gen` from the final response: text input tokens and image input tokens (which must add up to `input_tokens`) and image output tokens. These are priced at the model's image rates and added to the mainline model's ordinary usage. If an image was created but this usage is missing or inconsistent, the cost is unknown and the reply is not priced by estimate. A recorded response for one low-quality 1024×1024 image reported 24 text input and 196 image output tokens, $0.00600 at these rates.
+
+Each finished `image_generation_call` is turned into a file as soon as its `response.output_item.done` event arrives, so an image survives a reply that is cut short afterwards. The stream sends `{"activity": {"state": "creating_image"}}` when a call starts. Images are sent as `artifact` records named `generated-image.webp`, `generated-image-2.webp` and `generated-image-3.webp` (`image/webp`, at most 1 MiB, checked as RIFF/WEBP), after the usage frame like other files. An invalid image, an image in another format or one past the limit counts in `files_skipped`. The receipt carries `images`, `image_cost_usd`, `model_cost_usd`, `artifact_count` and `files_skipped`. Requests use `store: false`, and the Router keeps no copy.
+
 ## Activity records
 
 While the model works before or between text, the stream carries `{"activity": {"state": ...}}` records, sent only when the state changes:
@@ -128,6 +140,7 @@ While the model works before or between text, the stream carries `{"activity": {
 | State | Source |
 | --- | --- |
 | `thinking` | Reasoning in the provider stream: Claude thinking blocks, OpenAI reasoning items, Gemini thoughts, DeepSeek reasoning text |
+| `creating_image` | An OpenAI image generation call starts (only when the quote reserved images) |
 | `creating_file` | The model starts running sandbox code (only when the quote reserved the sandbox). `format` (`pptx`, `xlsx`, `docx`, `pdf`, `csv`, `txt`, `png`) appears once the code names the file it writes; a deck or report wins over the chart images it embeds |
 
 Web search keeps its own `research` records. Text deltas end the current activity.

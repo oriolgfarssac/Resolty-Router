@@ -11,7 +11,7 @@ PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n"}
+          "top_p", "usage", "stream_options", "n", "image_generation"}
 
 
 def invalid(message):
@@ -90,6 +90,11 @@ def validate(data):
         raise invalid("A user message is required.")
 
     body = {"messages": messages, "stream": stream}
+    if "image_generation" in data:
+        # The user turned on image creation for this message; the quote reserves the images.
+        if data["image_generation"] is not True:
+            raise invalid("image_generation must be true when sent.")
+        body["image_generation"] = True
     for key, maximum in (("temperature", 2), ("top_p", 1)):
         if key in data:
             value = data[key]

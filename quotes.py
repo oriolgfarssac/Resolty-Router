@@ -7,6 +7,7 @@ from decimal import Decimal, ROUND_CEILING, localcontext
 from uuid import uuid4
 
 import generated_files
+import generated_images
 import search
 from pricing import MILLION, bound_rates, input_rate_bound, rates_for
 from protocol import GatewayError
@@ -14,15 +15,20 @@ from validation import invalid
 
 QUOTE_HEADER = "X-Resolty-Quote"
 QUOTE_TTL = 90
-TOKEN = re.compile(r"([0-9]{1,12})\.([0-9]{1,10})\.([0-9]{1,2})\.([01])\.([a-f0-9]{64})\.([a-f0-9]{64})")
+TOKEN = re.compile(r"([0-9]{1,12})\.([0-9]{1,10})\.([0-9]{1,2})\.([01])\.([0-9])\.([a-f0-9]{64})\.([a-f0-9]{64})")
 
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
 
 
-def pricing_revision(model, rates, searches=0, files=False):
-    return hashlib.sha256(canonical([asdict(model), rates, searches, files])).hexdigest()[:32]
+def pricing_revision(model, rates, searches=0, files=False, images=0):
+    return hashlib.sha256(canonical([asdict(model), rates, searches, files, images])).hexdigest()[:32]
+
+
+def tool_options(searches=0, files=False, images=0):
+    """Adapter arguments for the reply's tools. Only image mode passes `images`, which only OpenAI accepts."""
+    return (searches, files), ({"images": images} if images else {})
 
 
 def output_limit(model, body, requested, counted):
@@ -33,13 +39,16 @@ def output_limit(model, body, requested, counted):
     return requested
 
 
-def quoted_price(model, tokens, output, now, settings, counted, searches=0, files=False):
+def quoted_price(model, tokens, output, now, settings, counted, searches=0, files=False, images=0, input_images=0):
     """Return the reservation ceiling, its pricing revision, and the most input the provider may bill."""
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
         raise GatewayError(400, "model_context_limit", "The input and output exceed this model's context limit.")
-    # Native search and the file sandbox add result tokens and fees. The bound covers every allowed step.
-    billed = search.input_bound(model, tokens, output, searches, generated_files.CODE_STEPS if files else 0,
-                                generated_files.CODE_RESULT_TOKENS)
+    # Native search, the file sandbox and image calls add result tokens and fees. The bound covers every allowed step.
+    if images:
+        billed = search.input_bound(model, tokens, output, 0, images, generated_images.RESULT_TOKENS)
+    else:
+        billed = search.input_bound(model, tokens, output, searches, generated_files.CODE_STEPS if files else 0,
+                                    generated_files.CODE_RESULT_TOKENS)
     rates = rates_for(model, now, billed, settings) if counted else bound_rates(model)
     if rates is None:
         raise GatewayError(503, "quote_unavailable", "Model pricing is temporarily unavailable.")
@@ -49,8 +58,9 @@ def quoted_price(model, tokens, output, now, settings, counted, searches=0, file
     with localcontext() as context:
         context.prec = 60
         ceiling = ((billed * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION
-                   + rates["request"] + searches * rates["search"] + (rates["container"] if files else 0))
-    return ceiling, pricing_revision(model, rates, searches, files), billed
+                   + rates["request"] + searches * rates["search"] + (rates["container"] if files else 0)
+                   + generated_images.cost_bound(rates, images, input_images) / MILLION)
+    return ceiling, pricing_revision(model, rates, searches, files, images), billed
 
 
 def payload_fingerprint(settings, model, body, requested, url, payload):
@@ -71,6 +81,9 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
         raise invalid("Expected output tokens must be within the requested output limit.")
+    wants_images = body.get("image_generation") is True
+    if wants_images and not generated_images.supported(model):
+        raise invalid("The selected model cannot create images.")
     url, headers, payload = adapter.request_for(model, body, output, settings)
     quote_id = uuid4().hex
     if counter and on_provider_count:
@@ -81,16 +94,29 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     counted = counter is not None
     # The model decides whether to create files or search. The caller's budget alone limits both:
     # one sandbox session when it fits, then as many searches as the rest of the budget covers.
-    files = (generated_files.supported(model) and available is not None
-             and quoted_price(model, tokens, output, now, settings, counted, 0, True)[0] <= available)
-    price = lambda searches: quoted_price(model, tokens, output, now, settings, counted, searches, files)
-    searches = search.allowance(price, available) if search.supported(model) else 0
-    ceiling, revision, billed = price(searches)
-    if searches or files:
-        url, headers, payload = adapter.request_for(model, body, output, settings, searches, files)
+    searches = images = 0
+    files = False
+    if wants_images:
+        # Image mode has only the image tool: as many images as the budget covers, at least one.
+        inputs = generated_images.input_images(body)
+        image_price = lambda count: quoted_price(model, tokens, output, now, settings, counted, images=count, input_images=inputs)
+        images = next((count for count in range(generated_images.MAX_IMAGES, 1, -1)
+                       if available is not None and image_price(count)[0] <= available), 1)
+        ceiling, revision, billed = image_price(images)
+    else:
+        # The model decides whether to create files or search. The caller's budget alone limits both:
+        # one sandbox session when it fits, then as many searches as the rest of the budget covers.
+        files = (generated_files.supported(model) and available is not None
+                 and quoted_price(model, tokens, output, now, settings, counted, 0, True)[0] <= available)
+        price = lambda searches: quoted_price(model, tokens, output, now, settings, counted, searches, files)
+        searches = search.allowance(price, available) if search.supported(model) else 0
+        ceiling, revision, billed = price(searches)
+    if searches or files or images:
+        options, extra = tool_options(searches, files, images)
+        url, headers, payload = adapter.request_for(model, body, output, settings, *options, **extra)
     expires = int(now.timestamp()) + QUOTE_TTL
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
-    claims = f"{expires}.{tokens}.{searches}.{int(files)}.{revision}{quote_id}"
+    claims = f"{expires}.{tokens}.{searches}.{int(files)}.{images}.{revision}{quote_id}"
     response = {
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
@@ -98,6 +124,7 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "input_token_basis": "provider_count" if counter else "context_limit",
         "web_search": {"max_searches": searches, "input_token_bound": billed} if searches else None,
         "file_creation": files,
+        "image_generation": {"max_images": images} if images else None,
         "expires_at": expires, "quote": claims + "." + signature(settings, key, claims, fingerprint, ceiling),
     }
     if expected_output is not None:
@@ -154,24 +181,28 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
     match = TOKEN.fullmatch(token)
     if not match:
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
-    expires, tokens, searches, files = int(match[1]), int(match[2]), int(match[3]), match[4] == "1"
+    expires, tokens, searches, files, images = int(match[1]), int(match[2]), int(match[3]), match[4] == "1", int(match[5])
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
     counted = hasattr(adapter, "count_input")
     if not counted and tokens != (model.max_input or model.context):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
+    wants_images = body.get("image_generation") is True
     if (searches > search.MAX_SEARCHES or (searches and not search.supported(model))
-            or (files and not generated_files.supported(model))):
+            or (files and not generated_files.supported(model)) or images > generated_images.MAX_IMAGES
+            or wants_images != bool(images) or (images and (searches or files or not generated_images.supported(model)))):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     output = output_limit(model, body, requested, counted)
-    ceiling, revision, billed = quoted_price(model, tokens, output, now, settings, counted, searches, files)
-    if match[5][:32] != revision:
+    ceiling, revision, billed = quoted_price(model, tokens, output, now, settings, counted, searches, files, images,
+                                             generated_images.input_images(body) if images else 0)
+    if match[6][:32] != revision:
         raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
-    url, _, payload = adapter.request_for(model, body, output, settings, searches, files)
+    options, extra = tool_options(searches, files, images)
+    url, _, payload = adapter.request_for(model, body, output, settings, *options, **extra)
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     expected = signature(settings, key, token.rsplit(".", 1)[0], fingerprint, ceiling)
-    if not hmac.compare_digest(match[6], expected):
+    if not hmac.compare_digest(match[7], expected):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     if budget < ceiling:
         raise GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this quote.")
-    return output, ceiling, billed, expires, match[5][32:], searches, files
+    return output, ceiling, billed, expires, match[6][32:], searches, files, images

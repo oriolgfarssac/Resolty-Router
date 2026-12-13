@@ -20,9 +20,11 @@ class Event:
     # A turn the provider paused mid tool loop (Anthropic pause_turn): {"content": [blocks], "container": id | None}.
     # Sending the content back as the assistant message resumes the same turn.
     paused: dict[str, Any] | None = None
-    # What the model is doing before or between text: {"state": "thinking"} or
+    # What the model is doing before or between text: {"state": "thinking"}, {"state": "creating_image"} or
     # {"state": "creating_file", "format": "pptx" | None}, from the provider's own stream events.
     activity: dict[str, Any] | None = None
+    # Finished images from the provider's image tool: [(call id, base64 data, format)].
+    images: list[tuple[Any, Any, Any]] | None = None
 
 
 def mapping(value):

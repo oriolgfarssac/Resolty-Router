@@ -158,6 +158,10 @@ After the Sol smoke test, add the other provider keys on the Router, verify each
 
 GPT and Claude models create files in their provider's own sandbox: OpenAI Code Interpreter and Anthropic code execution with the built-in `pptx`, `xlsx`, `docx` and `pdf` skills. The model decides when a file helps; the App sends no flag. Gemini and DeepSeek models create no files. Gemini code execution returns only images, and DeepSeek has no sandbox. The catalog reports `capabilities.document_generation`. See [file creation](docs/app-integration.md#file-creation) for reservation, the stream records and retention.
 
+### Images
+
+The 15 GPT models create images with OpenAI's `image_generation` tool (`gpt-image-2`) when the App sends `"image_generation": true` for a message. The quote reserves one to three images and offers no other tools. Each image is billed from the response's `tool_usage.image_gen` tokens at the image model's rates and delivered as a WebP file. See [image creation](docs/app-integration.md#image-creation).
+
 The Router does not read uploaded documents itself. Images and PDFs travel inline in the chat body to the selected provider, which reads them natively. Office files, spreadsheets and CSV are not accepted as input.
 
 ## Provider routing and configuration audit

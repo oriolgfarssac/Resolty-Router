@@ -18,12 +18,13 @@ from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 import generated_files
+import generated_images
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
-from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
+from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
-from quotes import QUOTE_HEADER, canonical, issue_quote, verify_quote
+from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
 from search import Evidence
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
@@ -147,6 +148,8 @@ class Inference:
         self.rendering_usage = None
         self.searches = record.get("searches", 0)
         self.files = record.get("files", False)
+        self.images = record.get("images", 0)
+        self.image_ids = set()
         self.file_refs = []
         self.containers = set()
         self.artifacts = []
@@ -175,8 +178,9 @@ class Inference:
     async def open(self):
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
+        options, extra = tool_options(self.searches, self.files, self.images)
         url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings,
-                                                         self.searches, self.files)
+                                                         *options, **extra)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
         await self.begin_dispatch()
@@ -277,12 +281,29 @@ class Inference:
         if self.files:
             self.file_refs += event.files or []
             self.containers.update(event.containers or [])
+        if self.images:
+            self.keep_images(event.images or [])
         return self.observe_search(event.search)
+
+    def keep_images(self, images):
+        """Finished images become files for the App; an invalid or oversized image is reported as skipped."""
+        for call_id, data, extension in images:
+            if call_id in self.image_ids:
+                continue
+            self.image_ids.add(call_id)
+            file = None
+            if len(self.artifacts) < generated_images.MAX_IMAGES:
+                file = generated_images.artifact(len(self.artifacts), data, extension)
+            if file:
+                self.artifacts.append(file)
+            else:
+                self.files_skipped += 1
 
     def activity_update(self, event):
         """The model's current activity for the App's status line, when it changed."""
         activity = event.activity
-        if activity and activity.get("state") == "creating_file" and not self.files:
+        if activity and ((activity.get("state") == "creating_file" and not self.files)
+                         or (activity.get("state") == "creating_image" and not self.images)):
             activity = None
         if activity is None and any(isinstance((choice.get("delta") or {}).get("reasoning"), str)
                                     and choice["delta"]["reasoning"] for choice in (event.payload or {}).get("choices") or []):
@@ -357,7 +378,8 @@ class Inference:
                 "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
                 **({"research": self.research} if self.searches else {}),
-                **({"artifact_count": len(self.artifacts), "files_skipped": self.files_skipped} if self.files else {}),
+                **({"artifact_count": len(self.artifacts), "files_skipped": self.files_skipped}
+                   if self.files or self.images else {}),
             }
             return await self.persist_final()
 
@@ -395,15 +417,21 @@ class Inference:
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         usage = {**self.usage.openai(billing["cost"]), **billing}
-        if self.searches or self.files:
+        if self.searches or self.files or self.images:
             rates = rates_for(self.model, self.started, self.usage.input, self.gateway.settings) or bound_rates(self.model)
             search_fee = self.usage.searches * rates["search"]
             sandbox_fee = self.usage.containers * rates["container"]
+            image_fee = image_cost(self.usage, rates)
             if self.searches:
                 usage.update(search_requests=self.usage.searches, search_cost_usd=str(search_fee))
             if self.files:
                 usage.update(sandbox_sessions=self.usage.containers, sandbox_cost_usd=str(sandbox_fee))
-            usage["model_cost_usd"] = str(cost - search_fee - sandbox_fee) if billing["cost"] is not None else None
+            if self.images:
+                usage.update(images=self.usage.images, image_text_input_tokens=self.usage.image_text_input,
+                             image_input_tokens=self.usage.image_input, image_output_tokens=self.usage.image_output,
+                             image_cost_usd=str(image_fee))
+            usage["model_cost_usd"] = (str(cost - search_fee - sandbox_fee - image_fee)
+                                       if billing["cost"] is not None else None)
         return billing, usage
 
     def quoted_usage_within_limits(self):
@@ -595,12 +623,15 @@ class Gateway:
         request_id = "gen-" + uuid4().hex
         quote_fields = {}
         if quoted:
-            output, ceiling, tokens, expires, quote_id, searches, files = verify_quote(
+            output, ceiling, tokens, expires, quote_id, searches, files, images = verify_quote(
                 quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
             )
             quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id,
-                            **({"searches": searches} if searches else {}), **({"files": True} if files else {})}
+                            **({"searches": searches} if searches else {}), **({"files": True} if files else {}),
+                            **({"images": images} if images else {})}
         else:
+            if body.get("image_generation"):
+                raise GatewayError(400, "quote_required", "Request a quote before creating images.")
             output, ceiling = budgeted_output(model, requested, budget)
             if output < 1:
                 raise GatewayError(402, "budget_insufficient", "The budget cannot cover the permitted input and output.")
@@ -690,6 +721,8 @@ def generation_data(record):
            if "research" in record else {}),
         **({"sandbox_sessions": usage.get("sandbox_sessions"), "sandbox_cost_usd": usage.get("sandbox_cost_usd"),
             "model_cost_usd": usage.get("model_cost_usd")} if record.get("files") else {}),
+        **({"images": usage.get("images"), "image_cost_usd": usage.get("image_cost_usd"),
+            "model_cost_usd": usage.get("model_cost_usd")} if record.get("images") else {}),
         "authorized_budget_usd": record["authorized_budget_usd"], "reserved_ceiling_usd": record["ceiling"],
         "finish_reason": record.get("finish_reason"), "stream_complete": record.get("stream_complete"),
     }
