@@ -121,6 +121,14 @@ After the provider stream ends, the Router saves the usage and copies up to thre
 
 Retention: Anthropic code execution and Files API data are not eligible for zero data retention. Container data is kept up to 30 days, and created files until the Router deletes them. OpenAI discards a container after 20 idle minutes, and the Router deletes it right away.
 
+## Long turns and limits
+
+The Router imposes no output or context limit of its own. Each request's `max_tokens` is checked against the model's published maximum output, and the prompt against its context window. Reasoning, search and code execution all count toward the requested output, so the App sizes `max_tokens` with room for them.
+
+Anthropic pauses a long server tool loop (`stop_reason: "pause_turn"`, mapped to `provider_incomplete`). The Router resumes the same turn up to three times. It sends the paused content back unchanged with the same sandbox container, authorizes only the output not yet used, and adds up the usage of the calls into one receipt. The App sees a single reply: the pause's finish reason is withheld. If the turn cannot resume (less than 512 output tokens left, less than 20 seconds before the deadline, or three resumes already used), the Router keeps the partial reply and reports `finish_reason: "length"` (`execution_status: "truncated"`) instead of failing it.
+
+`GATEWAY_TIMEOUT_SECONDS` (default 240) bounds a whole reply, including resumes and copying created files. Keep it below the App's own deadline (285 seconds) and the hosting platform's function limit (Vercel: 300 seconds).
+
 ## Attachment limits
 
 The Router does not read documents. The App sends images and PDFs inline, unchanged, in the chat body to the selected provider, and only when `architecture.input_modalities` lists that type for the model. `GET /v1/attachments/limits` returns `chat_body_bytes` and `inline_raw_bytes_upper_bound`.

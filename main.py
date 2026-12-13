@@ -114,6 +114,12 @@ class GatewayStream(StreamingResponse):
                     LOG.error("Could not finalize generation %s", self.inference.record["id"])
 
 
+# Anthropic pauses long server tool loops (pause_turn). Resuming continues the same turn.
+MAX_RESUMES = 3
+MIN_RESUME_OUTPUT = 512
+MIN_RESUME_SECONDS = 20
+
+
 def normalize_id(value):
     return value if isinstance(value, str) and SAFE_ID.fullmatch(value) else None
 
@@ -146,6 +152,10 @@ class Inference:
         self.artifacts = []
         self.files_skipped = 0
         self.evidence = Evidence()
+        # Anthropic pauses long server tool loops; the Router resumes the same turn.
+        self.resumes = 0
+        self.earlier_usage = None
+        self.text_length = 0
 
     @property
     def info(self):
@@ -190,6 +200,26 @@ class Inference:
         if request_id:
             await self.gateway.ledger.update(self.record["id"], {"provider_request_id": request_id})
 
+    async def resume(self, paused):
+        """Continue a turn the provider paused, within the quoted output and the request deadline."""
+        remaining = self.output - (self.usage.output or 0)
+        if (self.adapter is not anthropic or self.resumes >= MAX_RESUMES or not self.usage_final or remaining < MIN_RESUME_OUTPUT
+                or self.deadline - asyncio.get_running_loop().time() < MIN_RESUME_SECONDS):
+            return False
+        searches = max(1, self.searches - self.usage.searches) if self.searches else 0
+        url, headers, payload = anthropic.request_for(self.model, self.body, remaining, self.gateway.settings,
+                                                      searches, self.files, paused)
+        with suppress(httpx.HTTPError):
+            await self.response.aclose()
+        self.resumes += 1
+        self.earlier_usage, self.usage_final, self.finish_reason = self.usage, False, None
+        trace("provider_resume", self.record["key"], generation_id=self.record["id"], provider=self.model.provider)
+        self.response = await self.gateway.client.send(
+            self.gateway.client.build_request("POST", url, headers=headers, json=payload), stream=True)
+        if not self.response.is_success:
+            raise await upstream_error(self.response)
+        return True
+
     async def begin_dispatch(self):
         if self.dispatch_started:
             return
@@ -205,7 +235,7 @@ class Inference:
         if native and not re.fullmatch(re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2}|-\d{8})?", native):
             raise ValueError("The provider returned a different model than the authorized model.")
         if event.usage is not None and (event.usage_final or not self.usage_final):
-            self.usage = event.usage
+            self.usage = event.usage if self.earlier_usage is None else self.earlier_usage.plus(event.usage)
             self.usage_final = event.usage_final
         new = {}
         if upstream_id and self.upstream_id is None:
@@ -219,6 +249,9 @@ class Inference:
         for choice in payload.get("choices", []):
             if isinstance(choice.get("finish_reason"), str) and choice["finish_reason"]:
                 self.finish_reason = choice["finish_reason"]
+            content = (choice.get("delta") or {}).get("content")
+            if isinstance(content, str):
+                self.text_length += len(content)
         if self.files:
             self.file_refs += event.files or []
             self.containers.update(event.containers or [])
@@ -370,9 +403,24 @@ class Inference:
                 if progressed:
                     yield frame({**self.info, "research": self.evidence.public()})
                 if event.terminal:
+                    if event.paused:
+                        async with asyncio.timeout_at(self.deadline):
+                            resumed = await self.resume(event.paused)
+                        if resumed:
+                            await parser.aclose()
+                            parser = self.adapter.stream(self.response, self.model, offset=self.text_length)
+                            continue
+                        # The turn cannot resume within its budget or deadline: keep the partial reply.
+                        self.finish_reason = "length"
+                        yield frame(self.response_payload([{"index": 0, "delta": {}, "finish_reason": "length"}]))
                     terminal = True
                     break
-                choices = (event.payload or {}).get("choices")
+                choices = [choice for choice in (event.payload or {}).get("choices") or []
+                           if not (self.resumes and "role" in (choice.get("delta") or {}))]
+                if self.adapter is anthropic:
+                    # A pause is not the end of the reply; the Router resumes it or reports "length".
+                    choices = [{**choice, "finish_reason": None} if choice.get("finish_reason") == "provider_incomplete"
+                               else choice for choice in choices]
                 if choices:
                     yield frame(self.response_payload(choices))
             if not terminal or not self.finish_reason:

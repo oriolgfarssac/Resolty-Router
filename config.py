@@ -226,7 +226,7 @@ class Settings:
         self.retired_names = {**json.loads((ROOT / "retired_models.json").read_text(encoding="utf-8")),
                               **{model.id: model.name for model in self.models.values()}}
         self.rpm = int(os.getenv("GATEWAY_REQUESTS_PER_MINUTE", "120"))
-        self.timeout = float(os.getenv("GATEWAY_TIMEOUT_SECONDS", "120"))
+        self.timeout = float(os.getenv("GATEWAY_TIMEOUT_SECONDS", "240"))
         self.max_body_bytes = int(os.getenv("GATEWAY_MAX_BODY_BYTES", "2097152"))
         # Seconds /v1/models may spend confirming account access per model. 0 disables the check.
         self.catalog_probe_seconds = float(os.getenv("GATEWAY_CATALOG_PROBE_SECONDS", "1.5"))

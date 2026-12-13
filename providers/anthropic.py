@@ -1,3 +1,4 @@
+import json
 import httpx
 
 import generated_files
@@ -25,7 +26,7 @@ def input_part(part):
     }}
 
 
-def request_for(model, body, output, settings, searches=0, files=False):
+def request_for(model, body, output, settings, searches=0, files=False, paused=None):
     headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
     payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
     system = []
@@ -51,6 +52,11 @@ def request_for(model, body, output, settings, searches=0, files=False):
         payload["tools"] = tools
     if system:
         payload["system"] = "\n\n".join(system)
+    if paused:
+        # Resume a paused turn: the paused content goes back unchanged, in the same sandbox.
+        payload["messages"].append({"role": "assistant", "content": paused["content"]})
+        if paused.get("container") and "container" in payload:
+            payload["container"] = {"id": paused["container"], **payload["container"]}
     # Anthropic accepts either sampling control, with availability depending on the model.
     return "https://api.anthropic.com/v1/messages", headers, payload
 
@@ -136,21 +142,62 @@ def complete(data, _):
     )
 
 
-async def stream(response, _):
+def keep(content, partial, index, kind, delta):
+    if not isinstance(index, int):
+        return
+    if kind == "content_block_start":
+        content[index] = dict(delta)
+        if delta.get("type") in {"server_tool_use", "tool_use"}:
+            partial[index] = ""
+        return
+    block = content.get(index)
+    if block is None:
+        return
+    kind = delta.get("type")
+    if kind == "text_delta":
+        block["text"] = block.get("text", "") + delta.get("text", "")
+    elif kind == "thinking_delta":
+        block["thinking"] = block.get("thinking", "") + delta.get("thinking", "")
+    elif kind == "signature_delta":
+        block["signature"] = delta.get("signature")
+    elif kind == "input_json_delta" and index in partial:
+        partial[index] += delta.get("partial_json", "")
+    elif kind == "citations_delta":
+        block["citations"] = [*(block.get("citations") or []), delta.get("citation")]
+
+
+def resumable(blocks, partial):
+    """The streamed content blocks, rebuilt as the API returned them, to resume a paused turn."""
+    content = []
+    for index in sorted(blocks):
+        block = dict(blocks[index])
+        if index in partial:
+            block["input"] = json.loads(partial[index] or "{}")
+        content.append(block)
+    return content
+
+
+async def stream(response, _, offset=0):
     raw_usage = {}
     files = []
-    emitted = 0
+    emitted = offset
     blocks = {}
+    # Every content block, kept so a paused turn can be resumed.
+    content, partial = {}, {}
+    container = None
+    stop = None
     async for raw in sse_data(response):
         data = read_json(raw)
         kind = data.get("type")
         if kind == "message_start":
             message = data["message"]
             raw_usage.update(mapping(message.get("usage")))
+            container = mapping(message.get("container")).get("id") or container
             yield Event({"id": message.get("id"), "model": message.get("model"),
                          "choices": [choice("delta", {"role": "assistant"})]}, usage_from(raw_usage))
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
+            keep(content, partial, data.get("index"), kind, delta)
             if kind == "content_block_start" and delta.get("type") == "server_tool_use" and delta.get("name") == "web_search":
                 yield Event(search={"searching": True})
             elif kind == "content_block_start" and delta.get("type") == "bash_code_execution_tool_result":
@@ -173,11 +220,14 @@ async def stream(response, _):
         elif kind == "message_delta":
             delta_usage = mapping(data.get("usage"))
             raw_usage.update(delta_usage)
-            reason = FINISH.get(mapping(data.get("delta")).get("stop_reason"))
+            stop = mapping(data.get("delta")).get("stop_reason")
+            container = mapping(mapping(data.get("delta")).get("container")).get("id") or container
+            reason = FINISH.get(stop)
             yield Event({"choices": [choice("delta", {}, reason)]}, usage_from(raw_usage),
                         usage_final=bool(reason and count(delta_usage.get("output_tokens")) is not None))
         elif kind == "message_stop":
-            yield Event(terminal=True, files=files)
+            paused = {"content": resumable(content, partial), "container": container} if stop == "pause_turn" else None
+            yield Event(terminal=True, files=files, paused=paused)
             return
         elif kind == "error":
             raise ValueError("Anthropic stream error")

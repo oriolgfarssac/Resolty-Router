@@ -17,6 +17,9 @@ class Event:
     files: list[dict[str, Any]] | None = None
     # Provider sandbox sessions used in this reply, discarded after the files are copied.
     containers: list[str] | None = None
+    # A turn the provider paused mid tool loop (Anthropic pause_turn): {"content": [blocks], "container": id | None}.
+    # Sending the content back as the assistant message resumes the same turn.
+    paused: dict[str, Any] | None = None
 
 
 def mapping(value):

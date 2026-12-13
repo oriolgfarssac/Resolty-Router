@@ -30,8 +30,10 @@ SIGNATURES = {"pdf": b"%PDF-", "docx": b"PK\x03\x04", "xlsx": b"PK\x03\x04", "pp
 INSTRUCTIONS = ("When a downloadable file would help the user, or the user asks for one, create it with code execution "
                 "as a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, PNG or text file of at most 1 MB. "
                 "{where} The file is attached to your reply for download, so do not paste its full contents.")
-WHERE = {"openai": "Save it under /mnt/data and cite it in your reply.",
-         "anthropic": "Save it at the top level of $OUTPUT_DIR."}
+# OpenAI reports created files only through the sandbox link the model writes, so it links each file
+# once; the App replaces that link with the attached download. Claude's files are found without links.
+WHERE = {"openai": "Save it under /mnt/data and link it once in your reply as [name](sandbox:/mnt/data/name).",
+         "anthropic": "Save it at the top level of $OUTPUT_DIR. Refer to it by name only, without links or paths."}
 ANTHROPIC_SKILLS = ("pptx", "xlsx", "docx", "pdf")
 
 

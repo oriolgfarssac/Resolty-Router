@@ -44,6 +44,20 @@ class Usage:
             and (self.reasoning is None or self.reasoning <= self.output)
         )
 
+    def plus(self, later):
+        """Usage of two provider calls for one reply. A resumed turn keeps its sandbox session."""
+        def add(a, b):
+            return None if a is None or b is None else a + b
+        writes = {key: self.writes.get(key, 0) + later.writes.get(key, 0) for key in {*self.writes, *later.writes}}
+        return Usage(input=add(self.input, later.input), output=add(self.output, later.output),
+                     cached=add(self.cached or 0, later.cached or 0) if self.cached is not None or later.cached is not None else None,
+                     reasoning=add(self.reasoning or 0, later.reasoning or 0)
+                     if self.reasoning is not None or later.reasoning is not None else None,
+                     total=add(self.total, later.total), writes=writes,
+                     reported_cost=add(self.reported_cost, later.reported_cost),
+                     missing_dimensions=self.missing_dimensions or later.missing_dimensions,
+                     searches=self.searches + later.searches, containers=max(self.containers, later.containers))
+
     def openai(self, cost):
         return {
             "prompt_tokens": self.input,
