@@ -25,7 +25,7 @@ def input_part(part):
     }}
 
 
-def request_for(model, body, output, settings):
+def request_for(model, body, output, settings, searches=0):
     headers = {"x-api-key": settings.keys["anthropic"], "anthropic-version": "2023-06-01"}
     payload = {"model": model.native, "max_tokens": output, "stream": body["stream"], "messages": []}
     system = []
@@ -44,6 +44,9 @@ def request_for(model, body, output, settings):
         # Sonnet 5.5 rejects forced tool choice even with adaptive thinking.
         payload["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
         system.append(f"Use {name} exactly once to create the requested file. Put the complete file content in the tool arguments.")
+    if searches:
+        # The basic server tool runs searches directly, without code execution, on every listed Claude model.
+        payload["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": searches}]
     if system:
         payload["system"] = "\n\n".join(system)
     # Anthropic accepts either sampling control, with availability depending on the model.
@@ -84,13 +87,31 @@ def usage_from(raw):
         input=ordinary + (cached or 0) + write if ordinary is not None else None,
         output=count(raw.get("output_tokens")), cached=cached, writes=writes,
         missing_dimensions=sum(writes.values()) != write,
+        searches=count(mapping(raw.get("server_tool_use")).get("web_search_requests")) or 0,
     )
 
 
+def result_sources(block):
+    content = block.get("content")
+    return [(item.get("url"), item.get("title"), item.get("page_age")) for item in content
+            if mapping(item).get("type") == "web_search_result"] if isinstance(content, list) else []
+
+
+def located(citations, start, end):
+    return [(item.get("url"), item.get("title"), start, end) for item in citations
+            if mapping(item).get("type") == "web_search_result_location"]
+
+
 def complete(data, _):
-    message = {"role": "assistant", "content": "".join(
-        block.get("text", "") for block in data["content"] if block["type"] == "text"
-    )}
+    text, sources, citations = "", [], []
+    for block in data["content"]:
+        if block["type"] == "text":
+            start = len(text)
+            text += block.get("text", "")
+            citations += located(block.get("citations") or [], start, len(text))
+        elif block["type"] == "web_search_tool_result":
+            sources += result_sources(block)
+    message = {"role": "assistant", "content": text}
     thinking = "".join(block.get("thinking", "") for block in data["content"] if block["type"] == "thinking")
     if thinking:
         message["reasoning"] = thinking
@@ -98,12 +119,15 @@ def complete(data, _):
         {"id": data.get("id"), "model": data.get("model"),
          "choices": [choice("message", message, FINISH.get(data.get("stop_reason")))]},
         usage_from(mapping(data.get("usage"))), True,
+        search={"sources": sources, "citations": citations} if sources or citations else None,
     )
 
 
 async def stream(response, _):
     raw_usage = {}
     tool_inputs = {}
+    emitted = 0
+    blocks = {}
     async for raw in sse_data(response):
         data = read_json(raw)
         kind = data.get("type")
@@ -114,6 +138,14 @@ async def stream(response, _):
                          "choices": [choice("delta", {"role": "assistant"})]}, usage_from(raw_usage))
         elif kind in {"content_block_delta", "content_block_start"}:
             delta = mapping(data.get("delta") or data.get("content_block"))
+            if kind == "content_block_start" and delta.get("type") == "server_tool_use":
+                yield Event(search={"searching": True})
+            elif kind == "content_block_start" and delta.get("type") == "web_search_tool_result":
+                yield Event(search={"sources": result_sources(delta)})
+            elif kind == "content_block_start" and delta.get("type") == "text":
+                blocks[data.get("index")] = (emitted, [])
+            elif delta.get("type") == "citations_delta" and data.get("index") in blocks:
+                blocks[data["index"]][1].append(mapping(delta.get("citation")))
             if delta.get("type") == "tool_use" and len(tool_inputs) < 2:
                 tool_inputs[data["index"]] = (delta.get("name"), "", delta.get("input", {}))
             if delta.get("type") == "input_json_delta" and data.get("index") in tool_inputs:
@@ -123,7 +155,12 @@ async def stream(response, _):
             fields = {dst: delta[src] for src, dst in (("text", "content"), ("thinking", "reasoning"))
                       if isinstance(delta.get(src), str) and delta[src]}
             if fields:
+                emitted += len(fields.get("content", ""))
                 yield Event({"choices": [choice("delta", fields)]})
+        elif kind == "content_block_stop" and data.get("index") in blocks:
+            start, citations = blocks.pop(data["index"])
+            if citations:
+                yield Event(search={"citations": located(citations, start, emitted)})
         elif kind == "message_delta":
             delta_usage = mapping(data.get("usage"))
             raw_usage.update(delta_usage)

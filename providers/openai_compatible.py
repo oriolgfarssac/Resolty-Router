@@ -9,7 +9,7 @@ from providers.base import Event, mapping
 ERROR_FINISH = {"error", "insufficient_system_resource", "aborted"}
 
 
-def request_for(model, body, output, settings):
+def request_for(model, body, output, settings, searches=0):
     spec = PROVIDERS[model.provider]
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     url = spec.url
@@ -26,6 +26,9 @@ def request_for(model, body, output, settings):
             payload["thinking"] = {"type": "disabled"}
         else:
             payload["parallel_tool_calls"] = False
+    if searches and model.provider == "deepseek":
+        # DeepSeek runs its own search steps; the step count has no request parameter.
+        payload["tools"] = [{"type": "deepseek_web_search"}]
     if model.provider == "xai":
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
@@ -59,7 +62,24 @@ def usage_from(data, provider):
         output=count(raw.get("completion_tokens", raw.get("output_tokens"))),
         cached=cached, reasoning=count(completion.get("reasoning_tokens")),
         total=count(raw.get("total_tokens")), reported_cost=reported, missing_dimensions=missing,
+        searches=count(mapping(raw.get("server_tool_use")).get("tool_search")) or 0,
     )
+
+
+def search_evidence(message):
+    """DeepSeek web tool steps and url_citation annotations, in reply code points."""
+    steps = message.pop("server_tool_calls", None)
+    notes = message.pop("annotations", None)
+    event = message.pop("server_tool_event", None)
+    sources = [(source.get("url"), source.get("title"), source.get("published_at"))
+               for step in steps or [] if isinstance(step, dict)
+               for call in step.get("calls") or [] if isinstance(call, dict)
+               for source in call.get("sources") or [] if isinstance(source, dict)]
+    citations = [(note.get("url"), note.get("title"), note.get("start_index"), note.get("end_index"))
+                 for note in notes or [] if mapping(note).get("type") == "url_citation"]
+    if sources or citations:
+        return {"searching": True, "sources": sources, "citations": citations}
+    return {"searching": True} if event or steps else None
 
 
 def normalize_content(message):
@@ -90,9 +110,10 @@ def complete(data, model):
         if item.get("error") or item.get("finish_reason") in ERROR_FINISH:
             raise ValueError("Provider completion failed")
         message = normalize_content(item["message"])
+        search = search_evidence(message)
         choices.append({**item, "message": message})
     return Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
-                 usage_from(data, model.provider), True)
+                 usage_from(data, model.provider), True, search=search if data["choices"] else None)
 
 
 async def stream(response, model):
@@ -105,10 +126,12 @@ async def stream(response, model):
         if data.get("error"):
             raise ValueError("Provider stream error")
         choices = []
+        search = None
         for item in data.get("choices") or []:
             if item.get("error") or item.get("finish_reason") in ERROR_FINISH:
                 raise ValueError("Provider stream error")
             delta = normalize_content(item.get("delta") or {})
+            search = search_evidence(delta) or search
             for part in delta.pop("tool_calls", []) or []:
                 index = part.get("index")
                 if type(index) is not int or index not in (0, 1):
@@ -122,4 +145,4 @@ async def stream(response, model):
         usage = usage_from(data, model.provider)
         final_usage = usage and data.get("choices") == [] and usage.reported_cost is not None
         yield Event({"id": data.get("id"), "model": data.get("model"), "choices": choices},
-                    usage, usage_final=bool(final_usage))
+                    usage, usage_final=bool(final_usage), search=search)

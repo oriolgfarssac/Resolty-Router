@@ -12,7 +12,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -22,7 +23,8 @@
         "output": "40",
         "cache_read": "0.40",
         "cache_write_30m": "10",
-        "cache_write_12h": "20"
+        "cache_write_12h": "20",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -30,12 +32,13 @@
         "output": "60",
         "cache_read": "0.80",
         "cache_write_30m": "20",
-        "cache_write_12h": "40"
+        "cache_write_12h": "40",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6.2-sol",
@@ -50,7 +53,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -60,7 +64,8 @@
         "output": "10",
         "cache_read": "0.10",
         "cache_write_30m": "2.50",
-        "cache_write_12h": "5"
+        "cache_write_12h": "5",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -68,12 +73,13 @@
         "output": "15",
         "cache_read": "0.20",
         "cache_write_30m": "5",
-        "cache_write_12h": "10"
+        "cache_write_12h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6.2-astra",
@@ -88,7 +94,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -98,7 +105,8 @@
         "output": "40",
         "cache_read": "0.40",
         "cache_write_30m": "10",
-        "cache_write_12h": "20"
+        "cache_write_12h": "20",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -106,12 +114,13 @@
         "output": "60",
         "cache_read": "0.80",
         "cache_write_30m": "20",
-        "cache_write_12h": "40"
+        "cache_write_12h": "40",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6.1-terra",
@@ -126,7 +135,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -136,7 +146,8 @@
         "output": "5",
         "cache_read": "0.05",
         "cache_write_30m": "1.25",
-        "cache_write_12h": "2.50"
+        "cache_write_12h": "2.50",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -144,12 +155,13 @@
         "output": "7.50",
         "cache_read": "0.10",
         "cache_write_30m": "2.50",
-        "cache_write_12h": "5"
+        "cache_write_12h": "5",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6.1-sol",
@@ -164,7 +176,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -174,7 +187,8 @@
         "output": "10",
         "cache_read": "0.10",
         "cache_write_30m": "2.50",
-        "cache_write_12h": "5"
+        "cache_write_12h": "5",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -182,12 +196,13 @@
         "output": "15",
         "cache_read": "0.20",
         "cache_write_30m": "5",
-        "cache_write_12h": "10"
+        "cache_write_12h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6-luna",
@@ -202,7 +217,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -212,7 +228,8 @@
         "output": "0.50",
         "cache_read": "0.01",
         "cache_write_30m": "0.125",
-        "cache_write_12h": "0.25"
+        "cache_write_12h": "0.25",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -220,12 +237,13 @@
         "output": "0.75",
         "cache_read": "0.02",
         "cache_write_30m": "0.25",
-        "cache_write_12h": "0.50"
+        "cache_write_12h": "0.50",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6-sol",
@@ -240,7 +258,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -250,7 +269,8 @@
         "output": "10",
         "cache_read": "0.20",
         "cache_write_30m": "2.50",
-        "cache_write_12h": "5"
+        "cache_write_12h": "5",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -258,12 +278,13 @@
         "output": "15",
         "cache_read": "0.40",
         "cache_write_30m": "5",
-        "cache_write_12h": "10"
+        "cache_write_12h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-6-astra",
@@ -278,7 +299,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -288,7 +310,8 @@
         "output": "50",
         "cache_read": "1",
         "cache_write_30m": "12.50",
-        "cache_write_12h": "25"
+        "cache_write_12h": "25",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -296,12 +319,13 @@
         "output": "75",
         "cache_read": "2",
         "cache_write_30m": "25",
-        "cache_write_12h": "50"
+        "cache_write_12h": "50",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.6-sol",
@@ -316,7 +340,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -326,7 +351,8 @@
         "output": "30",
         "cache_read": "0.50",
         "cache_write_30m": "6.25",
-        "cache_write_12h": "12.50"
+        "cache_write_12h": "12.50",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -334,12 +360,13 @@
         "output": "45",
         "cache_read": "1",
         "cache_write_30m": "12.50",
-        "cache_write_12h": "25"
+        "cache_write_12h": "25",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.6-terra",
@@ -354,7 +381,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -364,7 +392,8 @@
         "output": "12",
         "cache_read": "0.20",
         "cache_write_30m": "2.50",
-        "cache_write_12h": "5"
+        "cache_write_12h": "5",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -372,12 +401,13 @@
         "output": "18",
         "cache_read": "0.40",
         "cache_write_30m": "5",
-        "cache_write_12h": "10"
+        "cache_write_12h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.6-luna",
@@ -392,7 +422,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -402,7 +433,8 @@
         "output": "1.20",
         "cache_read": "0.02",
         "cache_write_30m": "0.25",
-        "cache_write_12h": "0.50"
+        "cache_write_12h": "0.50",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
@@ -410,12 +442,13 @@
         "output": "1.80",
         "cache_read": "0.04",
         "cache_write_30m": "0.50",
-        "cache_write_12h": "1"
+        "cache_write_12h": "1",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.5",
@@ -429,7 +462,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -437,18 +471,20 @@
       "base": {
         "input": "5",
         "output": "30",
-        "cache_read": "0.50"
+        "cache_read": "0.50",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
         "input": "10",
         "output": "45",
-        "cache_read": "1"
+        "cache_read": "1",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.4",
@@ -462,7 +498,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -470,18 +507,20 @@
       "base": {
         "input": "2.50",
         "output": "15",
-        "cache_read": "0.25"
+        "cache_read": "0.25",
+        "search": "0.01"
       },
       "long_after": 272000,
       "long": {
         "input": "5",
         "output": "22.50",
-        "cache_read": "0.50"
+        "cache_read": "0.50",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.4-mini",
@@ -496,7 +535,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -504,12 +544,13 @@
       "base": {
         "input": "0.75",
         "output": "4.50",
-        "cache_read": "0.075"
+        "cache_read": "0.075",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "openai/gpt-5.2",
@@ -523,7 +564,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -531,12 +573,13 @@
       "base": {
         "input": "1.75",
         "output": "14",
-        "cache_read": "0.175"
+        "cache_read": "0.175",
+        "search": "0.01"
       }
     },
     "source": "https://developers.openai.com/api/docs/pricing",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-fable-5.2",
@@ -550,7 +593,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -560,12 +604,13 @@
         "output": "40",
         "cache_read": "0.20",
         "cache_write_5m": "10",
-        "cache_write_1h": "16"
+        "cache_write_1h": "16",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5-2",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-fable-5.1",
@@ -579,7 +624,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -589,12 +635,13 @@
         "output": "50",
         "cache_read": "0.25",
         "cache_write_5m": "12.50",
-        "cache_write_1h": "20"
+        "cache_write_1h": "20",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5-1",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-fable-5",
@@ -608,7 +655,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -618,12 +666,13 @@
         "output": "50",
         "cache_read": "1",
         "cache_write_5m": "12.50",
-        "cache_write_1h": "20"
+        "cache_write_1h": "20",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-opus-5.5",
@@ -637,7 +686,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -647,12 +697,13 @@
         "output": "20",
         "cache_read": "0.20",
         "cache_write_5m": "5",
-        "cache_write_1h": "8"
+        "cache_write_1h": "8",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-5-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-opus-5",
@@ -666,7 +717,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -676,12 +728,13 @@
         "output": "25",
         "cache_read": "0.50",
         "cache_write_5m": "6.25",
-        "cache_write_1h": "10"
+        "cache_write_1h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-opus-4.8",
@@ -695,7 +748,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -705,12 +759,13 @@
         "output": "25",
         "cache_read": "0.50",
         "cache_write_5m": "6.25",
-        "cache_write_1h": "10"
+        "cache_write_1h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-8",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-opus-4.7",
@@ -724,7 +779,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -734,12 +790,13 @@
         "output": "25",
         "cache_read": "0.50",
         "cache_write_5m": "6.25",
-        "cache_write_1h": "10"
+        "cache_write_1h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-7",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-opus-4.6",
@@ -753,7 +810,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -763,12 +821,13 @@
         "output": "25",
         "cache_read": "0.50",
         "cache_write_5m": "6.25",
-        "cache_write_1h": "10"
+        "cache_write_1h": "10",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-6",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-sonnet-5.5",
@@ -782,7 +841,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -792,12 +852,13 @@
         "output": "10",
         "cache_read": "0.10",
         "cache_write_5m": "2.50",
-        "cache_write_1h": "4"
+        "cache_write_1h": "4",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-5-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-sonnet-5",
@@ -811,7 +872,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -821,12 +883,13 @@
         "output": "10",
         "cache_read": "0.20",
         "cache_write_5m": "2.50",
-        "cache_write_1h": "4"
+        "cache_write_1h": "4",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-sonnet-4.6",
@@ -840,7 +903,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -850,12 +914,13 @@
         "output": "15",
         "cache_read": "0.30",
         "cache_write_5m": "3.75",
-        "cache_write_1h": "6"
+        "cache_write_1h": "6",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-4-6",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-haiku-5.5",
@@ -869,7 +934,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -879,7 +945,8 @@
         "output": "0.50",
         "cache_read": "0.01",
         "cache_write_5m": "0.125",
-        "cache_write_1h": "0.20"
+        "cache_write_1h": "0.20",
+        "search": "0.01"
       },
       "long_after": 100000,
       "long": {
@@ -887,12 +954,13 @@
         "output": "2.50",
         "cache_read": "0.05",
         "cache_write_5m": "0.625",
-        "cache_write_1h": "1"
+        "cache_write_1h": "1",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#haiku-5-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "anthropic/claude-haiku-4.5",
@@ -906,7 +974,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -916,12 +985,13 @@
         "output": "5",
         "cache_read": "0.10",
         "cache_write_5m": "1.25",
-        "cache_write_1h": "2"
+        "cache_write_1h": "2",
+        "search": "0.01"
       }
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#haiku-4-5",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "updated": "2026-12-13",
+    "version": "2026-12-13"
   },
   {
     "id": "google/gemini-4-carbon",
@@ -935,7 +1005,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -943,12 +1014,13 @@
       "base": {
         "input": "4",
         "output": "20",
-        "cache_read": "0.20"
+        "cache_read": "0.20",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-carbon",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536,
     "retires_at": "2027-01-12"
   },
@@ -964,7 +1036,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -972,12 +1045,13 @@
       "base": {
         "input": "3",
         "output": "15",
-        "cache_read": "0.15"
+        "cache_read": "0.15",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-neon",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536,
     "retires_at": "2027-01-12"
   },
@@ -993,7 +1067,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1001,12 +1076,13 @@
       "base": {
         "input": "1.50",
         "output": "7.50",
-        "cache_read": "0.075"
+        "cache_read": "0.075",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-hydrogen",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536,
     "retires_at": "2027-01-12"
   },
@@ -1022,7 +1098,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1030,19 +1107,21 @@
       "base": {
         "input": "0.75",
         "output": "3.75",
-        "cache_read": "0.075"
+        "cache_read": "0.075",
+        "search": "0.014"
       },
       "future_at": "2027-01-01T00:00:00+00:00",
       "future_timezone_unspecified": true,
       "future": {
         "input": "1.50",
         "output": "7.50",
-        "cache_read": "0.15"
+        "cache_read": "0.15",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536
   },
   {
@@ -1057,7 +1136,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1065,19 +1145,21 @@
       "base": {
         "input": "0.75",
         "output": "3.75",
-        "cache_read": "0.075"
+        "cache_read": "0.075",
+        "search": "0.014"
       },
       "future_at": "2027-01-01T00:00:00+00:00",
       "future_timezone_unspecified": true,
       "future": {
         "input": "1.50",
         "output": "7.50",
-        "cache_read": "0.15"
+        "cache_read": "0.15",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536
   },
   {
@@ -1092,7 +1174,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1100,12 +1183,13 @@
       "base": {
         "input": "0.30",
         "output": "2.50",
-        "cache_read": "0.03"
+        "cache_read": "0.03",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536
   },
   {
@@ -1120,7 +1204,8 @@
       "text",
       "image",
       "pdf",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1128,12 +1213,13 @@
       "base": {
         "input": "0.25",
         "output": "1.50",
-        "cache_read": "0.025"
+        "cache_read": "0.025",
+        "search": "0.014"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite",
-    "updated": "2026-12-12",
-    "version": "2026-12-12",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "thinking_bound": 65536
   },
   {
@@ -1145,7 +1231,8 @@
     "max_output": 384000,
     "capabilities": [
       "text",
-      "reasoning"
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1153,17 +1240,19 @@
       "base": {
         "input": "0.30",
         "output": "1.20",
-        "cache_read": "0.006"
+        "cache_read": "0.006",
+        "search": "0"
       },
       "off_peak": {
         "input": "0.15",
         "output": "0.60",
-        "cache_read": "0.003"
+        "cache_read": "0.003",
+        "search": "0"
       }
     },
     "source": "https://api-docs.deepseek.com/quick_start/pricing/",
-    "updated": "2026-11-27",
-    "version": "2026-11-27",
+    "updated": "2026-12-13",
+    "version": "2026-12-13",
     "description": "DeepSeek's fast, low-cost reasoning model."
   },
   {

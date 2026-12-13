@@ -1425,12 +1425,14 @@ def test_astra_with_four_euros_keeps_the_2048_token_cap_and_settles_exactly(sett
     with client(settings, upstream) as api:
         body = {**SOL, "model": "openai/gpt-6.2-astra", "stream": False,
                 "messages": [{"role": "system", "content": "Context"}, *SOL["messages"]]}
-        quote = get_quote(api, body, {**PAID, "X-Resolty-Budget-USD": "4.80", "X-Resolty-Expected-Output-Tokens": "256"})
+        # $0.40 cannot also reserve one native search, so the quote holds the plain reply only.
+        quote = get_quote(api, body, {**PAID, "X-Resolty-Budget-USD": "0.40", "X-Resolty-Expected-Output-Tokens": "256"})
+        assert quote["web_search"] is None
         assert Decimal(quote["max_cost_usd"]) == Decimal("0.0821")
         assert Decimal(quote["estimated_cost_usd"]) == Decimal("0.010312")
         assert quote["budget_preflight"]["fits"] is True
-        assert quote["budget_preflight"]["maximum_affordable_output_tokens"] == 119995
-        assert quote["budget_preflight"]["required_budget_percent"] == "1.71"
+        assert quote["budget_preflight"]["maximum_affordable_output_tokens"] == 9995
+        assert quote["budget_preflight"]["required_budget_percent"] == "20.52"
         too_low = api.post("/v1/chat/completions", headers={**quote_headers(quote), "X-Resolty-Budget-USD": "0.001"}, json=body)
         assert too_low.status_code == 402 and len(seen) == 1
         response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=body)
@@ -1579,7 +1581,19 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
         assert request.url.host == hosts[model.provider]
         wire = json.loads(request.content)
         assert "Previous answer." in request.content.decode()
-        assert "tools" not in wire and "web_search" not in wire
+        counting = request.url.path.endswith(("/input_tokens", ":countTokens", "/count_tokens"))
+        # Prompts are counted without tools; search-capable models then receive their native search tool.
+        if counting or "search" not in model.capabilities:
+            assert "tools" not in wire and "web_search" not in wire
+        else:
+            tools = [{key: value for key, value in tool.items() if key != "max_uses"} for tool in wire["tools"]]
+            assert 1 <= wire["tools"][0].get("max_uses", 1) <= 10
+            assert tools == {"openai": [{"type": "web_search"}],
+                             "anthropic": [{"type": "web_search_20250305", "name": "web_search"}],
+                             "google": [{"google_search": {}}],
+                             "deepseek": [{"type": "deepseek_web_search"}]}[model.provider]
+            if model.provider == "openai":
+                assert wire["max_tool_calls"] >= 1 and wire["include"] == ["web_search_call.action.sources"]
         if request.url.path == "/v1/responses/input_tokens":
             assert wire["model"] == model.native
             return httpx.Response(200, json={"input_tokens": 25})

@@ -90,6 +90,23 @@ For file tools, send the same `artifact_tool` on the quote and streaming complet
 
 Call the seal endpoint only after the App verifies workspace ownership and decides to abandon that exact attempt. It can safely be retried if the response is lost. For historical requests, use it only if the exact original key and the shared durable ledger are known. Do not reconstruct a differently formatted UUID or reuse a key on a different deployment/database. Older admitted records lack the guarded dispatch transition. A seal returns `receipt_exists` for them. The API does not expose workspace ownership because the trusted App owns that check and the ledger contains no workspace identifier. A hard platform kill after the dispatch marker may still need provider/operator evidence, even where no upstream call was ultimately recorded. No timeout alone authorizes release.
 
+## Native web search
+
+Models whose catalog entry has `capabilities.web_search: true` search with their provider's own tool. The model decides whether to search. The App sends no flag, and there is no other search provider:
+
+| Provider | Tool | Searches billed |
+| --- | --- | --- |
+| OpenAI Responses | `web_search`, `max_tool_calls` = allowance | Each `web_search_call` that did not fail, $10 per 1,000 |
+| Anthropic Messages | `web_search_20250305`, `max_uses` = allowance | `usage.server_tool_use.web_search_requests`, $10 per 1,000 |
+| Gemini | `google_search` grounding | Each distinct non-empty `webSearchQueries` entry, $14 per 1,000 (charged at list price, without the free monthly allowance) |
+| DeepSeek V4.1 Flash | `deepseek_web_search` | No search fee since 2026-11-18; results are billed as tokens |
+
+Other models, including DeepSeek V4 Pro, have no internet access.
+
+The quote sizes the allowance from `X-Resolty-Budget-USD` alone. It picks the most searches, up to 10 per reply, whose reservation fits the budget. Each search reserves its fee plus result input tokens that every later step of the provider's search loop re-reads (`search.input_bound`). Gemini grounds in one pass. When even one search does not fit, the request is sent without search tools. The allowance is signed in the quote token, and `web_search` in the quote response reports `max_searches` and `input_token_bound`. Settlement uses actual usage plus the searches billed. A reply whose usage exceeds the bound stays `pending_reconciliation`, as for any quote.
+
+Streaming sends `{"research": {"status": "searching", "citations": []}}` when the first search starts. The final usage frame and the generation receipt carry `research` with `status` (`verified` or `unverified`) and `citations` (`id`, `url`, `title`, `published_date`, optional `location` in reply code points). The receipt also carries `search_requests`, `search_cost_usd` and `model_cost_usd`. Gemini replies also include `search_suggestions`: Google's Search Suggestions HTML. The App must show it unmodified with the grounded reply, and only to the user who asked.
+
 ## Attachment limits
 
 The Router does not read documents. The App sends images and PDFs inline, unchanged, in the chat body to the selected provider, and only when `architecture.input_modalities` lists that type for the model. `GET /v1/attachments/limits` returns `chat_body_bytes` and `inline_raw_bytes_upper_bound`.

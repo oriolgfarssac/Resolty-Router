@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
-PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request")
+PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
                 "x-ai": "xai", "qwen": "alibaba"}
 UNAVAILABLE_MODELS = {
@@ -122,6 +122,7 @@ class Model:
                 "input_cache_read": str(rates["cache_read"] / MILLION),
                 "input_cache_write": str(rates["cache_write_5m"] / MILLION),
                 "input_cache_write_1h": str(rates["cache_write_1h"] / MILLION),
+                "web_search": str(rates["search"]),
             },
             "provider": self.provider, "model_creator": self.model_creator, "tier": self.tier, "pricing_source": self.source,
             "pricing_version": self.version, "pricing_updated": self.updated,
@@ -135,6 +136,7 @@ class Model:
                 "image_editing": False,
                 "multimodal_input": "image" in self.capabilities or "pdf" in self.capabilities,
                 "reasoning": "reasoning" in self.capabilities,
+                "web_search": "search" in self.capabilities,
             },
         }
 

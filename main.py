@@ -23,7 +23,8 @@ from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import anthropic, google, openai_compatible, openai_responses
-from quotes import QUOTE_HEADER, canonical, issue_quote, quoted_price, verify_quote
+from quotes import QUOTE_HEADER, canonical, issue_quote, verify_quote
+from search import Evidence
 from validation import IDEMPOTENCY, IMAGE, body_from, decode_attachment, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
@@ -140,6 +141,8 @@ class Inference:
         self.rendering_usage = None
         self.artifact = None
         self.artifact_error = None
+        self.searches = record.get("searches", 0)
+        self.evidence = Evidence()
 
     @property
     def info(self):
@@ -157,7 +160,8 @@ class Inference:
     async def open(self):
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
-        url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings)
+        url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings,
+                                                         self.searches)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
         await self.begin_dispatch()
@@ -212,6 +216,24 @@ class Inference:
         for choice in payload.get("choices", []):
             if isinstance(choice.get("finish_reason"), str) and choice["finish_reason"]:
                 self.finish_reason = choice["finish_reason"]
+        return self.observe_search(event.search)
+
+    def observe_search(self, update):
+        """Apply a provider search update. Returns True when the public progress changed."""
+        if not update or not self.searches:
+            return False
+        started = not self.evidence.searching and update.get("searching", False)
+        self.evidence.searching |= bool(update.get("searching") or update.get("sources") or update.get("citations"))
+        for url, title, published in update.get("sources") or []:
+            self.evidence.source(url, title, published)
+        for url, title, start, end in update.get("citations") or []:
+            self.evidence.cite(url, title, start, end)
+        self.evidence.suggest(update.get("suggestions"))
+        return started
+
+    @property
+    def research(self):
+        return self.evidence.public(finished=True) if self.searches else None
 
     def response_payload(self, choices, usage=None):
         data = {
@@ -220,6 +242,8 @@ class Inference:
         }
         if usage is not None:
             data["usage"] = usage
+        if usage is not None and self.research:
+            data["research"] = self.research
         return data
 
     async def finalize(self, completed=False, rejected=False, failure=None):
@@ -254,6 +278,7 @@ class Inference:
                 "provider_http_status": self.response.status_code if self.response is not None else None,
                 "failure_code": failure,
                 "provider_generation_id": self.upstream_id, "provider_model": self.upstream_model,
+                **({"research": self.research} if self.searches else {}),
                 **({"artifact_count": int(self.artifact is not None), "artifact_error": self.artifact_error}
                    if "artifact_tool" in self.body else {}),
             }
@@ -292,7 +317,13 @@ class Inference:
             billing.update(billing_status="pending_reconciliation", observed_cost=billing["cost"], cost=None, cost_source=None)
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
-        return billing, {**self.usage.openai(billing["cost"]), **billing}
+        usage = {**self.usage.openai(billing["cost"]), **billing}
+        if self.searches:
+            rates = rates_for(self.model, self.started, self.usage.input, self.gateway.settings) or bound_rates(self.model)
+            fee = self.usage.searches * rates["search"]
+            usage.update(search_requests=self.usage.searches, search_cost_usd=str(fee),
+                         model_cost_usd=str(cost - fee) if billing["cost"] is not None else None)
+        return billing, usage
 
     def quoted_usage_within_limits(self):
         if "quoted_input_tokens" not in self.record:
@@ -330,9 +361,11 @@ class Inference:
                 try:
                     async with asyncio.timeout_at(self.deadline):
                         event = await anext(parser)
-                        await self.observe(event)
+                        progressed = await self.observe(event)
                 except StopAsyncIteration:
                     break
+                if progressed:
+                    yield frame({**self.info, "research": self.evidence.public()})
                 if tool and event.tool_calls:
                     calls.extend(event.tool_calls[:2])
                     if len(calls) > 2:
@@ -503,10 +536,11 @@ class Gateway:
         request_id = "gen-" + uuid4().hex
         quote_fields = {}
         if quoted:
-            output, ceiling, tokens, expires, quote_id = verify_quote(
+            output, ceiling, tokens, expires, quote_id, searches = verify_quote(
                 quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
             )
-            quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id}
+            quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id,
+                            **({"searches": searches} if searches else {})}
         else:
             output, ceiling = budgeted_output(model, requested, budget)
             if output < 1:

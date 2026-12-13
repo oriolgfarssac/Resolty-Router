@@ -4,7 +4,7 @@ Resolty's backend sends an authenticated chat request to the gateway. FastAPI va
 
 The gateway records usage in the existing Resolty Supabase project. The ledger stores request and provider IDs, an HMAC for duplicate detection, the applicable pricing snapshot, token counts, and cost metadata. It stores no prompts or output text. The wallet stays in the application and settles the raw USD inference cost. Its existing recharge markup stays in the recharge flow.
 
-The Router serves direct paid inference through official provider APIs only. The App chat is manual-only: the user picks one model and the Router runs exactly that model. Auto selection, web search and free OpenRouter routes were removed on 2026-12-12. See the [app integration contract](docs/app-integration.md) and [provider audit](docs/provider-audit.md).
+The Router serves direct paid inference through official provider APIs only. The App chat is manual-only: the user picks one model and the Router runs exactly that model. Auto selection and free OpenRouter routes were removed on 2026-12-12. Web search uses only each provider's native tool (see [native web search](docs/app-integration.md#native-web-search)). See the [app integration contract](docs/app-integration.md) and [provider audit](docs/provider-audit.md).
 
 See the [chat reliability release notes](docs/chat-reliability.md) for request stages, receipt recovery, output limits, and artifact recovery.
 

@@ -53,7 +53,7 @@ def input_payload(model, body):
     return {"model": model.native, "input": messages, "truncation": "disabled"}
 
 
-def request_for(model, body, output, settings):
+def request_for(model, body, output, settings, searches=0):
     headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
     payload = {
         **input_payload(model, body),
@@ -67,6 +67,9 @@ def request_for(model, body, output, settings):
     if name := body.get("artifact_tool"):
         payload.update(tools=[{"type": "function", "strict": True, **tool_schema(name)}],
                        tool_choice={"type": "function", "name": name}, parallel_tool_calls=False)
+    if searches:
+        payload.update(tools=[{"type": "web_search"}], tool_choice="auto", max_tool_calls=searches,
+                       include=["web_search_call.action.sources"])
     return URL, headers, payload
 
 
@@ -74,7 +77,7 @@ async def count_input(client, url, headers, payload):
     # Count the identical input used by Responses, including its message boundaries.
     counting_payload = {key: payload[key] for key in ("model", "input", "truncation")}
     if "tools" in payload:
-        counting_payload.update({key: payload[key] for key in ("tools", "tool_choice", "parallel_tool_calls")})
+        counting_payload.update({key: payload[key] for key in ("tools", "tool_choice", "parallel_tool_calls") if key in payload})
     try:
         response = await client.post(url + "/input_tokens", headers=headers, json=counting_payload, timeout=12)
         if response.status_code in {400, 401, 402, 403, 404, 429}:
@@ -112,7 +115,31 @@ def usage_from(response, model):
         total=count(raw.get("total_tokens")), writes=writes,
         missing_dimensions=cached is None or write is None or write != sum(writes.values())
         or response.get("service_tier") not in (None, "default"),
+        # Each web search tool call is billed; failed calls are not.
+        searches=sum(1 for item in response.get("output") or [] if mapping(item).get("type") == "web_search_call"
+                     and item.get("status") != "failed"),
     )
+
+
+def search_evidence(response):
+    sources, citations, offset = [], [], 0
+    for item in response.get("output") or []:
+        item = mapping(item)
+        if item.get("type") == "web_search_call":
+            action = mapping(item.get("action"))
+            sources += [(source.get("url"), source.get("title"), None) for source in action.get("sources") or []
+                        if mapping(source).get("type") == "url"]
+            if action.get("type") == "open_page":
+                sources.append((action.get("url"), None, None))
+        elif item.get("type") == "message":
+            for part in item.get("content") or []:
+                if mapping(part).get("type") != "output_text":
+                    continue
+                citations += [(note.get("url"), note.get("title"), offset + note["start_index"], offset + note["end_index"])
+                              for note in part.get("annotations") or [] if mapping(note).get("type") == "url_citation"
+                              and type(note.get("start_index")) is int and type(note.get("end_index")) is int]
+                offset += len(part.get("text", ""))
+    return {"sources": sources, "citations": citations} if sources or citations else None
 
 
 def finish_reason(response):
@@ -143,7 +170,7 @@ def complete(response, model):
             elif part.get("type") == "refusal":
                 message["refusal"] = message.get("refusal", "") + part["refusal"]
     return Event({**identity(response), "choices": [choice("message", message, finish_reason(response))]},
-                 usage_from(response, model), True)
+                 usage_from(response, model), True, search=search_evidence(response))
 
 
 async def stream(response, model):
@@ -154,6 +181,8 @@ async def stream(response, model):
         kind = data.get("type")
         if kind == "response.created":
             yield Event({**identity(data["response"]), "choices": [choice("delta", {"role": "assistant"})]})
+        elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "web_search_call":
+            yield Event(search={"searching": True})
         elif kind in {"response.output_text.delta", "response.refusal.delta"}:
             field = "content" if kind == "response.output_text.delta" else "refusal"
             yield Event({"choices": [choice("delta", {field: data["delta"]})]})
@@ -162,7 +191,7 @@ async def stream(response, model):
             calls = [(item.get("name"), item.get("arguments")) for item in result.get("output", [])
                      if item.get("type") == "function_call"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
-                        usage_from(result, model), tool_calls=calls, usage_final=True)
+                        usage_from(result, model), tool_calls=calls, usage_final=True, search=search_evidence(result))
             yield Event(terminal=True)
             return
         elif kind == "response.failed":
