@@ -419,6 +419,11 @@ class Inference:
             calculated, cost = price_usage(self.model, self.usage, self.started, utcnow(), self.gateway.settings)
             if cost is not None:
                 status = "actual"
+            elif self.usage.missing_dimensions:
+                # Token counts only, to show which part of the provider's usage did not add up.
+                trace("usage_incomplete", self.record["key"], generation_id=self.record["id"], provider=self.model.provider,
+                      input_tokens=self.usage.input, output_tokens=self.usage.output, images=self.usage.images,
+                      image_output_tokens=self.usage.image_output, image_text_output_tokens=self.usage.image_text_output)
         billing = {"billing_status": status, "currency": "USD", "pricing_version": self.model.version,
                    "cost": str(cost) if cost is not None else None,
                    "calculated_cost": None if calculated is None else str(calculated),

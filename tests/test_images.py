@@ -331,3 +331,15 @@ def test_a_provider_rejection_logs_only_its_status_and_field_names(settings, mon
     assert logged["provider_status"] == "INVALID_ARGUMENT" and logged["image_mode"] is True
     assert logged["fields"] == ["generation_config.response_modalities"]
     assert "provider text" not in line and "Draw" not in line
+
+
+def test_google_details_that_list_only_image_tokens_still_price_the_reply(settings, monkeypatch):
+    usage = {"promptTokenCount": 30, "candidatesTokenCount": 1140, "totalTokenCount": 1170,
+             "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1120}]}
+    _, _, _, receipt = run_google(settings, monkeypatch, google_images([(png(), "image/png")], usage=usage))
+    assert receipt["billing_status"] == "actual"
+    assert Decimal(receipt["total_cost"]) == (30 * Decimal("0.25") + 20 * Decimal("1.50") + 1120 * Decimal("30.00")) / 1_000_000
+    # Details that claim more than the candidates are still refused.
+    usage = {**usage, "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": 1200}]}
+    _, _, _, receipt = run_google(settings, monkeypatch, google_images([(png(), "image/png")], usage=usage))
+    assert receipt["billing_status"] != "actual"

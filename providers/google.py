@@ -85,7 +85,8 @@ def image_usage_from(raw, images):
     """Usage of a reply from Google's image model, billed only at its rates.
 
     Image tokens come from `candidatesTokensDetails` (modality IMAGE). When the reply has images but the
-    details do not account for them, the usage is marked incomplete rather than priced by guess.
+    details report no image tokens, or more tokens than the candidates, the usage is marked incomplete
+    rather than priced by guess.
     """
     prompt = count(raw.get("promptTokenCount"))
     candidates = count(raw.get("candidatesTokenCount")) or 0
@@ -93,7 +94,8 @@ def image_usage_from(raw, images):
     details = [mapping(item) for item in raw.get("candidatesTokensDetails") or []]
     counts = [count(item.get("tokenCount")) for item in details]
     image_tokens = sum(n for item, n in zip(details, counts) if item.get("modality") == "IMAGE" and n)
-    consistent = None not in counts and (not details or sum(counts) == candidates)
+    # The details may list only the image tokens: the rest of candidatesTokenCount is text, at the text rate.
+    consistent = None not in counts and sum(counts) <= candidates
     missing = not consistent or (images > 0 and not image_tokens)
     output = candidates + thoughts
     return Usage(prompt, output, None, thoughts or None, count(raw.get("totalTokenCount")), missing_dimensions=missing,
