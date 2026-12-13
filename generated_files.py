@@ -97,31 +97,43 @@ async def read_limited(response):
 async def collect(client, model, settings, references, containers=()):
     """Copy up to MAX_FILES provider files, then delete the provider copies.
 
-    Returns (artifacts, skipped): files that could not be copied or are unsupported count as skipped.
+    Returns (artifacts, skipped). The newest file of each name wins: a model that fixes its code and
+    saves the file again replaces the earlier version, which is not reported as lost. Files of an
+    unsupported type (a helper script, notes) are reported only when no file could be delivered.
     """
-    artifacts, skipped, seen = [], 0, set()
     if model.provider == "openai" and not references and containers:
         # The model did not link its file; the container still lists what it wrote.
         references = await openai_listed(client, settings, containers)
-    for reference in references:
+    fetch = openai_file if model.provider == "openai" else anthropic_file
+    artifacts, names, seen = [], set(), set()
+    failed = unsupported = over = 0
+    for reference in reversed(references):
         key = (reference.get("container_id"), reference["file_id"])
         if key in seen:
             continue
         seen.add(key)
-        if len(artifacts) >= MAX_FILES:
-            skipped += 1
-            continue
         try:
-            file = await (openai_file if model.provider == "openai" else anthropic_file)(client, settings, reference)
+            fetched = await fetch(client, settings, reference)
         except httpx.HTTPError:
-            file = None
-        if file:
+            fetched = None
+        if fetched is None:
+            failed += 1
+            continue
+        filename, content = fetched
+        name = public_name(filename)
+        if name is None:
+            unsupported += 1
+        elif name in names:
+            continue
+        elif len(artifacts) >= MAX_FILES:
+            over += 1
+        elif file := artifact(filename, content):
+            names.add(name)
             artifacts.append(file)
         else:
-            skipped += 1
+            failed += 1
     await discard(client, model, settings, references, containers)
-    unique = {file["name"]: file for file in artifacts}
-    return list(unique.values()), skipped + len(artifacts) - len(unique)
+    return artifacts[::-1], failed + over + (0 if artifacts else unsupported)
 
 
 async def openai_listed(client, settings, containers):
@@ -150,7 +162,7 @@ async def openai_file(client, settings, reference):
     url = f"https://api.openai.com/v1/containers/{reference['container_id']}/files/{reference['file_id']}/content"
     async with client.stream("GET", url, headers=headers, timeout=DOWNLOAD_SECONDS) as response:
         content = await read_limited(response)
-    return artifact(reference.get("filename"), content) if content else None
+    return (reference.get("filename"), content) if content else None
 
 
 def anthropic_headers(settings):
@@ -168,7 +180,7 @@ async def anthropic_file(client, settings, reference):
         return None
     async with client.stream("GET", url + "/content", headers=anthropic_headers(settings), timeout=DOWNLOAD_SECONDS) as response:
         content = await read_limited(response)
-    return artifact(details.get("filename"), content) if content else None
+    return (details.get("filename"), content) if content else None
 
 
 async def discard(client, model, settings, references, containers=()):

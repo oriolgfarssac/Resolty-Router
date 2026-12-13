@@ -99,8 +99,41 @@ def test_unsupported_oversized_or_forged_files_are_skipped_not_saved(settings, m
              citation("cfile_fake", "report.pdf"), citation("cfile_ok", "Report.pdf"), citation("cfile_ok", "Report.pdf")]
     _, _, _, frames, receipt = run(settings, monkeypatch, "openai/gpt-6.2-sol", openai_reply(notes), files)
     assert [part["artifact"]["name"] for part in frames if "artifact" in part] == ["report.pdf"]
-    assert frames[-1]["files_skipped"] == 3
-    assert receipt["artifact_count"] == 1 and receipt["files_skipped"] == 3
+    # Only the oversized PDF is lost: the forged report.pdf is replaced by the newer valid one, and the
+    # zip is reported only when nothing could be delivered.
+    assert frames[-1]["files_skipped"] == 1
+    assert receipt["artifact_count"] == 1 and receipt["files_skipped"] == 1
+
+    only_zip = {"/v1/containers/cntr_1/files/cfile_zip/content": (200, b"PK\x03\x04zip")}
+    _, _, _, frames, _ = run(settings, monkeypatch, "openai/gpt-6.2-sol", openai_reply([citation("cfile_zip", "bundle.zip")]), only_zip)
+    assert frames[-1]["files_skipped"] == 1 and not any("artifact" in part for part in frames)
+
+
+def test_a_file_saved_again_keeps_its_newest_version_and_helpers_are_not_reported(settings, monkeypatch):
+    results = [{"type": "content_block_start", "index": index, "content_block": {
+        "type": "bash_code_execution_tool_result", "tool_use_id": f"srv{index}", "content": {
+            "type": "bash_code_execution_result", "stdout": "", "stderr": "", "return_code": 0,
+            "content": [{"type": "bash_code_execution_output", "file_id": file_id}]}}}
+        for index, file_id in enumerate(["v1", "v2", "v3", "v4", "script"])]
+    claude = [
+        {"type": "message_start", "message": {"id": "msg", "model": "claude-sonnet-5-5",
+                                              "usage": {"input_tokens": 9000, "output_tokens": 0}}},
+        *results,
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 200}},
+        {"type": "message_stop"},
+    ]
+    files = {"/v1/files/script": (200, {"filename": "build_pdf.py", "size_bytes": 10, "downloadable": True}),
+             "/v1/files/script/content": (200, b"print('x')")}
+    for version in ["v1", "v2", "v3", "v4"]:
+        content = PDF + version.encode()
+        files[f"/v1/files/{version}"] = (200, {"filename": "Resolty_Overview.pdf", "size_bytes": len(content), "downloadable": True})
+        files[f"/v1/files/{version}/content"] = (200, content)
+    _, _, deleted, frames, receipt = run(settings, monkeypatch, "anthropic/claude-sonnet-5.5", claude, files)
+    delivered = [part["artifact"] for part in frames if "artifact" in part]
+    assert [file["name"] for file in delivered] == ["resolty-overview.pdf"]
+    assert base64.b64decode(delivered[0]["base64"]).endswith(b"v4")
+    assert receipt["files_skipped"] == 0 and not any("files_skipped" in part for part in frames)
+    assert sorted(deleted) == ["/v1/files/script", "/v1/files/v1", "/v1/files/v2", "/v1/files/v3", "/v1/files/v4"]
 
 
 def test_anthropic_code_execution_file_is_copied_with_skills_and_the_provider_copy_deleted(settings, monkeypatch):
