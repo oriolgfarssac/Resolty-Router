@@ -160,7 +160,7 @@ GPT and Claude models create files in their provider's own sandbox: OpenAI Code 
 
 ### Images
 
-The 15 GPT models create images with OpenAI's `image_generation` tool (`gpt-image-2`) when the App sends `"image_generation": true` for a message that asks for an image. The model decides whether to use the tool. The quote reserves one to three images and offers no other tools. Each image is billed from the response's `tool_usage.image_gen` tokens at the image model's rates and delivered as a WebP file. See [image creation](docs/app-integration.md#image-creation).
+The 15 GPT models create images with OpenAI's `image_generation` tool (`gpt-image-2`) when the App sends `"image_generation": true` for a message that asks for an image. The model decides whether to use the tool. The quote reserves one to three images and offers no other tools. Each image is billed from the response's `tool_usage.image_gen` tokens at the image model's rates and delivered as a WebP file. The 7 Gemini models answer image requests with Google's image model (`gemini-nano-banana-3`, 1K images), billed from its `usageMetadata` and converted from PNG or JPEG to WebP with Pillow. See [image creation](docs/app-integration.md#image-creation).
 
 The Router does not read uploaded documents itself. Images and PDFs travel inline in the chat body to the selected provider, which reads them natively. Office files, spreadsheets and CSV are not accepted as input.
 

@@ -27,7 +27,7 @@ def pricing_revision(model, rates, searches=0, files=False, images=0):
 
 
 def tool_options(searches=0, files=False, images=0):
-    """Adapter arguments for the reply's tools. Only image mode passes `images`, which only OpenAI accepts."""
+    """Adapter arguments for the reply's tools. Only image mode passes `images` (OpenAI and Google adapters)."""
     return (searches, files), ({"images": images} if images else {})
 
 
@@ -44,7 +44,10 @@ def quoted_price(model, tokens, output, now, settings, counted, searches=0, file
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
         raise GatewayError(400, "model_context_limit", "The input and output exceed this model's context limit.")
     # Native search, the file sandbox and image calls add result tokens and fees. The bound covers every allowed step.
-    if images:
+    google_images = bool(images) and model.provider == "google"
+    if google_images:
+        billed = tokens
+    elif images:
         billed = search.input_bound(model, tokens, output, 0, images, generated_images.RESULT_TOKENS)
     else:
         billed = search.input_bound(model, tokens, output, searches, generated_files.CODE_STEPS if files else 0,
@@ -57,9 +60,13 @@ def quoted_price(model, tokens, output, now, settings, counted, searches=0, file
     input_rate = input_rate_bound(rates)
     with localcontext() as context:
         context.prec = 60
-        ceiling = ((billed * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION
-                   + rates["request"] + searches * rates["search"] + (rates["container"] if files else 0)
-                   + generated_images.cost_bound(rates, images, input_images) / MILLION)
+        if google_images:
+            # Google's image model writes the whole reply, billed only at its own rates.
+            ceiling = rates["request"] + generated_images.google_bound(rates, billed, images) / MILLION
+        else:
+            ceiling = ((billed * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION
+                       + rates["request"] + searches * rates["search"] + (rates["container"] if files else 0)
+                       + generated_images.cost_bound(rates, images, input_images) / MILLION)
     return ceiling, pricing_revision(model, rates, searches, files, images), billed
 
 

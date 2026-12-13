@@ -1136,7 +1136,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1145,7 +1146,11 @@
         "input": "4",
         "output": "20",
         "cache_read": "0.20",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-carbon",
@@ -1167,7 +1172,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1176,7 +1182,11 @@
         "input": "3",
         "output": "15",
         "cache_read": "0.15",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-neon",
@@ -1198,7 +1208,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1207,7 +1218,11 @@
         "input": "1.50",
         "output": "7.50",
         "cache_read": "0.075",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-4-hydrogen",
@@ -1229,7 +1244,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1238,7 +1254,11 @@
         "input": "0.75",
         "output": "3.75",
         "cache_read": "0.075",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       },
       "future_at": "2027-01-01T00:00:00+00:00",
       "future_timezone_unspecified": true,
@@ -1267,7 +1287,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1276,7 +1297,11 @@
         "input": "0.75",
         "output": "3.75",
         "cache_read": "0.075",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       },
       "future_at": "2027-01-01T00:00:00+00:00",
       "future_timezone_unspecified": true,
@@ -1305,7 +1330,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1314,7 +1340,11 @@
         "input": "0.30",
         "output": "2.50",
         "cache_read": "0.03",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite",
@@ -1335,7 +1365,8 @@
       "image",
       "pdf",
       "reasoning",
-      "search"
+      "search",
+      "image_generation"
     ],
     "tier": "paid",
     "enabled": true,
@@ -1344,7 +1375,11 @@
         "input": "0.25",
         "output": "1.50",
         "cache_read": "0.025",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "1.50",
+        "image_input": "1.50",
+        "image_output": "30.00",
+        "image_text_output": "7.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite",

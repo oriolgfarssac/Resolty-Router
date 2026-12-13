@@ -1,13 +1,20 @@
-"""Images the model creates with its provider's own image tool (OpenAI's Responses `image_generation`).
+"""Images created with the provider's own image model, for a message that asks for one.
 
-The App turns this on for a message that asks for an image, or to change an attached one. The reply then
-offers only the image tool, limited to the number of images the caller's budget covers, and the model
-decides whether to use it. Each image is billed from the provider's reported
-`tool_usage.image_gen` tokens at the image model's published rates, and sent to the App as a file.
+OpenAI: the reply offers only the Responses `image_generation` tool (gpt-image-2), limited to the quoted
+number of images, and the model decides whether to use it. Images are billed from `tool_usage.image_gen`.
+Google: Gemini chat models cannot draw, so the reply is written by Google's image model, which returns
+text and images. It is billed from that call's `usageMetadata`: image tokens at the image output rate,
+text and thinking at the image model's text output rate, and the prompt at its input rate.
+
+Every image reaches the App as WebP, at most 1 MiB. Usage that does not account for the images is never
+priced by guess: the reply settles through founder reconciliation.
 """
 
 import base64
 import binascii
+import io
+
+from PIL import Image
 
 import generated_files
 
@@ -36,6 +43,19 @@ INSTRUCTIONS = ("You can create images with the image generation tool. When the 
                 "or image data.")
 
 
+# Google's image model for Gemini chats, asked for 1K images (1,120 image tokens each at $30 per 1M).
+GOOGLE_MODEL = "gemini-nano-banana-3"
+GOOGLE_IMAGE_SIZE = "1K"
+# Reservation bounds for one Google reply: image tokens per image, and text plus thinking tokens.
+GOOGLE_IMAGE_TOKENS = 2_000
+GOOGLE_TEXT_BOUND = 8_000
+GOOGLE_INSTRUCTIONS = ("Create the image the user asks for; when they attached an image and ask to change it, edit "
+                       "that image. Create more than one image only when they ask for several. Add a sentence or two "
+                       "about the image. If they are not asking for an image, answer without one.")
+# Pixel limit for a provider image the Router converts, well above Google's 4K output.
+MAX_PIXELS = 4096 * 4096
+
+
 def supported(model):
     return model.image_generation
 
@@ -52,20 +72,56 @@ def cost_bound(rates, images, input_images):
     return images * per_image
 
 
+def google_bound(rates, tokens, images):
+    """The most one Google image reply can cost, in per-million units: the prompt, text, and `images` images."""
+    return (tokens * max(rates["image_text_input"], rates["image_input"]) + GOOGLE_TEXT_BOUND * rates["image_text_output"]
+            + images * GOOGLE_IMAGE_TOKENS * rates["image_output"])
+
+
+def google_output_limit(images):
+    return GOOGLE_TEXT_BOUND + images * GOOGLE_IMAGE_TOKENS
+
+
 def input_images(body):
     """How many images the request carries, all of which an edit may read."""
     return sum(1 for message in body["messages"] if isinstance(message["content"], list)
                for part in message["content"] if part.get("type") == "image_url")
 
 
-def artifact(index, data, extension):
-    """A finished image as a file for the App, or None when it is not a valid image of the expected format."""
-    if not isinstance(data, str) or extension != FORMAT:
+def to_webp(content):
+    """A PNG or JPEG from the provider as WebP within the file limit, or None when it is not a valid image."""
+    try:
+        with Image.open(io.BytesIO(content)) as image:
+            if image.format not in {"PNG", "JPEG", "WEBP"} or image.width * image.height > MAX_PIXELS:
+                return None
+            image.load()
+            alpha = image.mode in {"RGBA", "LA", "PA"} or (image.mode == "P" and "transparency" in image.info)
+            image = image.convert("RGBA" if alpha else "RGB")
+            for quality in (COMPRESSION, 80, 65):
+                out = io.BytesIO()
+                image.save(out, "WEBP", quality=quality, method=4)
+                if out.tell() <= generated_files.MAX_FILE_BYTES:
+                    return out.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    return None
+
+
+def artifact(index, data, kind):
+    """A finished image as a WebP file for the App, or None when it is not a valid image.
+
+    `kind` is "webp" for OpenAI's tool output, or the MIME type Google reports, which is converted to WebP.
+    """
+    if not isinstance(data, str) or kind not in {FORMAT, "image/png", "image/jpeg", "image/webp"}:
         return None
     try:
         content = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):
         return None
+    if kind != FORMAT:
+        content = to_webp(content) if content else None
+        if content is None:
+            return None
     # A WebP file is a RIFF container whose form type is WEBP.
     if not 0 < len(content) <= generated_files.MAX_FILE_BYTES or content[:4] != b"RIFF" or content[8:12] != b"WEBP":
         return None

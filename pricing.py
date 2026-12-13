@@ -35,11 +35,14 @@ class Usage:
     searches: int = 0
     # Provider sandbox sessions used to create files.
     containers: int = 0
-    # Image tool tokens (OpenAI tool_usage.image_gen), billed at the image model's rates.
+    # Image model tokens (OpenAI tool_usage.image_gen, or Google's image model), billed at the image model's rates.
     images: int = 0
     image_text_input: int = 0
     image_input: int = 0
     image_output: int = 0
+    image_text_output: int = 0
+    # The whole reply came from the image model (Google): its tokens are billed only through the image fields.
+    image_only: bool = False
 
     @property
     def valid(self):
@@ -63,7 +66,9 @@ class Usage:
                      missing_dimensions=self.missing_dimensions or later.missing_dimensions,
                      searches=self.searches + later.searches, containers=max(self.containers, later.containers),
                      images=self.images + later.images, image_text_input=self.image_text_input + later.image_text_input,
-                     image_input=self.image_input + later.image_input, image_output=self.image_output + later.image_output)
+                     image_input=self.image_input + later.image_input, image_output=self.image_output + later.image_output,
+                     image_text_output=self.image_text_output + later.image_text_output,
+                     image_only=self.image_only or later.image_only)
 
     def openai(self, cost):
         return {
@@ -139,7 +144,7 @@ def image_cost(usage, rates):
     with localcontext() as context:
         context.prec = 60
         return (usage.image_text_input * rates["image_text_input"] + usage.image_input * rates["image_input"]
-                + usage.image_output * rates["image_output"]) / MILLION
+                + usage.image_output * rates["image_output"] + usage.image_text_output * rates["image_text_output"]) / MILLION
 
 
 def price_usage(model, usage, started, finished, settings):
@@ -157,6 +162,8 @@ def price_usage(model, usage, started, finished, settings):
                 tokens = ordinary * rates["input"] + usage.output * rates["output"]
                 tokens += (usage.cached or 0) * rates["cache_read"]
                 tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
+                if usage.image_only:
+                    tokens = 0
                 calculated = tokens / MILLION + rates["request"] + usage.searches * rates["search"]
                 calculated += usage.containers * rates["container"]
                 calculated += image_cost(usage, rates)

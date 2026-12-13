@@ -8,8 +8,9 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search", "container",
-                "image_text_input", "image_input", "image_output")
-# The image model's per-million-token rates, billed from the provider's reported image tool usage.
+                "image_text_input", "image_input", "image_output", "image_text_output")
+# The image model's per-million-token rates, billed from the provider's reported image usage. Google's image
+# model also writes text, at `image_text_output`; OpenAI's image tool writes none.
 IMAGE_PRICE_FIELDS = ("image_text_input", "image_input", "image_output")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
                 "x-ai": "xai", "qwen": "alibaba"}
@@ -185,7 +186,8 @@ def load_models(path):
             ):
                 raise ValueError(f"Paid model {model.id} requires verified input and output pricing")
             if "image_generation" in model.capabilities and not all(
-                    model.pricing["base"].get(key) for key in IMAGE_PRICE_FIELDS):
+                    model.pricing["base"].get(key) for key in IMAGE_PRICE_FIELDS
+                    + (("image_text_output",) if model.provider == "google" else ())):
                 raise ValueError(f"Model {model.id} creates images without verified image pricing")
             if model.tier == "free" and any(model.pricing["base"].values()):
                 raise ValueError(f"Free model {model.id} cannot carry paid pricing")

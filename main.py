@@ -163,6 +163,15 @@ class Inference:
         self.files_collected = False
 
     @property
+    def google_images(self):
+        """Google image mode: the reply comes from Google's image model rather than the chat model."""
+        return bool(self.images) and self.adapter is google
+
+    @property
+    def parse_options(self):
+        return {"images": True} if self.google_images else {}
+
+    @property
     def info(self):
         return {
             "id": self.record["id"], "model": self.model.id, "provider": self.model.provider,
@@ -258,7 +267,8 @@ class Inference:
         upstream_id = normalize_id(payload.get("id"))
         upstream_model = normalize_id(payload.get("model"))
         native = upstream_model.removeprefix("models/") if upstream_model and self.model.provider == "google" else upstream_model
-        if native and not re.fullmatch(re.escape(self.model.native) + r"(?:-\d{4}-\d{2}-\d{2}|-\d{8})?", native):
+        expected = generated_images.GOOGLE_MODEL if self.google_images else self.model.native
+        if native and not re.fullmatch(re.escape(expected) + r"(?:-\d{4}-\d{2}-\d{2}|-\d{8})?", native):
             raise ValueError("The provider returned a different model than the authorized model.")
         if event.usage is not None and (event.usage_final or not self.usage_final):
             self.usage = event.usage if self.earlier_usage is None else self.earlier_usage.plus(event.usage)
@@ -292,7 +302,7 @@ class Inference:
                 continue
             self.image_ids.add(call_id)
             file = None
-            if len(self.artifacts) < generated_images.MAX_IMAGES:
+            if len(self.artifacts) < self.images:
                 file = generated_images.artifact(len(self.artifacts), data, extension)
             if file:
                 self.artifacts.append(file)
@@ -439,6 +449,9 @@ class Inference:
             return True
         if (not self.usage.valid or (self.adapter is openai_responses and not self.upstream_model)):
             return False
+        if self.usage.image_only:
+            # The image model's tokens are bounded by its own quoted cost; the reservation ceiling still applies.
+            return True
         if (self.usage.input > self.record["quoted_input_tokens"]
                 or self.usage.output > self.output + self.model.thinking_bound):
             LOG.error("Provider usage exceeded the quoted token limits for %s", self.record["id"])
@@ -448,7 +461,7 @@ class Inference:
     async def nonstream(self):
         async with asyncio.timeout_at(self.deadline):
             await self.open()
-            event = self.adapter.complete(read_json(await self.response.aread()), self.model)
+            event = self.adapter.complete(read_json(await self.response.aread()), self.model, **self.parse_options)
             await self.observe(event)
             if not event.payload["choices"] or self.finish_reason is None:
                 raise ValueError("Missing provider finish reason")
@@ -461,7 +474,7 @@ class Inference:
         error = None
         try:
             try:
-                parser = self.adapter.stream(self.response, self.model)
+                parser = self.adapter.stream(self.response, self.model, **self.parse_options)
                 while True:
                     try:
                         async with asyncio.timeout_at(self.deadline):

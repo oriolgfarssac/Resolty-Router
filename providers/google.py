@@ -2,6 +2,7 @@ import json
 
 import httpx
 
+import generated_images
 from pricing import Usage, count
 from protocol import GatewayError, invalid_constant, read_json, sse_data, upstream_error
 from providers.base import Event, choice, mapping
@@ -13,11 +14,14 @@ FINISH = {
     "BLOCKLIST": "content_filter", "SPII": "content_filter", "IMAGE_SAFETY": "content_filter",
     "MALFORMED_FUNCTION_CALL": "invalid_tool_call", "UNEXPECTED_TOOL_CALL": "invalid_tool_call",
     "MISSING_THOUGHT_SIGNATURE": "invalid_tool_call", "OTHER": "provider_incomplete",
+    "IMAGE_PROHIBITED_CONTENT": "content_filter", "IMAGE_RECITATION": "content_filter", "NO_IMAGE": "stop",
 }
 
 
-def request_for(model, body, output, settings, searches=0, files=False):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model.native}"
+def request_for(model, body, output, settings, searches=0, files=False, images=0):
+    # Image mode: Google's image model writes the reply, with text and up to `images` images.
+    native = generated_images.GOOGLE_MODEL if images else model.native
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{native}"
     url += ":streamGenerateContent?alt=sse" if body["stream"] else ":generateContent"
     headers = {"x-goog-api-key": settings.keys["google"]}
     payload = {"contents": [], "generationConfig": {"maxOutputTokens": output, "candidateCount": 1}}
@@ -39,6 +43,12 @@ def request_for(model, body, output, settings, searches=0, files=False):
                     media, data = inline.split(",", 1)
                     parts.append({"inlineData": {"mimeType": media[5:].split(";")[0], "data": data}})
         payload["contents"].append({"role": "model" if role == "assistant" else "user", "parts": parts})
+    if images:
+        payload["systemInstruction"] = {"parts": system + [{"text": generated_images.GOOGLE_INSTRUCTIONS}]}
+        payload["generationConfig"] = {"maxOutputTokens": generated_images.google_output_limit(images), "candidateCount": 1,
+                                       "responseModalities": ["TEXT", "IMAGE"],
+                                       "imageConfig": {"imageSize": generated_images.GOOGLE_IMAGE_SIZE}}
+        return url, headers, payload
     if system:
         payload["systemInstruction"] = {"parts": system}
     payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low", "includeThoughts": True}
@@ -67,6 +77,44 @@ async def count_input(client, url, headers, payload):
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
         pass
     raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.")
+
+
+def image_usage_from(raw, images):
+    """Usage of a reply from Google's image model, billed only at its rates.
+
+    Image tokens come from `candidatesTokensDetails` (modality IMAGE). When the reply has images but the
+    details do not account for them, the usage is marked incomplete rather than priced by guess.
+    """
+    prompt = count(raw.get("promptTokenCount"))
+    candidates = count(raw.get("candidatesTokenCount")) or 0
+    thoughts = count(raw.get("thoughtsTokenCount")) or 0
+    details = [mapping(item) for item in raw.get("candidatesTokensDetails") or []]
+    counts = [count(item.get("tokenCount")) for item in details]
+    image_tokens = sum(n for item, n in zip(details, counts) if item.get("modality") == "IMAGE" and n)
+    consistent = None not in counts and (not details or sum(counts) == candidates)
+    missing = not consistent or (images > 0 and not image_tokens)
+    output = candidates + thoughts
+    return Usage(prompt, output, None, thoughts or None, count(raw.get("totalTokenCount")), missing_dimensions=missing,
+                 images=images, image_text_input=prompt or 0, image_output=image_tokens,
+                 image_text_output=output - image_tokens, image_only=True)
+
+
+class ImageParts:
+    """Images in a Google image reply. Streaming sends each image whole, in one chunk."""
+
+    def __init__(self):
+        self.count = 0
+
+    def take(self, parts):
+        found = []
+        for part in parts:
+            inline = mapping(part.get("inlineData"))
+            # Thought images are drafts the model does not return as output and Google does not bill.
+            if part.get("thought") or not str(inline.get("mimeType", "")).startswith("image/"):
+                continue
+            self.count += 1
+            found.append((f"google-image-{self.count}", inline.get("data"), inline.get("mimeType")))
+        return found
 
 
 def usage_from(raw, finished=False):
@@ -118,13 +166,16 @@ class Grounding:
                 "citations": citations, "suggestions": self.suggestions}
 
 
-def translate(data, key, grounding=None):
+def translate(data, key, grounding=None, images=None):
     if data.get("error"):
         raise ValueError("Gemini provider error")
     choices = []
     search = None
+    found = []
     for item in data.get("candidates", []):
         parts = mapping(item.get("content")).get("parts", [])
+        if images is not None:
+            found += images.take(parts)
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         thinking = "".join(p.get("text", "") for p in parts if p.get("thought"))
         message = {"role": "assistant"}
@@ -140,28 +191,32 @@ def translate(data, key, grounding=None):
     if not choices and mapping(data.get("promptFeedback")).get("blockReason"):
         choices.append(choice(key, {"role": "assistant", "content": ""}, "content_filter"))
     finished = any(item["finish_reason"] for item in choices)
-    usage = usage_from(mapping(data.get("usageMetadata")), finished)
+    raw = mapping(data.get("usageMetadata"))
+    usage = (image_usage_from(raw, images.count) if raw else None) if images is not None else usage_from(raw, finished)
     if usage and grounding is not None:
         # Google bills each search query the model runs; the response reports its queries.
         usage.searches = len(grounding.queries)
     return Event({"id": data.get("responseId"), "model": data.get("modelVersion"), "choices": choices},
-                 usage, key == "message", usage_final=finished, search=search)
+                 usage, key == "message", usage_final=finished, search=search, images=found or None)
 
 
-def complete(data, _):
+def complete(data, _, images=False):
     grounding = Grounding()
-    event = translate(data, "message", grounding)
+    event = translate(data, "message", grounding, ImageParts() if images else None)
     event.search = grounding.evidence()
     return event
 
 
-async def stream(response, _):
+async def stream(response, _, images=False):
     finished = False
     grounding = Grounding()
+    parts = ImageParts() if images else None
+    if images:
+        yield Event(activity={"state": "creating_image"})
     async for raw in sse_data(response):
         if raw == "[DONE]":
             break
-        event = translate(json.loads(raw, parse_constant=invalid_constant), "delta", grounding)
+        event = translate(json.loads(raw, parse_constant=invalid_constant), "delta", grounding, parts)
         finished |= any(item["finish_reason"] for item in event.payload["choices"])
         yield event
     if finished:
