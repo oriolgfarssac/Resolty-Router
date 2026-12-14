@@ -34,15 +34,15 @@ def request_for(model, body, output, settings, searches=0, files=False):
 def deepseek_message(message):
     """DeepSeek reads inline images, and a text file goes as its text, so neither is stored at DeepSeek.
 
-    PDF, Office and Excel parts arrive here already uploaded (providers/deepseek_files.py) as file IDs.
+    PDF, Office and Excel parts stay as they are: a quote only fingerprints them, and before dispatch
+    providers/deepseek_files.py uploads them and replaces them with file IDs.
     """
     if not isinstance(message["content"], list):
         return message
     parts = []
     for part in message["content"]:
-        if part["type"] == "file" and "file_id" in part:
-            parts.append(part)
-        elif part["type"] == "file":
+        mime = part["file"]["file_data"][5:].split(";", 1)[0] if part["type"] == "file" and "file" in part else None
+        if attachments.kind(mime) == "text_file":
             parts.append({"type": "text", "text": f"Attached file {part['file']['filename']}:\n\n"
                                                   + attachments.text_of(part["file"]["file_data"])})
         else:

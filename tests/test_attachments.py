@@ -12,10 +12,11 @@ from test_gateway import AUTH, PAID, client, get_quote, quote_headers, settings 
 
 PROJECT = "https://project.supabase.co"
 SIGNED = PROJECT + "/storage/v1/object/sign/chat-attachments/w/u/"
-DOCX = b"PK\x03\x04" + b"word" * 40
-XLSX = b"PK\x03\x04" + b"cells" * 40
+DOCX = b"PK\x03\x04\x14\x00\x06\x00\x08\x00\xa1\xb2" + bytes(range(128, 256)) * 2
+XLSX = b"PK\x03\x04\x14\x00\x06\x00\x08\x00\xc3\xd4" + bytes(range(200, 256)) * 3
 CSV = "name,amount\nAda,3\n".encode()
-PDF = b"%PDF-1.7\n" + b"x" * 64
+# Real documents are binary: these bytes are not UTF-8, as in an actual PDF or ZIP-based Office file.
+PDF = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n" + bytes(range(256))
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
