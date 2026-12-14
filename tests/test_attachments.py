@@ -185,8 +185,65 @@ def test_deepseek_flash_reads_images_inline_and_text_files_as_text(settings):
         {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}},
         {"type": "text", "text": "Attached file rows.csv:\n\n" + CSV.decode()},
     ]
-    # PDF, Office and spreadsheet input would need DeepSeek's Files API and its unreported per-page fee.
-    refused, calls, downloads = run(settings, endpoint, {"p": PDF}, payload("deepseek/deepseek-v4.1-flash", linked("a.pdf", "application/pdf", "p")))
-    assert refused.status_code == 400 and not calls and not downloads
     refused, calls, _ = run(settings, endpoint, {"c": CSV}, payload("deepseek/deepseek-v4-pro", linked("rows.csv", "text/csv", "c")))
     assert refused.status_code == 400 and not calls
+
+
+def deepseek_files_run(settings, upload_status=None):
+    """DeepSeek with its Files API mocked. Returns (response, uploads, chat payloads, deleted IDs)."""
+    settings.supabase_url = PROJECT
+    uploads, chats, deleted = [], [], []
+    stored = {"p": PDF, "x": XLSX, "c": CSV}
+
+    def endpoint(request):
+        if request.url.host == "project.supabase.co":
+            return httpx.Response(200, content=stored[request.url.path.rsplit("/", 1)[1]])
+        if request.url.path == "/files" and request.method == "POST":
+            body = request.read()
+            uploads.append(body)
+            if upload_status and b"q3.xlsx" in body:
+                return httpx.Response(upload_status, json={"error": {"message": "unreadable"}})
+            return httpx.Response(200, json={"id": f"file-api-{len(uploads)}", "object": "file", "bytes": len(body)})
+        if request.method == "DELETE":
+            deleted.append(request.url.path.rsplit("/", 1)[1])
+            return httpx.Response(200, json={"deleted": True})
+        chats.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "id": "chat-docs", "object": "chat.completion", "model": "deepseek-flash",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "Read."}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 4000, "completion_tokens": 2, "total_tokens": 4002},
+        })
+
+    body = payload("deepseek/deepseek-v4.1-flash", linked("report.pdf", "application/pdf", "p"),
+                   linked("q3.xlsx", XLSX_MIME, "x"), linked("rows.csv", "text/csv", "c"))
+    with client(settings, endpoint, ledger=MemoryLedger()) as api:
+        quote = api.post("/v1/chat/quote", headers=PAID, json=body)
+        assert quote.status_code == 200, quote.text
+        # A quote never uploads: DeepSeek bills parsing at upload.
+        assert not uploads
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote.json()), json=body)
+    return response, uploads, chats, deleted
+
+
+def test_deepseek_flash_reads_pdf_and_excel_through_its_files_api(settings):
+    response, uploads, chats, deleted = deepseek_files_run(settings)
+    assert response.status_code == 200, response.text
+    # PDF parses as text; Excel converts to Markdown (user_data, not billed). Both expire within the hour.
+    pdf, sheet = sorted(uploads, key=lambda body: b"report.pdf" not in body)
+    assert b'name="purpose"\r\n\r\ntext_recognition' in pdf and b'name="purpose"\r\n\r\nuser_data' in sheet
+    assert pdf.index(b'name="purpose"') < pdf.index(b'name="file"')
+    assert b'name="expires_after[seconds]"\r\n\r\n3600' in pdf
+    content = chats[0]["messages"][0]["content"]
+    assert content[0] == {"type": "text", "text": "Summarize"}
+    assert sorted(part["file_id"] for part in content[1:3]) == ["file-api-1", "file-api-2"]
+    assert content[3] == {"type": "text", "text": "Attached file rows.csv:\n\n" + CSV.decode()}
+    # The uploads are deleted when the reply ends, and the customer pays the reported tokens.
+    assert sorted(deleted) == ["file-api-1", "file-api-2"]
+    assert response.json()["usage"]["prompt_tokens"] == 4000
+
+
+def test_a_failed_deepseek_upload_releases_the_hold_and_leaves_no_file(settings):
+    response, uploads, chats, deleted = deepseek_files_run(settings, upload_status=400)
+    assert response.status_code == 422 and response.json()["error"]["type"] == "attachment_unreadable"
+    assert len(uploads) == 2 and not chats
+    assert deleted == ["file-api-1"] or deleted == ["file-api-2"]

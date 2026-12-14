@@ -24,7 +24,7 @@ from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
-from providers import anthropic, google, openai_compatible, openai_responses
+from providers import anthropic, deepseek_files, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
 from search import Evidence
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
@@ -162,6 +162,7 @@ class Inference:
         self.text_length = 0
         self.activity = None
         self.files_collected = False
+        self.deepseek_files = []
 
     @property
     def google_images(self):
@@ -189,7 +190,11 @@ class Inference:
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
         options, extra = tool_options(self.searches, self.files, self.images)
-        url, headers, payload = self.adapter.request_for(self.model, self.body, self.output, self.gateway.settings,
+        body = self.body
+        if self.model.provider == "deepseek" and not self.deepseek_files:
+            # DeepSeek reads PDF, Office and Excel only through its Files API: upload them first, in parallel.
+            body, self.deepseek_files = await deepseek_files.prepare(self.gateway.client, self.gateway.settings, body)
+        url, headers, payload = self.adapter.request_for(self.model, body, self.output, self.gateway.settings,
                                                          *options, **extra)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
@@ -364,6 +369,11 @@ class Inference:
         if self.closed:
             return None
         with anyio.CancelScope(shield=True):
+            if self.deepseek_files:
+                uploaded, self.deepseek_files = self.deepseek_files, []
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(15):
+                        await deepseek_files.delete(self.gateway.client, self.gateway.settings, uploaded)
             if self.final_changes is not None:
                 return await self.persist_final()
             if self.response is not None:

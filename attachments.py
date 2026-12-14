@@ -104,7 +104,8 @@ async def download(client, url, mime):
                 if len(data) > MAX_FILE_BYTES:
                     raise invalid("Each attachment must be 5 MB or smaller.")
     except httpx.HTTPError:
-        raise GatewayError(503, "attachment_unavailable", "An attachment could not be read. Try again.") from None
+        # 409 like an expired link: the App treats this code and status as refused before admission.
+        raise GatewayError(409, "attachment_unavailable", "An attachment could not be read. Try again.") from None
     if not data or not matches(mime, bytes(data[:4096]) if mime not in TEXT else bytes(data)):
         raise invalid("An attachment does not match its file type.")
     return bytes(data)

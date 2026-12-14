@@ -32,16 +32,17 @@ def request_for(model, body, output, settings, searches=0, files=False):
 
 
 def deepseek_message(message):
-    """DeepSeek reads inline images; a text file goes as its text, so no file is stored at DeepSeek.
+    """DeepSeek reads inline images, and a text file goes as its text, so neither is stored at DeepSeek.
 
-    PDF, Office and spreadsheet input needs DeepSeek's Files API, whose per-page parsing fee is not reported
-    per request, so those types are not offered (the model lists only "image" and "text_file").
+    PDF, Office and Excel parts arrive here already uploaded (providers/deepseek_files.py) as file IDs.
     """
     if not isinstance(message["content"], list):
         return message
     parts = []
     for part in message["content"]:
-        if part["type"] == "file":
+        if part["type"] == "file" and "file_id" in part:
+            parts.append(part)
+        elif part["type"] == "file":
             parts.append({"type": "text", "text": f"Attached file {part['file']['filename']}:\n\n"
                                                   + attachments.text_of(part["file"]["file_data"])})
         else:
