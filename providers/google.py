@@ -41,7 +41,10 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
                 else:
                     inline = part["file"]["file_data"] if part["type"] == "file" else part["image_url"]["url"]
                     media, data = inline.split(",", 1)
-                    parts.append({"inlineData": {"mimeType": media[5:].split(";")[0], "data": data}})
+                    mime = media[5:].split(";")[0]
+                    # generateContent documents text/plain and text/csv inline data; TSV is plain text to it.
+                    parts.append({"inlineData": {"mimeType": "text/plain" if mime == "text/tab-separated-values" else mime,
+                                                 "data": data}})
         payload["contents"].append({"role": "model" if role == "assistant" else "user", "parts": parts})
     if images:
         # The image model gets the documented minimum: the latest user message with its text and images, and

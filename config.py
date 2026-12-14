@@ -118,7 +118,8 @@ class Model:
             "provider_name": PROVIDERS[self.provider].name, "context_length": self.context,
             "architecture": {
                 "modality": "text+image->text" if "image" in self.capabilities else "text->text",
-                "input_modalities": [kind for kind in ("text", "image", "pdf") if kind in self.capabilities],
+                # "office" is Word, Excel and PowerPoint; "text_file" is TXT, CSV and TSV (see attachments.py).
+                "input_modalities": [kind for kind in ("text", "image", "pdf", "office", "text_file") if kind in self.capabilities],
                 "output_modalities": ["text"],
             },
             "top_provider": {
@@ -147,7 +148,7 @@ class Model:
                 "structured_output": False,
                 "image_generation": self.image_generation,
                 "image_editing": self.image_generation and "image" in self.capabilities,
-                "multimodal_input": "image" in self.capabilities or "pdf" in self.capabilities,
+                "multimodal_input": bool({"image", "pdf", "office", "text_file"} & set(self.capabilities)),
                 "reasoning": "reasoning" in self.capabilities,
                 "web_search": "search" in self.capabilities,
             },

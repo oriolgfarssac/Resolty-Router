@@ -123,7 +123,8 @@ def test_v1_contract_quotes_only_the_selected_processor(settings, caplog, afford
         assert api.post("/v1/chat/estimate", headers=AUTH, json={}).status_code == 404
         limits = api.get("/v1/attachments/limits", headers=AUTH).json()
         assert limits == {"chat_body_bytes": settings.max_body_bytes,
-                          "inline_raw_bytes_upper_bound": settings.max_body_bytes // 4 * 3}
+                          "inline_raw_bytes_upper_bound": settings.max_body_bytes // 4 * 3,
+                          "transport": "storage_url", "file_bytes": 5 * 1024 * 1024, "files": 5}
         # Providers read files natively; the Router no longer inspects, edits or queries documents.
         for path in ("/v1/attachments/inspect", "/v1/attachments/transform", "/v1/attachments/spreadsheet", "/v1/interpreter/runs"):
             assert api.post(path, headers=AUTH, json={}).status_code == 404
@@ -555,7 +556,7 @@ def test_openai_quotes_and_dispatches_the_same_image_and_pdf(settings, native):
     payload = attached_payload("openai/" + native)
     with client(settings, endpoint) as api:
         entry = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == payload["model"])
-        assert entry["architecture"]["input_modalities"] == ["text", "image", "pdf"]
+        assert entry["architecture"]["input_modalities"] == ["text", "image", "pdf", "office", "text_file"]
         quote = get_quote(api, payload)
         assert quote["input_token_basis"] == "provider_count"
         headers = quote_headers(quote)

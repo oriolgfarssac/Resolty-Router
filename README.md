@@ -126,7 +126,9 @@ Errors use `{"error":{"code":409,"type":"quote_expired","message":"The authoriza
 
 ### Documents and images
 
-See each model's `architecture.input_modalities` in `/v1/models`. GPT, Claude and Gemini models support inline PDF and images. DeepSeek models are text only. Chat requests allow one model per signed quote. Use native PDFs for documents and inline JPEG, PNG, GIF or WebP for images subject to the selected provider's format limits. The Resolty attachment picker sends PDF, PNG, JPEG, and WebP.
+See each model's `architecture.input_modalities` in `/v1/models`. GPT, Claude and Gemini models read PDF and images. GPT models also read Word, Excel and PowerPoint (`office`), and GPT, Claude and Gemini models read TXT, CSV and TSV (`text_file`). DeepSeek models are text only. Chat requests allow one model per signed quote.
+
+Attachments arrive in one of two forms. The Resolty App sends a signed link to the file in its private `chat-attachments` Storage bucket: `{"type":"file","file":{"filename":"q3.xlsx","file_url":"<signed URL>","mime_type":"<type>"}}`. The Router (`attachments.py`) follows only signed links into that bucket of the project in `SUPABASE_URL`, downloads at most 5 files of 5 MB each, checks each file's bytes against its type, and replaces the reference with the inline part below before quoting and admission, so the quote, the fingerprint and the provider see the same inline data. `/v1/attachments/limits` reports `transport: "storage_url"`, `file_bytes` and `files`. Inline data parts remain accepted up to the body limit.
 
 A user message can contain these `content` parts. Replace the illustrative base64 with the actual file bytes.
 
@@ -162,7 +164,7 @@ GPT and Claude models create files in their provider's own sandbox: OpenAI Code 
 
 The 15 GPT models create images with OpenAI's `image_generation` tool (`gpt-image-2`) when the App sends `"image_generation": true` for a message that asks for an image. The model decides whether to use the tool. The quote reserves one to three images and offers no other tools. Each image is billed from the response's `tool_usage.image_gen` tokens at the image model's rates and delivered as a WebP file. The 7 Gemini models answer image requests with Google's image model (Nano Banana 2 Lite, `gemini-3.1-flash-lite-image`, 1K images), billed from its `usageMetadata` and converted from PNG or JPEG to WebP with Pillow. See [image creation](docs/app-integration.md#image-creation).
 
-The Router does not read uploaded documents itself. Images and PDFs travel inline in the chat body to the selected provider, which reads them natively. Office files, spreadsheets and CSV are not accepted as input.
+The Router does not read uploaded documents itself; each provider reads them natively. OpenAI's Responses API receives PDF, Office and text files as `input_file` with a matching extension. Gemini receives PDF and text as `inlineData` (TSV as `text/plain`); its `generateContent` reference does not list Office types, so Gemini models do not offer them. Claude receives PDF as a `document` block and text files as their text in the message, as Anthropic documents for CSV and text outside its Files API; Word and Excel would need its Files API and are not offered.
 
 ## Provider routing and configuration audit
 

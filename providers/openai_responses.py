@@ -1,5 +1,6 @@
 import httpx
 
+import attachments
 import generated_files
 import generated_images
 from pricing import Usage, count
@@ -21,10 +22,9 @@ def input_part(part):
         return {"type": "input_text", "text": part["text"]}
     if part["type"] == "file":
         file = part["file"]
-        filename = file["filename"]
-        if not filename.lower().endswith(".pdf"):
-            filename += ".pdf"
-        return {"type": "input_file", "filename": filename, "file_data": file["file_data"]}
+        # The Responses API reads PDF, Office and text files and recognizes them by their extension.
+        mime = file["file_data"][5:].split(";", 1)[0]
+        return {"type": "input_file", "filename": attachments.filename_for(file["filename"], mime), "file_data": file["file_data"]}
     image = part["image_url"]
     return {"type": "input_image", "image_url": image["url"], "detail": image.get("detail", "auto")}
 

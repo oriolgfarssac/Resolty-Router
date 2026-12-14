@@ -3,11 +3,13 @@ import binascii
 import re
 from decimal import Decimal, InvalidOperation
 
+import attachments
 from config import MODEL_ID, money
 from protocol import GatewayError, read_json
 
 IMAGE = re.compile(r"^data:image/(?:jpeg|png|gif|webp);base64,([A-Za-z0-9+/=]+)$")
-PDF = re.compile(r"^data:application/pdf;base64,([A-Za-z0-9+/=]+)$")
+# PDF, Office and text documents; attachments.KINDS decides which types are accepted.
+DOCUMENT = re.compile(r"^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
@@ -130,15 +132,30 @@ def validate_content(content, role):
             raise invalid("Unsupported content part.")
         if part.get("type") == "file" and set(part) == {"type", "file"}:
             file = part["file"]
-            if not isinstance(file, dict) or set(file) != {"filename", "file_data"}:
+            linked = isinstance(file, dict) and set(file) == {"filename", "file_url", "mime_type"}
+            if not linked and (not isinstance(file, dict) or set(file) != {"filename", "file_data"}):
                 raise invalid("Invalid document part.")
-            name, data = file["filename"], file["file_data"]
+            name = file["filename"]
             validate_text(name)
             if not name.strip() or name in {".", ".."} or len(name) > 180 or re.search(r"[\x00-\x1f\x7f/\\]", name):
-                raise invalid("Provide a PDF filename without a path.")
-            if not decode_attachment(data, PDF, "PDF document").startswith(b"%PDF-"):
-                raise invalid("Invalid PDF document.")
-            media.add("pdf")
+                raise invalid("Provide a filename without a path.")
+            if linked:
+                # A signed Storage link; attachments.materialize downloads and checks it before inference.
+                if not isinstance(file["file_url"], str) or attachments.kind(file["mime_type"]) is None:
+                    raise invalid("Unsupported attachment type.")
+                media.add(attachments.kind(file["mime_type"]))
+                continue
+            match = DOCUMENT.fullmatch(file["file_data"]) if isinstance(file["file_data"], str) else None
+            mime = match[1] if match else None
+            if mime is None or attachments.kind(mime) in {None, "image"}:
+                raise invalid("Use an inline base64 PDF, Office or text document.")
+            try:
+                data = base64.b64decode(match[2], validate=True)
+            except (binascii.Error, ValueError):
+                raise invalid("Use an inline base64 PDF, Office or text document.") from None
+            if len(data) > attachments.MAX_FILE_BYTES or not attachments.matches(mime, data):
+                raise invalid("Invalid document.")
+            media.add(attachments.kind(mime))
             continue
         if part.get("type") != "image_url" or set(part) != {"type", "image_url"}:
             raise invalid("Unsupported content part.")

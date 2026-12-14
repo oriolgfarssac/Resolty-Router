@@ -1,6 +1,7 @@
 import json
 import httpx
 
+import attachments
 import generated_files
 from pricing import Usage, count
 from protocol import GatewayError, read_json, sse_data, upstream_error
@@ -23,8 +24,13 @@ def input_part(part):
     document = part["type"] == "file"
     inline = part["file"]["file_data"] if document else part["image_url"]["url"]
     metadata, data = inline.split(",", 1)
+    media_type = metadata[5:].split(";", 1)[0]
+    if attachments.kind(media_type) == "text_file":
+        # Anthropic's documented route for CSV and text files outside the Files API: their text in the message.
+        name = part["file"]["filename"]
+        return {"type": "text", "text": f"Attached file {name}:\n\n{attachments.text_of(inline)}"}
     return {"type": "document" if document else "image", "source": {
-        "type": "base64", "media_type": metadata[5:].split(";", 1)[0], "data": data,
+        "type": "base64", "media_type": media_type, "data": data,
     }}
 
 

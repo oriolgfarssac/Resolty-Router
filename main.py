@@ -17,6 +17,7 @@ from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
+import attachments
 import generated_files
 import generated_images
 from ledger import MemoryLedger, SupabaseLedger
@@ -810,9 +811,12 @@ def create_app(settings=None, *, transport=None, ledger=None):
     @app.get("/v1/attachments/limits", dependencies=[Depends(authorized)])
     async def attachment_limits(request: Request):
         body_limit = request.app.state.gateway.settings.max_body_bytes
-        # Files are sent inline to the selected provider, which reads them natively.
+        # The App sends signed Storage links (transport "storage_url"); the Router downloads each file and
+        # sends it inline to the selected provider, which reads it natively. Inline bodies remain accepted.
         return JSONResponse({"chat_body_bytes": body_limit,
-                             "inline_raw_bytes_upper_bound": body_limit // 4 * 3}, headers=HEADERS)
+                             "inline_raw_bytes_upper_bound": body_limit // 4 * 3,
+                             "transport": "storage_url", "file_bytes": attachments.MAX_FILE_BYTES,
+                             "files": attachments.MAX_FILES}, headers=HEADERS)
 
     @app.get("/v1/models", dependencies=[Depends(authorized)])
     async def models(request: Request):
@@ -907,6 +911,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
             raise invalid("Free models do not require a wallet quote.")
         if media - set(model.capabilities):
             raise invalid(MEDIA_UNSUPPORTED)
+        await attachments.materialize(gateway.client, settings, body)
         available = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
         expected = request.headers.get("X-Resolty-Expected-Output-Tokens")
         if expected is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", expected):
@@ -926,6 +931,12 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def chat(request: Request):
         gateway = request.app.state.gateway
         inputs = validate(await body_from(request, gateway.settings.max_body_bytes))
+        if attachments.references(inputs[1]):
+            # Refuse unreadable types before downloading; admission repeats every check on the inline body.
+            registered = gateway.settings.models.get(inputs[0])
+            if registered is not None and inputs[3] - set(registered.capabilities):
+                raise invalid(MEDIA_UNSUPPORTED)
+            await attachments.materialize(gateway.client, gateway.settings, inputs[1])
         inference = await gateway.admit(request, *inputs)
         try:
             if inputs[1]["stream"]:
