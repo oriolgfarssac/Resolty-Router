@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+import attachments
 from config import PROVIDERS
 from pricing import Usage, count, reported_money
 from protocol import GatewayError, read_json, sse_data
@@ -15,6 +16,8 @@ def request_for(model, body, output, settings, searches=0, files=False):
     if model.provider == "alibaba":
         url = url.format(workspace=settings.dashscope_workspace)
     payload = dict(body)
+    if model.provider == "deepseek":
+        payload["messages"] = [deepseek_message(message) for message in body["messages"]]
     payload.update({"model": model.native, spec.cap_field: output})
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
@@ -26,6 +29,24 @@ def request_for(model, body, output, settings, searches=0, files=False):
     if model.provider == "alibaba":
         payload["enable_thinking"] = False
     return url, headers, payload
+
+
+def deepseek_message(message):
+    """DeepSeek reads inline images; a text file goes as its text, so no file is stored at DeepSeek.
+
+    PDF, Office and spreadsheet input needs DeepSeek's Files API, whose per-page parsing fee is not reported
+    per request, so those types are not offered (the model lists only "image" and "text_file").
+    """
+    if not isinstance(message["content"], list):
+        return message
+    parts = []
+    for part in message["content"]:
+        if part["type"] == "file":
+            parts.append({"type": "text", "text": f"Attached file {part['file']['filename']}:\n\n"
+                                                  + attachments.text_of(part["file"]["file_data"])})
+        else:
+            parts.append(part)
+    return {**message, "content": parts}
 
 
 def usage_from(data, provider):

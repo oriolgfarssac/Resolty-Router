@@ -1446,6 +1446,8 @@
     "max_output": 384000,
     "capabilities": [
       "text",
+      "image",
+      "text_file",
       "reasoning",
       "search"
     ],

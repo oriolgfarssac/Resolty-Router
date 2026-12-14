@@ -164,3 +164,29 @@ def test_inline_word_files_remain_accepted(settings):
     response, calls, _ = run(settings, openai_reply, {}, payload("openai/gpt-6.2-astra", inline))
     assert response.status_code == 200, response.text
     assert calls[-1]["input"][0]["content"][1]["filename"] == "brief.docx"
+
+
+def test_deepseek_flash_reads_images_inline_and_text_files_as_text(settings):
+    png = b"\x89PNG\r\n\x1a\n" + b"pixels" * 10
+
+    def endpoint(request):
+        assert request.url.host == "api.deepseek.com"
+        return httpx.Response(200, json={
+            "id": "chat-files", "object": "chat.completion", "model": "deepseek-flash",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "Read both."}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 3, "total_tokens": 903},
+        })
+
+    body = payload("deepseek/deepseek-v4.1-flash", linked("chart.png", "image/png", "i"), linked("rows.csv", "text/csv", "c"))
+    response, calls, _ = run(settings, endpoint, {"i": png, "c": CSV}, body)
+    assert response.status_code == 200, response.text
+    assert calls[-1]["messages"][0]["content"] == [
+        {"type": "text", "text": "Summarize"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}},
+        {"type": "text", "text": "Attached file rows.csv:\n\n" + CSV.decode()},
+    ]
+    # PDF, Office and spreadsheet input would need DeepSeek's Files API and its unreported per-page fee.
+    refused, calls, downloads = run(settings, endpoint, {"p": PDF}, payload("deepseek/deepseek-v4.1-flash", linked("a.pdf", "application/pdf", "p")))
+    assert refused.status_code == 400 and not calls and not downloads
+    refused, calls, _ = run(settings, endpoint, {"c": CSV}, payload("deepseek/deepseek-v4-pro", linked("rows.csv", "text/csv", "c")))
+    assert refused.status_code == 400 and not calls
