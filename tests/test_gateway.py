@@ -309,6 +309,37 @@ def test_catalog_confirms_access_within_a_bound(settings):
     assert catalog["names"]["mistralai/mistral-small-2603"] == "Mistral Small 4"
 
 
+def test_catalog_serves_expired_checks_while_they_refresh(settings):
+    settings.catalog_probe_seconds = 2
+    calls = []
+    access = {"granted": True}
+
+    def endpoint(request):
+        if request.url.host == "api.openai.com":
+            calls.append(request.url.path)
+            return httpx.Response(200 if access["granted"] else 401, json={"id": request.url.path.rsplit("/", 1)[-1]})
+        return httpx.Response(401)
+
+    def sol():
+        catalog = api.get("/v1/models", headers=AUTH).json()
+        return next(model for model in catalog["data"] if model["id"] == SOL_MODEL)["availability"]
+
+    with client(settings, endpoint) as api:
+        assert sol() == "metadata_accessible"
+        first = len(calls)
+        status = api.app.state.gateway.status
+        # Expire every check, as happens after CHECK_TTL; the next catalog must not wait for the refresh.
+        status.availability = {id: (0, value) for id, (_, value) in status.availability.items()}
+        access["granted"] = False
+        assert sol() == "metadata_accessible"
+        for _ in range(50):
+            if status.catalog_status(settings.models[SOL_MODEL], datetime.now(timezone.utc))["status"] != "metadata_accessible":
+                break
+            api.get("/health")
+        assert len(calls) > first
+        assert sol() != "metadata_accessible"
+
+
 def test_quote_preflight_distinguishes_budget_pressure_and_counted_input_reduction(settings):
     with client(settings, lambda _: httpx.Response(200, json={"input_tokens": 130})) as api:
         payload = {**SOL, "max_tokens": 16}

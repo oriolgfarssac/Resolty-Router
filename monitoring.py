@@ -99,6 +99,18 @@ class ProviderStatus:
             return cached[1]
         return {"status": "unverified"}
 
+    def catalog_status(self, model, now):
+        """Like model_status, but an expired check keeps its last result while a new check runs."""
+        configured = self.settings.configuration_status(model, now)
+        if configured != "configured":
+            return {"status": configured}
+        cached = self.availability.get(model.id)
+        return cached[1] if cached else {"status": "unverified"}
+
+    def checked(self, model):
+        """Whether the model has a recorded access check here, or has no check to wait for."""
+        return model.id in self.availability or not (METADATA_URL.get(model.provider) or model.provider == "deepseek")
+
     async def probe_model(self, model, now):
         if not self.settings.usable(model, now):
             return

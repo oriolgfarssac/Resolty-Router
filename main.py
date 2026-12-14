@@ -824,11 +824,15 @@ def create_app(settings=None, *, transport=None, ledger=None):
         # a model the provider key cannot reach. A slow check leaves the model "unverified".
         if settings.catalog_probe_seconds > 0 and usable:
             # Checks that miss the bound continue in the background and are cached for later calls.
-            await asyncio.wait([gateway.status.probe_in_background(model, now) for model in usable],
-                               timeout=settings.catalog_probe_seconds)
+            # Only never-checked models are waited for: an expired check keeps its last result
+            # while it refreshes, so the catalog answers at once after the first check.
+            probes = [(model, gateway.status.probe_in_background(model, now)) for model in usable]
+            waiting = [task for model, task in probes if not gateway.status.checked(model)]
+            if waiting:
+                await asyncio.wait(waiting, timeout=settings.catalog_probe_seconds)
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
-             "availability": gateway.status.model_status(model, now)["status"]}
+             "availability": gateway.status.catalog_status(model, now)["status"]}
             for model in usable
         ]
         unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
