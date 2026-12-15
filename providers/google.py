@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 
@@ -16,6 +17,18 @@ FINISH = {
     "MISSING_THOUGHT_SIGNATURE": "invalid_tool_call", "OTHER": "provider_incomplete",
     "IMAGE_PROHIBITED_CONTENT": "content_filter", "IMAGE_RECITATION": "content_filter", "NO_IMAGE": "stop",
 }
+
+
+PROJECT = re.compile(r"<project_instructions>\n(.*?)\n</project_instructions>", re.S)
+
+
+def project_instructions(system_texts):
+    """The instructions of the project the conversation belongs to, from the App's system message."""
+    for text in system_texts:
+        found = PROJECT.search(text)
+        if found and found.group(1).strip():
+            return found.group(1).strip()[:8000]
+    return None
 
 
 def request_for(model, body, output, settings, searches=0, files=False, images=0):
@@ -52,6 +65,11 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
         latest = next((turn for turn in reversed(payload["contents"]) if turn["role"] == "user"), {"parts": []})
         parts = [part for part in latest["parts"]
                  if "text" in part or str(part["inlineData"]["mimeType"]).startswith("image/")]
+        # Google does not list system instructions for its image model, so a project's instructions (and
+        # only those) go first in the user's own message, as text, which the model documents as input.
+        rules = project_instructions(part["text"] for part in system)
+        if rules:
+            parts = [{"text": "Project instructions:\n" + rules}, *parts]
         return url, headers, {"contents": [{"role": "user", "parts": parts}],
                               "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}}
     if system:

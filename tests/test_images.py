@@ -307,6 +307,25 @@ def test_google_image_requests_carry_only_the_latest_message_and_its_images(sett
     assert [part["inlineData"]["mimeType"] for part in turn["parts"][1:]] == ["image/png"]
 
 
+def test_google_image_requests_keep_project_instructions_without_other_system_text(settings, monkeypatch):
+    system = ("You are Gemini by Google, operating within Resolty.\n\nThis conversation belongs to the user's project \u201cBrand\u201d."
+              "\n\nThe user set these project instructions. Follow them:\n<project_instructions>\nUse our teal palette.\n"
+              "</project_instructions>\n\n<project_memory>\n- [Logo, reply] Old notes.\n</project_memory>")
+    body = {"model": GEMINI, "stream": True, "max_tokens": 256, "image_generation": True, "messages": [
+        {"role": "system", "content": system}, {"role": "user", "content": "Draw a poster."}]}
+    _, sent, response, _ = run_google(settings, monkeypatch, google_images([(png(), "image/png")]), body=body)
+    assert response.status_code == 200
+    payload = sent[0][1]
+    assert "systemInstruction" not in payload
+    [turn] = payload["contents"]
+    assert turn["parts"] == [{"text": "Project instructions:\nUse our teal palette."}, {"text": "Draw a poster."}]
+
+    # Without a project, the image model still receives only the user's message.
+    body["messages"][0]["content"] = "You are Gemini by Google, operating within Resolty."
+    _, sent, response, _ = run_google(settings, monkeypatch, google_images([(png(), "image/png")]), body=body)
+    assert sent[0][1]["contents"][0]["parts"] == [{"text": "Draw a poster."}]
+
+
 def test_a_provider_rejection_logs_only_its_status_and_field_names(settings, monkeypatch, caplog):
     import logging
     monkeypatch.setattr("main.utcnow", lambda: NOW)
