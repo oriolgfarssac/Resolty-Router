@@ -20,6 +20,7 @@ from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
 import attachments
 import generated_files
 import generated_images
+import memory
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
@@ -901,6 +902,22 @@ def create_app(settings=None, *, transport=None, ledger=None):
         gateway = request.app.state.gateway
         return JSONResponse({"data": await gateway.status.model_diagnostics(utcnow(), refresh),
                              "vercel_ai_gateway": "integration_not_implemented"}, headers=HEADERS)
+
+    @app.post("/v1/memory/extract", dependencies=[Depends(authorized)])
+    async def memory_extract(request: Request):
+        gateway = request.app.state.gateway
+        settings = gateway.settings
+        model = select_model(settings, memory.MODEL)
+        # The exchange goes to the memory model's provider, which the App authorizes like any chat processor.
+        authorize_processor(request, settings, model)
+        unavailable = configuration_error(settings, model, utcnow())
+        if unavailable is not None:
+            raise unavailable
+        data = await body_from(request, 256_000, memory.FIELDS)
+        result = await memory.extract(gateway.client, settings, model, data, utcnow)
+        trace("memory_extracted", request.headers.get("Idempotency-Key"), changes=len(result["changes"]),
+              cost_usd=result["usage"]["cost_usd"])
+        return JSONResponse(result, headers=HEADERS)
 
     @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
     async def quote(request: Request):

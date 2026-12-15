@@ -32,6 +32,7 @@ The [Phase 1 release runbook](docs/phase-1-security.md) covers the migration, pr
 | `GET /v1/models` | Available allowlisted models with OpenRouter-style model, capability, limit, and pricing fields |
 | `POST /v1/chat/completions` | JSON completion or Server-Sent Events |
 | `POST /v1/chat/quote` | Authorize a paid chat request, with provider-counted input on GPT-6.2 Sol and Astra |
+| `POST /v1/memory/extract` | Chat memory: the changes one exchange makes to the member's saved memories, with the exact cost |
 | `GET /v1/generation?id=gen-...` | Durable usage and reconciliation status by gateway generation ID |
 | `GET /internal/providers` | Provider account and gateway spending data |
 | `GET /internal/availability?refresh=true` | Cached provider/model diagnostics with optional non-inference refresh |
@@ -53,6 +54,8 @@ The example dispatches a billable OpenAI request when an OpenAI key is set. Set 
 curl "http://127.0.0.1:8000/v1/generation?id=$GENERATION_ID" \
   -H "Authorization: Bearer $GATEWAY_API_TOKEN"
 ```
+
+`POST /v1/memory/extract` takes `{"scopes": ["personal", "project"], "memories": [{"id", "scope", "text"}], "user", "reply"}` (at most 150 memories of up to 200 characters; the message is cut to 6,000 characters and the reply to 2,000). It makes one non-streaming call to Claude Haiku 5.5 (`memory.MODEL`, the cheapest capable model in the registry, $0.10 / $0.50 per million tokens) with thinking off, `low` effort and a JSON schema in `output_config.format`, and returns `{"model", "changes": [{"action": "add", "scope", "text"} | {"action": "update", "id", "text"} | {"action": "delete", "id"}], "usage": {"input_tokens", "output_tokens", "cost_usd"}}`. Only changes to memories that were sent, in the sent scopes, survive; a refused or cut-off reply returns no changes but still reports its cost. It requires the backend token and, when processor authorization is enforced, `X-Resolty-Processor: anthropic`. The App charges the cost to the workspace.
 
 Chat usage contains `prompt_tokens`, `completion_tokens`, `total_tokens`, cached and reasoning details, `cost`, `calculated_cost`, `provider_reported_cost`, `cost_source`, `currency`, `pricing_version`, and `billing_status`. Generation uses OpenRouter-style names including `total_cost` and `native_tokens_prompt`. Cost fields are decimal strings or null, and can be below one microdollar. Optional token counts are null when the provider did not expose them.
 
