@@ -83,7 +83,7 @@ def signature(settings, key, claims, fingerprint, ceiling):
 
 
 async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None,
-                      expected_output=None, on_provider_count=None):
+                      expected_output=None, on_provider_count=None, max_searches=None):
     counter = getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
@@ -117,6 +117,9 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
                  and quoted_price(model, tokens, output, now, settings, counted, 0, True)[0] <= available)
         price = lambda searches: quoted_price(model, tokens, output, now, settings, counted, searches, files)
         searches = search.allowance(price, available) if search.supported(model) else 0
+        # The caller can lower the allowance (a project's limit, or 0 to turn search off), never raise it.
+        if max_searches is not None:
+            searches = min(searches, max_searches)
         ceiling, revision, billed = price(searches)
     if searches or files or images:
         options, extra = tool_options(searches, files, images)

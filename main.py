@@ -941,6 +941,9 @@ def create_app(settings=None, *, transport=None, ledger=None):
         await attachments.materialize(gateway.client, settings, body)
         available = parse_budget(request.headers.get("X-Resolty-Budget-USD"))
         expected = request.headers.get("X-Resolty-Expected-Output-Tokens")
+        max_searches = request.headers.get("X-Resolty-Max-Searches")
+        if max_searches is not None and not re.fullmatch(r"(?:[0-9]|10)", max_searches):
+            raise invalid("Max searches must be a whole number from 0 to 10.")
         if expected is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", expected):
             raise invalid("Expected output tokens must be a positive integer.")
         await bind_processor(request, gateway.ledger, key, model.provider)
@@ -948,7 +951,8 @@ def create_app(settings=None, *, transport=None, ledger=None):
             trace("provider_token_count", key, quote_id=quote_id, provider=model.provider)
 
         data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model),
-                                 available, int(expected) if expected is not None else None, count_attempt)
+                                 available, int(expected) if expected is not None else None, count_attempt,
+                                 int(max_searches) if max_searches is not None else None)
         data["processor"] = {"provider": model.provider, "content_forwarded": data["input_token_basis"] == "provider_count"}
         trace("quote_issued", key, quote_id=data["quote_id"], provider=model.provider, ceiling_usd=data["max_cost_usd"],
               estimated_cost_usd=data.get("estimated_cost_usd"), fits=data.get("budget_preflight", {}).get("fits"))

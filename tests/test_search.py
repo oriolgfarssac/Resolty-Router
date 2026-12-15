@@ -228,3 +228,33 @@ def test_search_bound_reserves_every_loop_step_and_caps_at_the_context(settings)
     gemini = settings.models["google/gemini-3.8-flash"]
     assert search.input_bound(gemini, 1000, 100, 3) == prompt + 3 * search.RESULT_TOKENS["google"]
     assert search.input_bound(claude, claude.context, 0, 3) == 4 * claude.context
+
+
+@pytest.mark.parametrize("limit, expected", [("0", None), ("2", 2), ("10", 10)])
+def test_the_app_can_lower_the_search_allowance_or_turn_search_off(settings, monkeypatch, limit, expected):
+    monkeypatch.setattr("main.utcnow", lambda: NOW)
+    body = {"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "News?"}],
+            "stream": True, "max_tokens": 256}
+    sent = []
+
+    def endpoint(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"input_tokens": 25})
+
+    headers = {**PAID, "X-Resolty-Budget-USD": "1000", "X-Resolty-Max-Searches": limit}
+    with client(settings, endpoint) as api:
+        quote = get_quote(api, body, headers)
+    if expected is None:
+        assert quote["web_search"] is None
+    else:
+        # A large budget would allow the maximum; the limit binds instead, and the quote seals it.
+        assert quote["web_search"]["max_searches"] == expected
+        assert quote["quote"].split(".")[2] == str(expected)
+
+
+@pytest.mark.parametrize("limit", ["11", "-1", "two", ""])
+def test_an_invalid_search_limit_is_refused(settings, limit):
+    body = {"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "News?"}], "max_tokens": 256}
+    with client(settings, lambda request: httpx.Response(200, json={"input_tokens": 25})) as api:
+        response = api.post("/v1/chat/quote", json=body, headers={**PAID, "X-Resolty-Max-Searches": limit})
+    assert response.status_code == 400
