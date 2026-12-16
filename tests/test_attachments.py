@@ -167,29 +167,6 @@ def test_inline_word_files_remain_accepted(settings):
     assert calls[-1]["input"][0]["content"][1]["filename"] == "brief.docx"
 
 
-def test_deepseek_flash_reads_images_inline_and_text_files_as_text(settings):
-    png = b"\x89PNG\r\n\x1a\n" + b"pixels" * 10
-
-    def endpoint(request):
-        assert request.url.host == "api.deepseek.com"
-        return httpx.Response(200, json={
-            "id": "chat-files", "object": "chat.completion", "model": "deepseek-flash",
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": "Read both."}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": 900, "completion_tokens": 3, "total_tokens": 903},
-        })
-
-    body = payload("deepseek/deepseek-v4.1-flash", linked("chart.png", "image/png", "i"), linked("rows.csv", "text/csv", "c"))
-    response, calls, _ = run(settings, endpoint, {"i": png, "c": CSV}, body)
-    assert response.status_code == 200, response.text
-    assert calls[-1]["messages"][0]["content"] == [
-        {"type": "text", "text": "Summarize"},
-        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}},
-        {"type": "text", "text": "Attached file rows.csv:\n\n" + CSV.decode()},
-    ]
-    refused, calls, _ = run(settings, endpoint, {"c": CSV}, payload("deepseek/deepseek-v4-pro", linked("rows.csv", "text/csv", "c")))
-    assert refused.status_code == 400 and not calls
-
-
 def deepseek_files_run(settings, upload_status=None):
     """DeepSeek with its Files API mocked. Returns (response, uploads, chat payloads, deleted IDs)."""
     settings.supabase_url = PROJECT
@@ -226,25 +203,3 @@ def deepseek_files_run(settings, upload_status=None):
     return response, uploads, chats, deleted
 
 
-def test_deepseek_flash_reads_pdf_and_excel_through_its_files_api(settings):
-    response, uploads, chats, deleted = deepseek_files_run(settings)
-    assert response.status_code == 200, response.text
-    # PDF parses as text; Excel converts to Markdown (user_data, not billed). Both expire within the hour.
-    pdf, sheet = sorted(uploads, key=lambda body: b"report.pdf" not in body)
-    assert b'name="purpose"\r\n\r\ntext_recognition' in pdf and b'name="purpose"\r\n\r\nuser_data' in sheet
-    assert pdf.index(b'name="purpose"') < pdf.index(b'name="file"')
-    assert b'name="expires_after[seconds]"\r\n\r\n3600' in pdf
-    content = chats[0]["messages"][0]["content"]
-    assert content[0] == {"type": "text", "text": "Summarize"}
-    assert sorted(part["file_id"] for part in content[1:3]) == ["file-api-1", "file-api-2"]
-    assert content[3] == {"type": "text", "text": "Attached file rows.csv:\n\n" + CSV.decode()}
-    # The uploads are deleted when the reply ends, and the customer pays the reported tokens.
-    assert sorted(deleted) == ["file-api-1", "file-api-2"]
-    assert response.json()["usage"]["prompt_tokens"] == 4000
-
-
-def test_a_failed_deepseek_upload_releases_the_hold_and_leaves_no_file(settings):
-    response, uploads, chats, deleted = deepseek_files_run(settings, upload_status=400)
-    assert response.status_code == 422 and response.json()["error"]["type"] == "attachment_unreadable"
-    assert len(uploads) == 2 and not chats
-    assert deleted == ["file-api-1"] or deleted == ["file-api-2"]

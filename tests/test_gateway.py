@@ -284,8 +284,6 @@ def test_protected_availability_probes_are_cached_and_never_treat_metadata_as_in
         initial = len(calls)
         assert statuses[SOL_MODEL]["status"] == "metadata_accessible"
         assert statuses["anthropic/claude-haiku-5.5"]["status"] == "credential_invalid"
-        assert statuses["deepseek/deepseek-v4.1-flash"]["status"] == "model_access_denied"
-        assert statuses["deepseek/deepseek-v4-pro"]["status"] == "metadata_accessible"
         api.get("/internal/availability?refresh=true", headers=AUTH)
         assert len(calls) == initial
 
@@ -304,7 +302,7 @@ def test_catalog_confirms_access_within_a_bound(settings):
     assert listed[SOL_MODEL]["availability"] == "metadata_accessible"
     assert listed[SOL_MODEL]["provider_name"] == "OpenAI" and listed[SOL_MODEL]["description"]
     assert listed[SOL_MODEL]["capabilities"]["reasoning"] is True
-    assert listed["deepseek/deepseek-v4-pro"]["architecture"]["input_modalities"] == ["text"]
+    assert listed["deepseek/deepseek-v4-pro"]["architecture"]["input_modalities"] == ["text", "text_file"]
     assert listed["anthropic/claude-sonnet-5.5"]["availability"] == "credential_invalid"
     assert not any(id.startswith("mistralai/") for id in listed)
     assert catalog["names"]["mistralai/mistral-small-2603"] == "Mistral Small 4"
@@ -719,8 +717,10 @@ def test_additional_catalog_models_stream_from_their_configured_providers(settin
 
     with client(settings, endpoint) as api:
         payload = {**PAYLOAD, "model": id, "stream": True, "max_tokens": 64}
-        quote = get_quote(api, payload)
-        response = api.post("/v1/chat/completions", headers=quote_headers(quote), json=payload)
+        # No search: Chat Completions.
+        headers = {**PAID, "X-Resolty-Max-Searches": "0"}
+        quote = get_quote(api, payload, headers)
+        response = api.post("/v1/chat/completions", headers=quote_headers(quote, headers), json=payload)
         assert response.status_code == 200
         assert events(response)[-1]["provider_model"] == native
         assert events(response)[-1]["usage"]["billing_status"] == "actual"
@@ -1081,7 +1081,6 @@ def test_openrouter_pending_generation_reconciles(settings, lookup):
     ("openai", "api.openai.com", "max_output_tokens"),
     ("anthropic", "api.anthropic.com", "max_tokens"),
     ("google", "generativelanguage.googleapis.com", "maxOutputTokens"),
-    ("deepseek", "api.deepseek.com", "max_tokens"),
     ("xai", "api.x.ai", "max_tokens"),
     ("alibaba", "llm-example.eu-central-1.maas.aliyuncs.com", "max_completion_tokens"),
 ])
@@ -1117,11 +1116,12 @@ def test_native_usage_normalization_and_price_rules(settings):
     })
     assert gemini.output == 9 and gemini.reasoning == 5 and gemini.total == 21
     deepseek = settings.models["deepseek/deepseek-v4.1-flash"]
-    assert price_usage(deepseek, Usage(10, 10), now, now, settings)[1] == Decimal("0.0000075")
-    peak = now.replace(hour=2)
-    assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] is None
-    settings.deepseek_calendar_through = "2026-12-31"
-    assert price_usage(deepseek, Usage(10, 10), peak, peak, settings)[1] == Decimal("0.000015")
+    # Alibaba's DeepSeek: peak outside 14:00-24:00 UTC, off-peak inside it, every day and with no calendar.
+    assert price_usage(deepseek, Usage(10, 10), now, now, settings)[1] == Decimal("0.00001414")
+    evening = now.replace(hour=15)
+    assert price_usage(deepseek, Usage(10, 10), evening, evening, settings)[1] == Decimal("0.00000706")
+    # A reply that crosses the boundary has no single price and is reconciled, never guessed.
+    assert price_usage(deepseek, Usage(10, 10), now.replace(hour=13, minute=59), now.replace(hour=14), settings)[1] is None
     xai = openai_compatible.usage_from({"usage": {**FINAL_USAGE, "cost_in_usd_ticks": 123}},
                                        "xai")
     assert xai.reported_cost == Decimal("0.0000000123")
@@ -1340,7 +1340,8 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
             assert tools == {"openai": [{"type": "web_search"}],
                              "anthropic": [{"type": "web_search_20250305", "name": "web_search"}],
                              "google": [{"google_search": {}}],
-                             "deepseek": [{"type": "deepseek_web_search"}]}[model.provider] + sandbox.get(model.provider, [])
+                             "deepseek": [{"type": "deepseek_web_search"}],
+                             "alibaba": [{"type": "web_search"}, {"type": "web_extractor"}]}[model.provider] + sandbox.get(model.provider, [])
             if model.provider == "openai":
                 assert wire["max_tool_calls"] >= 7 and wire["include"] == ["web_search_call.action.sources"]
             if model.provider == "anthropic":
@@ -1355,8 +1356,9 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
             assert wire["model"] == model.native and "max_tokens" not in wire
             return httpx.Response(200, json={"input_tokens": 25})
         provider_calls.append(request.url.path)
-        if request.url.path == "/v1/responses":
-            assert wire["model"] == model.native and wire["max_output_tokens"] == 256
+        if request.url.path.endswith("/v1/responses"):
+            reserved = 256 + (model.thinking_bound if model.provider == "alibaba" else 0)
+            assert wire["model"] == model.native and wire["max_output_tokens"] == reserved
             frames = [
                 {"type": "response.created", "response": {"id": "native", "model": model.native}},
                 {"type": "response.output_text.delta", "delta": "answer"},

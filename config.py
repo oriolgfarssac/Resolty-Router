@@ -12,7 +12,7 @@ PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # The image model's per-million-token rates, billed from the provider's reported image usage. Google's image
 # model also writes text, at `image_text_output`; OpenAI's image tool writes none.
 IMAGE_PRICE_FIELDS = ("image_text_input", "image_input", "image_output")
-MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
+MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "alibaba",
                 "x-ai": "xai", "qwen": "alibaba", "moonshotai": "alibaba", "z-ai": "alibaba"}
 UNAVAILABLE_MODELS = {
     "openai/gpt-oss-20b": "No approved direct provider route is configured.",
@@ -51,7 +51,7 @@ PROVIDERS = {
     "xai": Provider("xAI", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
     # A Frankfurt workspace with the Global deployment scope: inference may run outside the EU.
     "alibaba": Provider("Alibaba Cloud", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
-                        "DASHSCOPE_API_KEY", stream_usage=True),
+                        "DASHSCOPE_API_KEY", "alibaba", stream_usage=True),
 }
 
 
@@ -180,6 +180,10 @@ def load_models(path):
             raise ValueError(f"Invalid native model ID for {model.id}")
         if model.enabled or model.pricing:
             model.pricing["base"] = _validate_rates(model.pricing["base"])
+            hours = model.pricing.get("off_peak_utc_hours")
+            if hours is not None and not (isinstance(hours, list) and len(hours) == 2
+                                          and all(type(hour) is int for hour in hours) and 0 <= hours[0] < hours[1] <= 24):
+                raise ValueError(f"Invalid off-peak hours for {model.id}")
             for variant in ("long", "off_peak", "future"):
                 if variant in model.pricing:
                     model.pricing[variant] = _validate_rates(model.pricing[variant])

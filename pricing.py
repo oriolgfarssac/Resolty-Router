@@ -92,7 +92,12 @@ def rates_for(model, now, input_tokens, settings):
             return None
         if now >= cutover:
             rates = rule["future"]
-    if "off_peak" in rule:
+    if "off_peak" in rule and "off_peak_utc_hours" in rule:
+        # A fixed daily window in UTC, with no holiday calendar (Alibaba's DeepSeek: 22:00-08:00 Beijing time).
+        start, end = rule["off_peak_utc_hours"]
+        if start <= now.hour < end:
+            rates = rule["off_peak"]
+    elif "off_peak" in rule:
         date = now.date().isoformat()
         peak_window = now.weekday() < 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10)
         if not peak_window or date in settings.deepseek_holidays:

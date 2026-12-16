@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 MAX_SEARCHES = 10
 # Search results are billed as input tokens. This is the reserved size of one result set,
 # re-read by every later step of the provider's search loop.
-RESULT_TOKENS = {"openai": 16_000, "anthropic": 32_000, "google": 8_000, "deepseek": 32_000}
+RESULT_TOKENS = {"openai": 16_000, "anthropic": 32_000, "google": 8_000, "deepseek": 32_000, "alibaba": 32_000}
 # Search tool definitions and provider instructions added to the counted prompt.
 TOOL_TOKENS = 2_000
 # Gemini grounds in one generation pass; the other providers loop model steps between searches.

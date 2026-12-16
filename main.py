@@ -26,14 +26,15 @@ from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
 from protocol import GatewayError, encode, frame, read_json, upstream_error
-from providers import anthropic, deepseek_files, google, openai_compatible, openai_responses
+from providers import alibaba, anthropic, deepseek_files, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
 from search import Evidence
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
 LOG = logging.getLogger("resolty.gateway")
 LOG.setLevel(logging.INFO)
-ADAPTERS = {"compatible": openai_compatible, "responses": openai_responses, "anthropic": anthropic, "google": google}
+ADAPTERS = {"compatible": openai_compatible, "responses": openai_responses, "anthropic": anthropic, "google": google,
+            "alibaba": alibaba}
 SAFE_ID = re.compile(r"^[@a-zA-Z0-9_.:/-]{1,180}$")
 APP_REQUEST_ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 ADMISSION_CONTRACT = "resolty-router-v1"
@@ -474,7 +475,8 @@ class Inference:
             # The image model's tokens are bounded by its own quoted cost; the reservation ceiling still applies.
             return True
         if (self.usage.input > self.record["quoted_input_tokens"]
-                or self.usage.output > self.output + self.model.thinking_bound):
+                or self.usage.output > self.output + self.model.thinking_bound
+                or self.usage.searches > self.searches):
             LOG.error("Provider usage exceeded the quoted token limits for %s", self.record["id"])
             return False
         return True

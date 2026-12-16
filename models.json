@@ -1439,16 +1439,14 @@
   },
   {
     "id": "deepseek/deepseek-v4.1-flash",
-    "provider": "deepseek",
-    "native": "deepseek-flash",
+    "provider": "alibaba",
+    "native": "deepseek-v4.1-flash-1214",
     "name": "DeepSeek V4.1 Flash",
     "context": 1000000,
-    "max_output": 384000,
+    "max_output": 131072,
     "capabilities": [
       "text",
       "image",
-      "pdf",
-      "office",
       "text_file",
       "reasoning",
       "search"
@@ -1457,52 +1455,56 @@
     "enabled": true,
     "pricing": {
       "base": {
-        "input": "0.30",
-        "output": "1.20",
+        "input": "0.283",
+        "output": "1.131",
         "cache_read": "0.006",
-        "search": "0"
+        "search": "0.000573411"
       },
       "off_peak": {
-        "input": "0.15",
-        "output": "0.60",
+        "input": "0.141",
+        "output": "0.565",
         "cache_read": "0.003",
-        "search": "0"
-      }
+        "search": "0.000573411"
+      },
+      "off_peak_utc_hours": [
+        14,
+        24
+      ]
     },
-    "source": "https://api-docs.deepseek.com/quick_start/pricing/",
-    "updated": "2026-12-13",
-    "version": "2026-12-13",
-    "description": "DeepSeek's fast, low-cost reasoning model."
+    "source": "https://www.alibabacloud.com/help/en/model-studio/deepseek-v4-1-flash",
+    "updated": "2026-12-16",
+    "version": "2026-12-16",
+    "description": "DeepSeek's fast, low-cost reasoning model, served by Alibaba Cloud.",
+    "max_input": 836160,
+    "thinking_bound": 32768
   },
   {
     "id": "deepseek/deepseek-v4-pro",
-    "provider": "deepseek",
+    "provider": "alibaba",
     "native": "deepseek-v4-pro",
     "name": "DeepSeek V4 Pro",
-    "description": "DeepSeek's most capable reasoning model.",
+    "description": "DeepSeek's most capable reasoning model, served by Alibaba Cloud.",
     "context": 1000000,
-    "max_output": 384000,
+    "max_output": 131072,
     "capabilities": [
       "text",
+      "text_file",
       "reasoning"
     ],
     "tier": "paid",
     "enabled": true,
     "pricing": {
       "base": {
-        "input": "1.32",
-        "output": "3.96",
-        "cache_read": "0.044"
-      },
-      "off_peak": {
-        "input": "0.66",
-        "output": "1.98",
-        "cache_read": "0.022"
+        "input": "1.65",
+        "output": "3.301",
+        "cache_read": "0.138"
       }
     },
-    "source": "https://api-docs.deepseek.com/quick_start/pricing/",
-    "updated": "2026-12-12",
-    "version": "2026-12-12"
+    "source": "https://www.alibabacloud.com/help/en/model-studio/deepseek-v4-pro",
+    "updated": "2026-12-16",
+    "version": "2026-12-16",
+    "max_input": 836160,
+    "thinking_bound": 32768
   },
   {
     "id": "x-ai/grok-4.7",
@@ -1547,15 +1549,18 @@
     "capabilities": [
       "text",
       "image",
-      "reasoning"
+      "text_file",
+      "reasoning",
+      "search"
     ],
     "tier": "paid",
     "enabled": true,
     "pricing": {
       "base": {
-        "input": "0.15",
-        "output": "0.47",
-        "cache_read": "0.016"
+        "input": "0.113",
+        "output": "0.382",
+        "cache_read": "0.014",
+        "search": "0.000573411"
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
@@ -1580,13 +1585,16 @@
     "capabilities": [
       "text",
       "image",
-      "reasoning"
+      "text_file",
+      "reasoning",
+      "search"
     ],
     "pricing": {
       "base": {
         "input": "1.65",
         "output": "4.951",
-        "cache_read": "0.206"
+        "cache_read": "0.206",
+        "search": "0.000573411"
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
@@ -1608,13 +1616,16 @@
     "capabilities": [
       "text",
       "image",
-      "reasoning"
+      "text_file",
+      "reasoning",
+      "search"
     ],
     "pricing": {
       "base": {
         "input": "0.276",
         "output": "1.101",
-        "cache_read": "0.056"
+        "cache_read": "0.056",
+        "search": "0.000573411"
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-7-plus",
@@ -1636,13 +1647,16 @@
     "capabilities": [
       "text",
       "image",
-      "reasoning"
+      "text_file",
+      "reasoning",
+      "search"
     ],
     "pricing": {
       "base": {
         "input": "1.837",
         "output": "9.611",
-        "cache_read": "0.184"
+        "cache_read": "0.184",
+        "search": "0.000573411"
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3-1-pro",
@@ -1664,13 +1678,16 @@
     "capabilities": [
       "text",
       "image",
-      "reasoning"
+      "text_file",
+      "reasoning",
+      "search"
     ],
     "pricing": {
       "base": {
         "input": "2.827",
         "output": "14.133",
-        "cache_read": "0.283"
+        "cache_read": "0.283",
+        "search": "0.000573411"
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3",
@@ -1692,6 +1709,7 @@
     "capabilities": [
       "text",
       "image",
+      "text_file",
       "reasoning"
     ],
     "pricing": {

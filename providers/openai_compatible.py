@@ -21,6 +21,8 @@ def request_for(model, body, output, settings, searches=0, files=False):
     payload.pop("prompt_cache", None)
     if model.provider == "deepseek":
         payload["messages"] = [deepseek_message(message) for message in body["messages"]]
+    if model.provider == "alibaba":
+        payload["messages"] = [inline_text_files(message) for message in body["messages"]]
     payload.update({"model": model.native, spec.cap_field: output})
     if body["stream"] and spec.stream_usage:
         payload["stream_options"] = {"include_usage": True}
@@ -39,14 +41,14 @@ def alibaba_reasoning(model, payload, output):
 
     For Qwen 3.7+ and Kimi, max_completion_tokens caps the chain of thought plus the answer, so the answer
     budget plus the thinking bound is a hard ceiling. Qwen also takes thinking_budget, which ends thinking
-    early enough to leave the answer its room. Kimi has no thinking budget, so it thinks at "high" effort,
-    not its "max" default. GLM documents neither for GLM-5.4: its thinking bound is its whole output limit.
+    early enough to leave the answer its room. Kimi and DeepSeek have no thinking budget, so they think at
+    "high" effort (Kimi's default is "max"). GLM documents neither for GLM-5.4: its thinking bound is its whole output limit.
     """
     family = model.native.split("-", 1)[0]
     thinking = "reasoning" in model.capabilities and model.thinking_bound > 0
     if family == "glm":
         return
-    if family == "kimi":
+    if family in {"kimi", "deepseek"}:
         payload.pop("max_tokens", None)
         payload["max_completion_tokens"] = output + model.thinking_bound
         payload["reasoning_effort"] = "high"
@@ -82,6 +84,21 @@ def bound_input(model, payload):
             return None
         total += MESSAGE_TOKENS + len(json.dumps(message, ensure_ascii=False).encode("utf-8"))
     return min(total, model.max_input or model.context)
+
+
+def inline_text_files(message):
+    """A text file (TXT, Markdown, CSV, TSV) goes as its full text. Images stay inline; nothing is stored."""
+    if not isinstance(message["content"], list):
+        return message
+    parts = []
+    for part in message["content"]:
+        mime = part["file"]["file_data"][5:].split(";", 1)[0] if part["type"] == "file" and "file" in part else None
+        if attachments.kind(mime) == "text_file":
+            parts.append({"type": "text", "text": f"Attached file {part['file']['filename']}:\n\n"
+                                                  + attachments.text_of(part["file"]["file_data"])})
+        else:
+            parts.append(part)
+    return {**message, "content": parts}
 
 
 def deepseek_message(message):

@@ -147,13 +147,22 @@ def usage_from(response, model):
         total=count(raw.get("total_tokens")), writes=writes,
         missing_dimensions=cached is None or write is None or write != sum(writes.values())
         or response.get("service_tier") not in (None, "default") or images is None,
-        # Each web search tool call is billed; failed calls are not.
-        searches=sum(1 for item in response.get("output") or [] if mapping(item).get("type") == "web_search_call"
-                     and item.get("status") != "failed"),
+        searches=searches_from(response, model),
         # Code Interpreter is billed per container session.
         containers=len(containers(response)),
         **(dict(zip(("images", "image_text_input", "image_input", "image_output"), images)) if images else {}),
     )
+
+
+def searches_from(response, model):
+    if model.provider == "alibaba":
+        # Model Studio bills the searches its service completed, reported as tool_usage.web_search.num_requests.
+        reported = count(mapping(mapping(response.get("tool_usage")).get("web_search")).get("num_requests"))
+        if reported is not None:
+            return reported
+    # Each web search tool call is billed; failed calls are not.
+    return sum(1 for item in response.get("output") or [] if mapping(item).get("type") == "web_search_call"
+               and item.get("status") != "failed")
 
 
 def containers(response):

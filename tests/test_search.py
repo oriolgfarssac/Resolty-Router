@@ -16,7 +16,7 @@ ANSWER = "Rain is likely in Barcelona ☔ today."
 CITED_END = len("Rain is likely in Barcelona ☔")
 
 
-def run(settings, monkeypatch, model_id, provider_frames, budget="20", count=25):
+def run(settings, monkeypatch, model_id, provider_frames, budget="20", count=25, max_searches=None, sse_done=None):
     monkeypatch.setattr("main.utcnow", lambda: NOW)
     sent = []
 
@@ -30,9 +30,12 @@ def run(settings, monkeypatch, model_id, provider_frames, budget="20", count=25)
             return httpx.Response(200, json={"totalTokens": count})
         sent.append(wire)
         return httpx.Response(200, text="".join(map(frame, provider_frames)) + (
-            "data: [DONE]\n\n" if model_id.startswith(("deepseek/", "qwen/", "moonshotai/", "z-ai/")) else ""))
+            "data: [DONE]\n\n" if (sse_done if sse_done is not None else
+                                     model_id.startswith(("deepseek/", "qwen/", "moonshotai/", "z-ai/"))) else ""))
 
     headers = {**PAID, "X-Resolty-Budget-USD": budget}
+    if max_searches is not None:
+        headers["X-Resolty-Max-Searches"] = str(max_searches)
     body = {"model": model_id, "messages": [{"role": "user", "content": "Will it rain in Barcelona?"}],
             "stream": True, "max_tokens": 256}
     with client(settings, endpoint) as api:
@@ -150,29 +153,6 @@ def test_gemini_grounding_bills_queries_converts_byte_offsets_and_keeps_search_s
     assert research["search_suggestions"] == "<div class=\"chips\">Google Search</div>"
     # Tool-use prompt tokens are billed as input.
     assert receipt["native_tokens_prompt"] == 925
-
-
-def test_deepseek_flash_search_strips_provider_fields_and_has_no_search_fee(settings, monkeypatch):
-    sources = [{"url": "https://weather.example.org/barcelona", "title": "Barcelona forecast", "published_at": "2026-12-06"}]
-    provider_frames = [
-        {"id": "d", "model": "deepseek-flash", "choices": [{"index": 0, "delta": {
-            "server_tool_event": {"type": "call_started", "kind": "search"}}, "finish_reason": None}]},
-        {"id": "d", "model": "deepseek-flash", "choices": [{"index": 0, "delta": {"content": ANSWER}, "finish_reason": None}]},
-        {"id": "d", "model": "deepseek-flash", "choices": [{"index": 0, "delta": {
-            "server_tool_calls": [{"index": 0, "calls": [{"id": "c", "type": "deepseek_web_search", "kind": "search",
-                                                          "status": "completed", "sources": sources}]}],
-            "annotations": [{"type": "url_citation", "url": sources[0]["url"], "title": "Barcelona forecast",
-                             "start_index": 0, "end_index": CITED_END}]}, "finish_reason": "stop"}]},
-        {"id": "d", "model": "deepseek-flash", "choices": [], "usage": {
-            "prompt_tokens": 9000, "completion_tokens": 40, "total_tokens": 9040, "prompt_cache_hit_tokens": 0,
-            "prompt_cache_miss_tokens": 9000, "server_tool_use": {"tool_search": 1}}},
-    ]
-    quote, sent, frames, receipt = run(settings, monkeypatch, "deepseek/deepseek-v4.1-flash", provider_frames)
-    assert sent[0]["tools"] == [{"type": "deepseek_web_search"}] and "tool_choice" not in sent[0]
-    research = check_reply(frames, quote, receipt, 1, "0")
-    assert research["citations"][0]["published_date"] == "2026-12-06"
-    assert not any(key in choice["delta"] for part in frames for choice in part.get("choices", [])
-                   for key in ("server_tool_calls", "annotations", "server_tool_event"))
 
 
 def test_models_without_native_search_and_unaffordable_searches_stay_offline(settings, monkeypatch):
