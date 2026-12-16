@@ -60,6 +60,8 @@ def request_for(model, body, output, settings, searches=0, files=False, paused=N
         payload["tools"] = tools
     if system:
         payload["system"] = "\n\n".join(system)
+    if body.get("prompt_cache"):
+        cache_prefix(payload)
     if paused:
         # Resume a paused turn: the paused content goes back unchanged, in the same sandbox.
         payload["messages"].append({"role": "assistant", "content": paused["content"]})
@@ -74,7 +76,7 @@ async def count_input(client, url, headers, payload):
     # signed input bound still covers the billed prompt.
     try:
         response = await client.post(url + "/count_tokens", headers=headers,
-                                     json={key: payload[key] for key in COUNT_FIELDS if key in payload}, timeout=10)
+                                     json={key: uncached(payload[key]) for key in COUNT_FIELDS if key in payload}, timeout=10)
         if not response.is_success:
             error = await upstream_error(response)
             if error.code in {"provider_authentication_failed", "provider_model_access_denied",
@@ -89,6 +91,37 @@ async def count_input(client, url, headers, payload):
     raise GatewayError(503, "quote_unavailable", "The provider could not count the request tokens.")
 
 
+CACHE = {"type": "ephemeral"}
+
+
+def cache_prefix(payload):
+    """Mark the stable prefix for Anthropic's 5-minute cache: the system prompt and the history before the newest message.
+
+    The newest user message carries per-reply context, so the next reply's prefix ends just before it. Up to the
+    marked history the next reply reads the cache (0.025x to 0.1x input); only what is new is written (1.25x).
+    Prompts under the model's minimum (512 to 4,096 tokens) are simply not cached.
+    """
+    if isinstance(payload.get("system"), str):
+        payload["system"] = [{"type": "text", "text": payload["system"], "cache_control": CACHE}]
+    messages = payload["messages"]
+    if len(messages) >= 2:
+        message = messages[-2]
+        content = message["content"]
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [dict(part) for part in content]
+        if blocks and blocks[-1].get("type") in {"text", "image", "document"}:
+            blocks[-1]["cache_control"] = CACHE
+            messages[-2] = {**message, "content": blocks}
+
+
+def uncached(value):
+    """The same request without cache markers, which do not change the token count."""
+    if isinstance(value, list):
+        return [uncached(item) for item in value]
+    if isinstance(value, dict):
+        return {key: uncached(item) for key, item in value.items() if key != "cache_control"}
+    return value
+
+
 def usage_from(raw):
     ordinary = count(raw.get("input_tokens"))
     cached = count(raw.get("cache_read_input_tokens"))
@@ -98,7 +131,7 @@ def usage_from(raw):
         "cache_write_5m": count(detail.get("ephemeral_5m_input_tokens")) or 0,
         "cache_write_1h": count(detail.get("ephemeral_1h_input_tokens")) or 0,
     }
-    # This adapter never supplies cache_control. A nonzero write with an unknown TTL needs reconciliation.
+    # Only 5-minute writes are requested. A nonzero write with an unknown TTL needs reconciliation.
     return Usage(
         input=ordinary + (cached or 0) + write if ordinary is not None else None,
         output=count(raw.get("output_tokens")), cached=cached, writes=writes,

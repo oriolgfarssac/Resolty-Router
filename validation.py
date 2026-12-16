@@ -13,7 +13,7 @@ DOCUMENT = re.compile(r"^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n", "image_generation"}
+          "top_p", "usage", "stream_options", "n", "image_generation", "prompt_cache"}
 
 
 def invalid(message):
@@ -97,6 +97,11 @@ def validate(data):
         if data["image_generation"] is not True:
             raise invalid("image_generation must be true when sent.")
         body["image_generation"] = True
+    if "prompt_cache" in data:
+        # The App expects the conversation to continue soon: providers that cache on request keep the prefix.
+        if data["prompt_cache"] is not True:
+            raise invalid("prompt_cache must be true when sent.")
+        body["prompt_cache"] = True
     for key, maximum in (("temperature", 2), ("top_p", 1)):
         if key in data:
             value = data[key]

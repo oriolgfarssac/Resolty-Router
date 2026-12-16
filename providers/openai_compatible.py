@@ -17,6 +17,8 @@ def request_for(model, body, output, settings, searches=0, files=False):
     if model.provider == "alibaba":
         url = url.format(workspace=settings.dashscope_workspace)
     payload = dict(body)
+    # Compatible providers cache prefixes automatically; the flag is Resolty's, not theirs.
+    payload.pop("prompt_cache", None)
     if model.provider == "deepseek":
         payload["messages"] = [deepseek_message(message) for message in body["messages"]]
     payload.update({"model": model.native, spec.cap_field: output})

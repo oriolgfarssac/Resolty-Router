@@ -21,6 +21,7 @@ import attachments
 import generated_files
 import generated_images
 import memory
+import summary
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
@@ -916,6 +917,21 @@ def create_app(settings=None, *, transport=None, ledger=None):
         data = await body_from(request, 256_000, memory.FIELDS)
         result = await memory.extract(gateway.client, settings, model, data, utcnow)
         trace("memory_extracted", request.headers.get("Idempotency-Key"), changes=len(result["changes"]),
+              cost_usd=result["usage"]["cost_usd"])
+        return JSONResponse(result, headers=HEADERS)
+
+    @app.post("/v1/context/summarize", dependencies=[Depends(authorized)])
+    async def context_summarize(request: Request):
+        gateway = request.app.state.gateway
+        settings = gateway.settings
+        model = select_model(settings, summary.MODEL)
+        authorize_processor(request, settings, model)
+        unavailable = configuration_error(settings, model, utcnow())
+        if unavailable is not None:
+            raise unavailable
+        data = await body_from(request, 2_600_000, summary.FIELDS)
+        result = await summary.summarize(gateway.client, settings, model, data, utcnow)
+        trace("context_summarized", request.headers.get("Idempotency-Key"), complete=result["summary"] is not None,
               cost_usd=result["usage"]["cost_usd"])
         return JSONResponse(result, headers=HEADERS)
 
