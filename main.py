@@ -24,7 +24,7 @@ import memory
 import summary
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
-from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for
+from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for, settlement_rates
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import alibaba, anthropic, deepseek_files, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
@@ -450,7 +450,8 @@ class Inference:
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         usage = {**self.usage.openai(billing["cost"]), **billing}
         if self.searches or self.files or self.images:
-            rates = rates_for(self.model, self.started, self.usage.input, self.gateway.settings) or bound_rates(self.model)
+            rates = (settlement_rates(self.model, self.usage, self.started, utcnow(), self.gateway.settings)
+                     or bound_rates(self.model))
             search_fee = self.usage.searches * rates["search"]
             sandbox_fee = self.usage.containers * rates["container"]
             image_fee = image_cost(self.usage, rates)
@@ -477,8 +478,12 @@ class Inference:
         if (self.usage.input > self.record["quoted_input_tokens"]
                 or self.usage.output > self.output + self.model.thinking_bound
                 or self.usage.searches > self.searches):
-            LOG.error("Provider usage exceeded the quoted token limits for %s", self.record["id"])
-            return False
+            # The usage is still exact, so the reply settles at its computed cost when that fits the hold;
+            # the reservation ceiling check in metered_usage keeps anything above it pending.
+            trace("usage_beyond_quote", self.record["key"], generation_id=self.record["id"], provider=self.model.provider,
+                  input_tokens=self.usage.input, quoted_input_tokens=self.record["quoted_input_tokens"],
+                  output_tokens=self.usage.output, output_limit=self.output + self.model.thinking_bound,
+                  searches=self.usage.searches, quoted_searches=self.searches)
         return True
 
     async def nonstream(self):

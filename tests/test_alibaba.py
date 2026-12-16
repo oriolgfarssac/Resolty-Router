@@ -40,11 +40,17 @@ def test_qwen_runs_with_reasoning_and_settles_cached_and_reasoning_tokens(settin
     assert text == ANSWER
 
 
-def test_qwen_usage_beyond_the_quote_is_never_charged_blindly(settings, monkeypatch):
-    # More input than the byte bound allowed: the reply stays pending instead of settling an unquoted amount.
+def test_usage_beyond_the_quote_settles_exactly_within_the_hold_and_stays_pending_above_it(settings, monkeypatch):
+    # More input than the byte bound allowed, but the exact cost still fits the hold: charged, not left pending.
     usage = {"prompt_tokens": 50_000, "completion_tokens": 10, "total_tokens": 50_010, "prompt_tokens_details": {"cached_tokens": 0}}
+    quote, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
+    assert receipt["billing_status"] == "actual"
+    assert Decimal(receipt["total_cost"]) == (50_000 * Decimal("0.113") + 10 * Decimal("0.382")) / 1_000_000
+    assert Decimal(receipt["total_cost"]) <= Decimal(quote["max_cost_usd"])
+    # Above the hold, the reply is never charged more than was reserved.
+    usage = {"prompt_tokens": 500_000, "completion_tokens": 10, "total_tokens": 500_010, "prompt_tokens_details": {"cached_tokens": 0}}
     _, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
-    assert receipt["billing_status"] == "pending_reconciliation"
+    assert receipt["billing_status"] == "pending_reconciliation" and receipt["total_cost"] is None
 
 
 def test_qwen_catalog_entry_advertises_only_verified_capabilities(settings):
@@ -140,10 +146,12 @@ def test_search_uses_the_responses_api_with_native_tools_and_bills_completed_sea
     assert Decimal(receipt["total_cost"]) == expected + 2 * Decimal("0.000573411")
 
 
-def test_more_searches_than_quoted_are_reconciled_not_charged(settings, monkeypatch):
+def test_more_searches_than_quoted_are_charged_exactly_within_the_hold(settings, monkeypatch):
     model = settings.models[MODEL]
-    _, _, _, receipt = run(settings, monkeypatch, MODEL, responses_reply(model, 11), sse_done=False)
-    assert receipt["billing_status"] == "pending_reconciliation"
+    quote, _, _, receipt = run(settings, monkeypatch, MODEL, responses_reply(model, 11), sse_done=False)
+    assert quote["web_search"]["max_searches"] < 11
+    assert receipt["billing_status"] == "actual" and receipt["search_requests"] == 11
+    assert Decimal(receipt["search_cost_usd"]) == 11 * Decimal("0.000573411")
 
 
 def test_models_without_search_in_frankfurt_never_get_the_tools(settings):

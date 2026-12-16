@@ -726,11 +726,13 @@ def test_additional_catalog_models_stream_from_their_configured_providers(settin
         assert events(response)[-1]["usage"]["billing_status"] == "actual"
 
 
-@pytest.mark.parametrize(("input_tokens", "input_details"), [
-    (10, {"cached_tokens": 0, "cache_write_tokens": 0}),
-    (9, {"cached_tokens": 0}),
+@pytest.mark.parametrize(("input_tokens", "input_details", "status"), [
+    # One token over the count, within the hold: the exact usage settles.
+    (10, {"cached_tokens": 0, "cache_write_tokens": 0}, "actual"),
+    # A missing cache-write count: the cost is unknown and stays pending.
+    (9, {"cached_tokens": 0}, "pending_reconciliation"),
 ])
-def test_sol_incomplete_or_out_of_bounds_usage_stays_pending(settings, input_tokens, input_details):
+def test_sol_usage_beyond_the_count_settles_and_incomplete_usage_stays_pending(settings, input_tokens, input_details, status):
     def endpoint(request):
         if request.url.path == "/v1/responses/input_tokens":
             return httpx.Response(200, json={"input_tokens": 9})
@@ -747,8 +749,8 @@ def test_sol_incomplete_or_out_of_bounds_usage_stays_pending(settings, input_tok
         assert response.status_code == 200
         usage = response.json()["usage"]
         assert usage["prompt_tokens"] == input_tokens
-        assert usage["billing_status"] == "pending_reconciliation"
-        assert usage["cost"] is None
+        assert usage["billing_status"] == status
+        assert (usage["cost"] is None) == (status != "actual")
 
 
 def test_health_catalog_auth_validation_and_budget(settings):
@@ -1120,8 +1122,9 @@ def test_native_usage_normalization_and_price_rules(settings):
     assert price_usage(deepseek, Usage(10, 10), now, now, settings)[1] == Decimal("0.00001414")
     evening = now.replace(hour=15)
     assert price_usage(deepseek, Usage(10, 10), evening, evening, settings)[1] == Decimal("0.00000706")
-    # A reply that crosses the boundary has no single price and is reconciled, never guessed.
-    assert price_usage(deepseek, Usage(10, 10), now.replace(hour=13, minute=59), now.replace(hour=14), settings)[1] is None
+    # A reply that crosses the boundary is billed at the cheaper end's rates.
+    assert price_usage(deepseek, Usage(10, 10), now.replace(hour=13, minute=59), now.replace(hour=14), settings)[1] == Decimal("0.00000706")
+    assert price_usage(deepseek, Usage(10, 10), now.replace(hour=23, minute=59), now.replace(day=28, hour=0), settings)[1] == Decimal("0.00000706")
     xai = openai_compatible.usage_from({"usage": {**FINAL_USAGE, "cost_in_usd_ticks": 123}},
                                        "xai")
     assert xai.reported_cost == Decimal("0.0000000123")

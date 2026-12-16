@@ -152,26 +152,50 @@ def image_cost(usage, rates):
                 + usage.image_output * rates["image_output"] + usage.image_text_output * rates["image_text_output"]) / MILLION
 
 
+def cost_at(model, usage, rates):
+    ordinary = usage.input - (usage.cached or 0) - sum(usage.writes.values())
+    if (any(usage.writes.get(key) and not rates[key] for key in CACHE_WRITES)
+            or (model.tier == "paid" and usage.cached and "cache_read" not in model.pricing["base"])):
+        return None
+    with localcontext() as context:
+        context.prec = 60
+        tokens = ordinary * rates["input"] + usage.output * rates["output"]
+        tokens += (usage.cached or 0) * rates["cache_read"]
+        tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
+        if usage.image_only:
+            tokens = 0
+        calculated = tokens / MILLION + rates["request"] + usage.searches * rates["search"]
+        calculated += usage.containers * rates["container"]
+        return calculated + image_cost(usage, rates)
+
+
+def settlement_rates(model, usage, started, finished, settings):
+    """The rates a reply is billed at, or None when either end has no verified price.
+
+    A reply that crosses a price window (off-peak start, a tier change) is billed at whichever end's
+    rates cost the customer less, so a boundary never leaves an exactly measured reply unsettled.
+    """
+    if not usage.valid:
+        return None
+    rates = rates_for(model, started, usage.input, settings)
+    end_rates = rates_for(model, finished, usage.input, settings)
+    if rates is None or end_rates is None:
+        return None
+    if rates == end_rates:
+        return rates
+    costs = [(cost_at(model, usage, candidate), index) for index, candidate in enumerate((rates, end_rates))]
+    if any(cost is None for cost, _ in costs):
+        return None
+    return (rates, end_rates)[min(costs)[1]]
+
+
 def price_usage(model, usage, started, finished, settings):
     if not usage.valid:
         return None, None
-    rates = rates_for(model, started, usage.input, settings)
-    end_rates = rates_for(model, finished, usage.input, settings)
+    rates = settlement_rates(model, usage, started, finished, settings)
     calculated = None
-    if rates is not None and rates == end_rates and not usage.missing_dimensions:
-        ordinary = usage.input - (usage.cached or 0) - sum(usage.writes.values())
-        if (not any(usage.writes.get(key) and not rates[key] for key in CACHE_WRITES)
-                and not (model.tier == "paid" and usage.cached and "cache_read" not in model.pricing["base"])):
-            with localcontext() as context:
-                context.prec = 60
-                tokens = ordinary * rates["input"] + usage.output * rates["output"]
-                tokens += (usage.cached or 0) * rates["cache_read"]
-                tokens += sum(quantity * rates[key] for key, quantity in usage.writes.items())
-                if usage.image_only:
-                    tokens = 0
-                calculated = tokens / MILLION + rates["request"] + usage.searches * rates["search"]
-                calculated += usage.containers * rates["container"]
-                calculated += image_cost(usage, rates)
+    if rates is not None and not usage.missing_dimensions:
+        calculated = cost_at(model, usage, rates)
     if model.provider == "openrouter" and model.tier == "paid" and usage.reported_cost is None:
         return calculated, None
     cost = usage.reported_cost if usage.reported_cost is not None else calculated
