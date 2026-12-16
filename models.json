@@ -1542,14 +1542,15 @@
     "native": "qwen3.8-flash",
     "name": "Qwen 3.8 Flash",
     "context": 1000000,
-    "max_input": 991808,
+    "max_input": 983616,
     "max_output": 131072,
     "capabilities": [
       "text",
-      "image"
+      "image",
+      "reasoning"
     ],
     "tier": "paid",
-    "enabled": false,
+    "enabled": true,
     "pricing": {
       "base": {
         "input": "0.15",
@@ -1558,7 +1559,9 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
-    "updated": "2026-12-04",
-    "version": "2026-12-04"
+    "updated": "2026-12-16",
+    "version": "2026-12-16",
+    "thinking_bound": 32768,
+    "description": "Alibaba's fast multimodal reasoning model, served from Frankfurt with EU-only inference."
   }
 ]

@@ -701,7 +701,7 @@ def test_unsupported_or_external_attachments_fail_before_contacting_the_provider
 
 
 @pytest.mark.parametrize(("id", "host", "native"), [
-    ("qwen/qwen3.8-flash", "llm-example.us-east-1.maas.aliyuncs.com", "qwen3.8-flash"),
+    ("qwen/qwen3.8-flash", "llm-example.eu-central-1.maas.aliyuncs.com", "qwen3.8-flash"),
 ])
 def test_additional_catalog_models_stream_from_their_configured_providers(settings, id, host, native):
     def endpoint(request):
@@ -709,7 +709,8 @@ def test_additional_catalog_models_stream_from_their_configured_providers(settin
         body = json.loads(request.content)
         assert body["model"] == native and body["max_tokens"] == 64
         if id.startswith("qwen/"):
-            assert body["enable_thinking"] is False
+            # Reasoning is on with a budget equal to the thinking bound the quote reserves.
+            assert body["enable_thinking"] is True and body["thinking_budget"] == 32768
             assert body["stream_options"]["include_usage"] is True
         usage = {**FINAL_USAGE, "prompt_tokens_details": {"cached_tokens": 0}}
         response = frame({"model": native, "choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})
@@ -1082,7 +1083,7 @@ def test_openrouter_pending_generation_reconciles(settings, lookup):
     ("google", "generativelanguage.googleapis.com", "maxOutputTokens"),
     ("deepseek", "api.deepseek.com", "max_tokens"),
     ("xai", "api.x.ai", "max_tokens"),
-    ("alibaba", "llm-example.us-east-1.maas.aliyuncs.com", "max_tokens"),
+    ("alibaba", "llm-example.eu-central-1.maas.aliyuncs.com", "max_tokens"),
 ])
 def test_provider_request_contracts(settings, provider, host, cap):
     model = next(model for model in settings.models.values() if model.provider == provider)
@@ -1316,7 +1317,7 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
     hosts = {"openai": "api.openai.com", "anthropic": "api.anthropic.com",
              "google": "generativelanguage.googleapis.com",
              "deepseek": "api.deepseek.com", "xai": "api.x.ai",
-             "alibaba": "llm-example.us-east-1.maas.aliyuncs.com"}
+             "alibaba": "llm-example.eu-central-1.maas.aliyuncs.com"}
     messages = [{"role": "system", "content": "Use euros."}, {"role": "user", "content": "Remember the plan."},
                 {"role": "assistant", "content": "Previous answer."}, {"role": "user", "content": "Continue."}]
     provider_calls = []

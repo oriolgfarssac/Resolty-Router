@@ -30,7 +30,7 @@ def run(settings, monkeypatch, model_id, provider_frames, budget="20", count=25)
             return httpx.Response(200, json={"totalTokens": count})
         sent.append(wire)
         return httpx.Response(200, text="".join(map(frame, provider_frames)) + (
-            "data: [DONE]\n\n" if model_id.startswith("deepseek/") else ""))
+            "data: [DONE]\n\n" if model_id.startswith(("deepseek/", "qwen/")) else ""))
 
     headers = {**PAID, "X-Resolty-Budget-USD": budget}
     body = {"model": model_id, "messages": [{"role": "user", "content": "Will it rain in Barcelona?"}],

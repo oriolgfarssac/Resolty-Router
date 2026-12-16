@@ -30,7 +30,12 @@ def request_for(model, body, output, settings, searches=0, files=False):
     if model.provider == "xai":
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
-        payload["enable_thinking"] = False
+        # Qwen's reasoning is billed as output and is not limited by max_tokens, so its budget is the model's
+        # thinking bound, which the quote and the settlement check both include.
+        thinking = "reasoning" in model.capabilities and model.thinking_bound > 0
+        payload["enable_thinking"] = thinking
+        if thinking:
+            payload["thinking_budget"] = model.thinking_bound
     return url, headers, payload
 
 
@@ -40,14 +45,14 @@ MESSAGE_TOKENS = 16
 
 
 def bound_input(model, payload):
-    """A strict upper bound on DeepSeek's prompt tokens for a text-only request, or None.
+    """A strict upper bound on DeepSeek's or Qwen's prompt tokens for a text-only request, or None.
 
-    DeepSeek has no token-counting endpoint. Its byte-level BPE tokenizer never makes more tokens than the text
+    Neither has a token-counting endpoint. Their byte-level BPE tokenizers never make more tokens than the text
     has UTF-8 bytes, so the serialized messages (keys and quotes included, which only adds margin) bound the
     prompt. Images and files have no byte bound, so those requests keep the whole-context reservation. The bound
     matters: usage above the quoted input leaves a reply unsettled.
     """
-    if model.provider != "deepseek":
+    if model.provider not in {"deepseek", "alibaba"}:
         return None
     total = TEMPLATE_TOKENS
     for message in payload.get("messages") or []:

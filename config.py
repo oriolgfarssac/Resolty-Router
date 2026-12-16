@@ -49,7 +49,9 @@ PROVIDERS = {
     "google": Provider("Google", "https://generativelanguage.googleapis.com/v1beta/models", "GEMINI_API_KEY", "google"),
     "deepseek": Provider("DeepSeek", "https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", stream_usage=True),
     "xai": Provider("xAI", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
-    "alibaba": Provider("Qwen", "https://{workspace}.us-east-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+    # A Frankfurt workspace created with the "European Union" deployment scope: inference stays in the EU.
+    # The scope belongs to the workspace, so DASHSCOPE_WORKSPACE_ID must name an EU-scope workspace.
+    "alibaba": Provider("Qwen", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
                         "DASHSCOPE_API_KEY", stream_usage=True),
 }
 
