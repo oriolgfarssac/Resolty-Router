@@ -119,7 +119,7 @@ class ProviderStatus:
         url = METADATA_URL.get(model.provider)
         if not url and model.provider != "deepseek":
             return
-        key = self.settings.keys[model.provider]
+        key = self.settings.key_for(model)
         headers = {"Authorization": f"Bearer {key}"}
         if model.provider == "anthropic":
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
@@ -155,7 +155,7 @@ class ProviderStatus:
                 await asyncio.gather(*(self.probe_model(model, now) for model in self.settings.models.values()))
         return {model.id: {
             "provider": model.provider, "native_model": model.native,
-            "credential_configured": bool(self.settings.keys[model.provider]),
+            "credential_configured": bool(self.settings.key_for(model)),
             **self.model_status(model, now),
         } for model in self.settings.models.values()}
 

@@ -13,7 +13,7 @@ PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # model also writes text, at `image_text_output`; OpenAI's image tool writes none.
 IMAGE_PRICE_FIELDS = ("image_text_input", "image_input", "image_output")
 MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "deepseek",
-                "x-ai": "xai", "qwen": "alibaba"}
+                "x-ai": "xai", "qwen": "alibaba", "moonshotai": "alibaba", "z-ai": "alibaba"}
 UNAVAILABLE_MODELS = {
     "openai/gpt-oss-20b": "No approved direct provider route is configured.",
     "deepseek/deepseek-v4-flash": "No approved direct provider route is configured.",
@@ -49,9 +49,10 @@ PROVIDERS = {
     "google": Provider("Google", "https://generativelanguage.googleapis.com/v1beta/models", "GEMINI_API_KEY", "google"),
     "deepseek": Provider("DeepSeek", "https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", stream_usage=True),
     "xai": Provider("xAI", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
-    # A Frankfurt workspace created with the "European Union" deployment scope: inference stays in the EU.
-    # The scope belongs to the workspace, so DASHSCOPE_WORKSPACE_ID must name an EU-scope workspace.
-    "alibaba": Provider("Qwen", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
+    # Frankfurt workspaces. The deployment scope belongs to the workspace: DASHSCOPE_WORKSPACE_ID names one with the
+    # "European Union" scope (inference stays in the EU); models marked "scope": "global" use
+    # DASHSCOPE_GLOBAL_WORKSPACE_ID and DASHSCOPE_GLOBAL_API_KEY instead, whose inference may run outside the EU.
+    "alibaba": Provider("Alibaba Cloud", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
                         "DASHSCOPE_API_KEY", stream_usage=True),
 }
 
@@ -86,6 +87,8 @@ class Model:
     daily: int | None = None
     max_input: int | None = None
     thinking_bound: int = 0
+    # Alibaba deployment scope: "eu" (default) or "global".
+    scope: str = "eu"
     retires_at: str | None = None
     creator: str | None = None
     description: str = ""
@@ -175,7 +178,8 @@ def load_models(path):
             raise ValueError(f"Invalid model registry entry {model.id}")
         if (not 0 < model.max_output <= model.context or model.tier not in {"free", "paid"}
                 or (model.max_input is not None and not 0 < model.max_input <= model.context)
-                or model.thinking_bound < 0):
+                or model.thinking_bound < 0 or model.scope not in {"eu", "global"}
+                or (model.scope == "global" and model.provider != "alibaba")):
             raise ValueError(f"Invalid limits or tier for {model.id}")
         if not re.fullmatch(r"[@a-zA-Z0-9_./:-]+", model.native) or model.native.startswith("/") or ".." in model.native:
             raise ValueError(f"Invalid native model ID for {model.id}")
@@ -224,6 +228,8 @@ class Settings:
             raise ValueError("Production requires a strong gateway signing key")
         self.keys = {name: os.getenv(provider.key_env) for name, provider in PROVIDERS.items()}
         self.dashscope_workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")
+        self.dashscope_global_workspace = os.getenv("DASHSCOPE_GLOBAL_WORKSPACE_ID", "")
+        self.dashscope_global_key = os.getenv("DASHSCOPE_GLOBAL_API_KEY")
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
         self.disabled_models = set(env_json("GATEWAY_DISABLE_MODELS", "[]"))
@@ -252,6 +258,14 @@ class Settings:
         if self.rpm < 1 or not 0 < self.timeout <= 900 or self.max_body_bytes < 1024:
             raise ValueError("Invalid gateway limits")
 
+    def key_for(self, model):
+        if model.provider == "alibaba" and model.scope == "global":
+            return self.dashscope_global_key
+        return self.keys[model.provider]
+
+    def workspace_for(self, model):
+        return self.dashscope_global_workspace if model.scope == "global" else self.dashscope_workspace
+
     def usable(self, model, now):
         return self.configuration_status(model, now) == "configured"
 
@@ -262,9 +276,9 @@ class Settings:
             return "model_deprecated"
         if model.id in self.disabled_models or not (model.enabled or model.id in self.enabled_models):
             return "model_disabled"
-        if not model.pricing or not self.keys[model.provider]:
-            return "credential_missing" if not self.keys[model.provider] else "pricing_unavailable"
-        if model.provider == "alibaba" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", self.dashscope_workspace):
+        if not model.pricing or not self.key_for(model):
+            return "credential_missing" if not self.key_for(model) else "pricing_unavailable"
+        if model.provider == "alibaba" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", self.workspace_for(model)):
             return "configuration_incomplete"
         if model.tier != "paid" or model.provider in self.free_plan_providers:
             return "model_disabled"

@@ -12,10 +12,10 @@ ERROR_FINISH = {"error", "insufficient_system_resource", "aborted"}
 
 def request_for(model, body, output, settings, searches=0, files=False):
     spec = PROVIDERS[model.provider]
-    headers = {"Authorization": f"Bearer {settings.keys[model.provider]}"}
+    headers = {"Authorization": f"Bearer {settings.key_for(model)}"}
     url = spec.url
     if model.provider == "alibaba":
-        url = url.format(workspace=settings.dashscope_workspace)
+        url = url.format(workspace=settings.workspace_for(model))
     payload = dict(body)
     # Compatible providers cache prefixes automatically; the flag is Resolty's, not theirs.
     payload.pop("prompt_cache", None)
@@ -30,13 +30,32 @@ def request_for(model, body, output, settings, searches=0, files=False):
     if model.provider == "xai":
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
-        # Qwen's reasoning is billed as output and is not limited by max_tokens, so its budget is the model's
-        # thinking bound, which the quote and the settlement check both include.
-        thinking = "reasoning" in model.capabilities and model.thinking_bound > 0
-        payload["enable_thinking"] = thinking
-        if thinking:
-            payload["thinking_budget"] = model.thinking_bound
+        alibaba_reasoning(model, payload, output)
     return url, headers, payload
+
+
+def alibaba_reasoning(model, payload, output):
+    """Bound Model Studio's reasoning, which is billed as output, to the thinking bound the quote reserves.
+
+    For Qwen 3.7+ and Kimi, max_completion_tokens caps the chain of thought plus the answer, so the answer
+    budget plus the thinking bound is a hard ceiling. Qwen also takes thinking_budget, which ends thinking
+    early enough to leave the answer its room. Kimi has no thinking budget, so it thinks at "high" effort,
+    not its "max" default. GLM documents neither for GLM-5.4: its thinking bound is its whole output limit.
+    """
+    family = model.native.split("-", 1)[0]
+    thinking = "reasoning" in model.capabilities and model.thinking_bound > 0
+    if family == "glm":
+        return
+    if family == "kimi":
+        payload.pop("max_tokens", None)
+        payload["max_completion_tokens"] = output + model.thinking_bound
+        payload["reasoning_effort"] = "high"
+        return
+    payload["enable_thinking"] = thinking
+    if thinking:
+        payload.pop("max_tokens", None)
+        payload["max_completion_tokens"] = output + model.thinking_bound
+        payload["thinking_budget"] = model.thinking_bound
 
 
 # DeepSeek's chat template adds a few special tokens around the conversation and each message.

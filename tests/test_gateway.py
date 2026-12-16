@@ -42,6 +42,8 @@ def settings(monkeypatch):
     active.keys = {name: f"{name}-server-key" for name in PROVIDERS}
     active.cloudflare_account = "a" * 32
     active.dashscope_workspace = "llm-example"
+    active.dashscope_global_workspace = "llm-global"
+    active.dashscope_global_key = "alibaba-global-server-key"
     active.catalog_probe_seconds = 0
     # The xAI and Qwen integrations stay tested even though they are disabled in the shipped registry.
     active.enabled_models = {"x-ai/grok-4.7", "qwen/qwen3.8-flash"}
@@ -707,9 +709,9 @@ def test_additional_catalog_models_stream_from_their_configured_providers(settin
     def endpoint(request):
         assert request.url.host == host
         body = json.loads(request.content)
-        assert body["model"] == native and body["max_tokens"] == 64
         if id.startswith("qwen/"):
-            # Reasoning is on with a budget equal to the thinking bound the quote reserves.
+            # Reasoning is on with a budget equal to the thinking bound the quote reserves, and capped with it.
+            assert body["model"] == native and body["max_completion_tokens"] == 64 + 32768 and "max_tokens" not in body
             assert body["enable_thinking"] is True and body["thinking_budget"] == 32768
             assert body["stream_options"]["include_usage"] is True
         usage = {**FINAL_USAGE, "prompt_tokens_details": {"cached_tokens": 0}}
@@ -1083,7 +1085,7 @@ def test_openrouter_pending_generation_reconciles(settings, lookup):
     ("google", "generativelanguage.googleapis.com", "maxOutputTokens"),
     ("deepseek", "api.deepseek.com", "max_tokens"),
     ("xai", "api.x.ai", "max_tokens"),
-    ("alibaba", "llm-example.eu-central-1.maas.aliyuncs.com", "max_tokens"),
+    ("alibaba", "llm-example.eu-central-1.maas.aliyuncs.com", "max_completion_tokens"),
 ])
 def test_provider_request_contracts(settings, provider, host, cap):
     model = next(model for model in settings.models.values() if model.provider == provider)
@@ -1091,7 +1093,8 @@ def test_provider_request_contracts(settings, provider, host, cap):
     adapter = ADAPTERS[PROVIDERS[provider].adapter]
     url, headers, payload = adapter.request_for(model, {"messages": messages, "stream": True}, 17, settings)
     assert httpx.URL(url).host == host
-    assert (payload.get("generationConfig") or payload)[cap] == 17
+    # Model Studio's cap covers reasoning plus the answer, so it adds the reserved thinking bound.
+    assert (payload.get("generationConfig") or payload)[cap] == 17 + (model.thinking_bound if provider == "alibaba" else 0)
     assert any(f"{provider}-server-key" in value for value in headers.values())
     if provider == "anthropic":
         assert payload["system"] == "instructions" and payload["messages"] == PAYLOAD["messages"]
@@ -1322,6 +1325,9 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
                 {"role": "assistant", "content": "Previous answer."}, {"role": "user", "content": "Continue."}]
     provider_calls = []
 
+    if model.scope == "global":
+        hosts["alibaba"] = "llm-global.eu-central-1.maas.aliyuncs.com"
+
     def endpoint(request):
         assert request.url.host == hosts[model.provider]
         wire = json.loads(request.content)
@@ -1378,7 +1384,11 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
                        "candidates": [{"content": {"parts": [{"text": "answer"}]}, "finishReason": "STOP"}],
                        "usageMetadata": {"promptTokenCount": 25, "candidatesTokenCount": 3, "totalTokenCount": 28}}]
         else:
-            assert wire["model"] == model.native and wire[PROVIDERS[model.provider].cap_field] == 256
+            # Model Studio caps reasoning plus answer, except GLM, which documents no reasoning cap.
+            capped = model.provider == "alibaba" and not model.native.startswith("glm")
+            assert wire["model"] == model.native
+            assert wire["max_completion_tokens" if capped else PROVIDERS[model.provider].cap_field] == (
+                256 + model.thinking_bound if capped else 256)
             frames = [
                 {"id": "native", "model": model.native, "choices": [{"delta": {"content": "answer"}, "finish_reason": "stop"}]},
                 {"id": "native", "model": model.native, "choices": [], "usage": {
