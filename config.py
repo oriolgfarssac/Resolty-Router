@@ -85,6 +85,8 @@ class Model:
     daily: int | None = None
     max_input: int | None = None
     thinking_bound: int = 0
+    # Alibaba thinking depth ("low", "medium", "high"): fast models think less before they answer.
+    reasoning_effort: str | None = None
     retires_at: str | None = None
     creator: str | None = None
     description: str = ""
@@ -174,7 +176,7 @@ def load_models(path):
             raise ValueError(f"Invalid model registry entry {model.id}")
         if (not 0 < model.max_output <= model.context or model.tier not in {"free", "paid"}
                 or (model.max_input is not None and not 0 < model.max_input <= model.context)
-                or model.thinking_bound < 0):
+                or model.thinking_bound < 0 or model.reasoning_effort not in {None, "low", "medium", "high"}):
             raise ValueError(f"Invalid limits or tier for {model.id}")
         if not re.fullmatch(r"[@a-zA-Z0-9_./:-]+", model.native) or model.native.startswith("/") or ".." in model.native:
             raise ValueError(f"Invalid native model ID for {model.id}")

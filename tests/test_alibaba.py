@@ -29,9 +29,9 @@ def test_qwen_runs_with_reasoning_and_settles_cached_and_reasoning_tokens(settin
     # A short text prompt reserves its byte bound, plus the output and the whole reasoning budget.
     tokens = int(quote["quote"].split(".")[1])
     assert quote["input_token_basis"] == "byte_bound" and tokens < 1_000
-    assert Decimal(quote["max_cost_usd"]) >= (tokens * Decimal("0.113") + (256 + 32_768) * Decimal("0.382")) / 1_000_000
-    assert sent[0]["model"] == "qwen3.8-flash" and sent[0]["enable_thinking"] is True and sent[0]["thinking_budget"] == 32_768
-    assert sent[0]["max_completion_tokens"] == 256 + 32_768 and "max_tokens" not in sent[0]
+    assert Decimal(quote["max_cost_usd"]) >= (tokens * Decimal("0.113") + (256 + 4_096) * Decimal("0.382")) / 1_000_000
+    assert sent[0]["model"] == "qwen3.8-flash" and sent[0]["enable_thinking"] is True and sent[0]["thinking_budget"] == 4_096
+    assert sent[0]["max_completion_tokens"] == 256 + 4_096 and "max_tokens" not in sent[0]
     assert "tools" not in sent[0] and "enable_search" not in sent[0]
     # Global scope: 80 uncached at $0.113, 20 cached at $0.014 and 500 output (reasoning included) at $0.382 per 1M.
     assert receipt["billing_status"] == "actual", receipt
@@ -42,10 +42,10 @@ def test_qwen_runs_with_reasoning_and_settles_cached_and_reasoning_tokens(settin
 
 def test_usage_beyond_the_quote_settles_exactly_within_the_hold_and_stays_pending_above_it(settings, monkeypatch):
     # More input than the byte bound allowed, but the exact cost still fits the hold: charged, not left pending.
-    usage = {"prompt_tokens": 50_000, "completion_tokens": 10, "total_tokens": 50_010, "prompt_tokens_details": {"cached_tokens": 0}}
+    usage = {"prompt_tokens": 10_000, "completion_tokens": 10, "total_tokens": 10_010, "prompt_tokens_details": {"cached_tokens": 0}}
     quote, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
     assert receipt["billing_status"] == "actual"
-    assert Decimal(receipt["total_cost"]) == (50_000 * Decimal("0.113") + 10 * Decimal("0.382")) / 1_000_000
+    assert Decimal(receipt["total_cost"]) == (10_000 * Decimal("0.113") + 10 * Decimal("0.382")) / 1_000_000
     assert Decimal(receipt["total_cost"]) <= Decimal(quote["max_cost_usd"])
     # Above the hold, the reply is never charged more than was reserved.
     usage = {"prompt_tokens": 500_000, "completion_tokens": 10, "total_tokens": 500_010, "prompt_tokens_details": {"cached_tokens": 0}}
@@ -131,7 +131,7 @@ def test_search_uses_the_responses_api_with_native_tools_and_bills_completed_sea
     assert body["input"][0] == {"role": "user", "content": "Will it rain in Barcelona?"}
     if model_id.startswith("deepseek/"):
         # The dated snapshot serves Responses in Frankfurt.
-        assert body["model"] == "deepseek-v4.1-flash-1214" and body["reasoning"] == {"effort": "high"}
+        assert body["model"] == "deepseek-v4.1-flash-1214" and body["reasoning"] == {"effort": "low"}
     searches = quote["web_search"]["max_searches"]
     assert searches >= 2
     research = frames[-1]["research"]
@@ -174,3 +174,14 @@ def test_text_files_reach_every_alibaba_model_as_their_full_text(settings):
         assert text.startswith("Attached file data.csv:") and text.endswith("4999,9998")
     _, _, payload = alibaba.request_for(settings.models[MODEL], {"messages": [message], "stream": True}, 10, settings, 3)
     assert payload["input"][0]["content"][1]["type"] == "input_text" and "4999,9998" in payload["input"][0]["content"][1]["text"]
+
+
+def test_flash_models_think_briefly_and_the_others_fully(settings):
+    def sent(model_id):
+        return openai_compatible.request_for(settings.models[model_id], {"messages": [], "stream": True}, 100, settings)[2]
+    flash = sent("deepseek/deepseek-v4.1-flash")
+    assert flash["reasoning_effort"] == "low" and flash["max_completion_tokens"] == 100 + 16_384
+    assert sent("deepseek/deepseek-v4-pro")["reasoning_effort"] == "high"
+    qwen = sent(MODEL)
+    assert qwen["thinking_budget"] == 4_096 and "reasoning_effort" not in qwen
+    assert sent("qwen/qwen3.8-max")["thinking_budget"] == 32_768

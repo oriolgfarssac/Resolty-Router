@@ -11,16 +11,10 @@ from providers import openai_compatible, openai_responses
 
 bound_input = openai_compatible.bound_input
 
-# Thinking depth for search replies. The Responses API has no documented thinking budget, so the depth
-# keeps reasoning within the reserved thinking bound (Qwen 3.8 "medium" is a 16,384-token budget).
-EFFORT = {"qwen3.8": "medium", "kimi": "high", "deepseek": "high"}
-
-
 def effort(model):
-    for prefix, value in EFFORT.items():
-        if model.native.startswith(prefix):
-            return value
-    return None
+    """Thinking depth for search replies. The Responses API has no documented thinking budget, so the depth
+    keeps reasoning within the reserved thinking bound (Qwen 3.8: "low" is 4,096 tokens, "medium" 16,384)."""
+    return model.reasoning_effort
 
 
 def input_part(part):

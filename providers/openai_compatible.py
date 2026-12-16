@@ -42,7 +42,7 @@ def alibaba_reasoning(model, payload, output):
     For Qwen 3.7+ and Kimi, max_completion_tokens caps the chain of thought plus the answer, so the answer
     budget plus the thinking bound is a hard ceiling. Qwen also takes thinking_budget, which ends thinking
     early enough to leave the answer its room. Kimi and DeepSeek have no thinking budget, so they think at
-    "high" effort (Kimi's default is "max"). GLM documents neither for GLM-5.4: its thinking bound is its whole output limit.
+    the model's reasoning_effort ("high" unless set; Kimi's own default is "max"). GLM documents neither for GLM-5.4: its thinking bound is its whole output limit.
     """
     family = model.native.split("-", 1)[0]
     thinking = "reasoning" in model.capabilities and model.thinking_bound > 0
@@ -51,7 +51,7 @@ def alibaba_reasoning(model, payload, output):
     if family in {"kimi", "deepseek"}:
         payload.pop("max_tokens", None)
         payload["max_completion_tokens"] = output + model.thinking_bound
-        payload["reasoning_effort"] = "high"
+        payload["reasoning_effort"] = model.reasoning_effort or "high"
         return
     payload["enable_thinking"] = thinking
     if thinking:

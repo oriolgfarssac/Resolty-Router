@@ -706,9 +706,9 @@ def test_additional_catalog_models_stream_from_their_configured_providers(settin
         assert request.url.host == host
         body = json.loads(request.content)
         if id.startswith("qwen/"):
-            # Reasoning is on with a budget equal to the thinking bound the quote reserves, and capped with it.
-            assert body["model"] == native and body["max_completion_tokens"] == 64 + 32768 and "max_tokens" not in body
-            assert body["enable_thinking"] is True and body["thinking_budget"] == 32768
+            # Qwen 3.8 Flash thinks briefly (4,096 tokens), the bound the quote reserves, and is capped with it.
+            assert body["model"] == native and body["max_completion_tokens"] == 64 + 4096 and "max_tokens" not in body
+            assert body["enable_thinking"] is True and body["thinking_budget"] == 4096
             assert body["stream_options"]["include_usage"] is True
         usage = {**FINAL_USAGE, "prompt_tokens_details": {"cached_tokens": 0}}
         response = frame({"model": native, "choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]})

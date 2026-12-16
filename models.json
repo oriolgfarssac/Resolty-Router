@@ -1476,7 +1476,8 @@
     "version": "2026-12-16",
     "description": "DeepSeek's fast, low-cost reasoning model, served by Alibaba Cloud.",
     "max_input": 836160,
-    "thinking_bound": 32768
+    "thinking_bound": 16384,
+    "reasoning_effort": "low"
   },
   {
     "id": "deepseek/deepseek-v4-pro",
@@ -1504,7 +1505,8 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "max_input": 836160,
-    "thinking_bound": 32768
+    "thinking_bound": 32768,
+    "reasoning_effort": "high"
   },
   {
     "id": "x-ai/grok-4.7",
@@ -1566,8 +1568,9 @@
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
     "updated": "2026-12-16",
     "version": "2026-12-16",
-    "thinking_bound": 32768,
-    "description": "Alibaba's fast multimodal reasoning model."
+    "thinking_bound": 4096,
+    "description": "Alibaba's fast multimodal reasoning model.",
+    "reasoning_effort": "low"
   },
   {
     "tier": "paid",
@@ -1598,7 +1601,8 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
-    "description": "Alibaba's most capable Qwen model with reasoning and images."
+    "description": "Alibaba's most capable Qwen model with reasoning and images.",
+    "reasoning_effort": "medium"
   },
   {
     "tier": "paid",
@@ -1660,7 +1664,8 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3-1-pro",
-    "description": "Moonshot AI's flagship reasoning model with images, served by Alibaba Cloud."
+    "description": "Moonshot AI's flagship reasoning model with images, served by Alibaba Cloud.",
+    "reasoning_effort": "high"
   },
   {
     "tier": "paid",
@@ -1691,7 +1696,8 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3",
-    "description": "Moonshot AI's large reasoning model with images, served by Alibaba Cloud."
+    "description": "Moonshot AI's large reasoning model with images, served by Alibaba Cloud.",
+    "reasoning_effort": "high"
   },
   {
     "tier": "paid",
