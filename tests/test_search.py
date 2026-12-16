@@ -258,3 +258,29 @@ def test_an_invalid_search_limit_is_refused(settings, limit):
     with client(settings, lambda request: httpx.Response(200, json={"input_tokens": 25})) as api:
         response = api.post("/v1/chat/quote", json=body, headers={**PAID, "X-Resolty-Max-Searches": limit})
     assert response.status_code == 400
+
+
+def test_deepseek_text_prompts_reserve_their_byte_bound_not_the_whole_context(settings, monkeypatch):
+    from providers import openai_compatible
+
+    plain = [{"id": "d", "model": "deepseek-v4-pro", "choices": [{"index": 0, "delta": {"content": ANSWER},
+                                                                "finish_reason": "stop"}]},
+             {"id": "d", "model": "deepseek-v4-pro", "choices": [], "usage": {
+                 "prompt_tokens": 25, "completion_tokens": 40, "total_tokens": 65, "prompt_cache_hit_tokens": 0,
+                 "prompt_cache_miss_tokens": 25}}]
+    quote, sent, frames, receipt = run(settings, monkeypatch, "deepseek/deepseek-v4-pro", plain)
+    tokens = int(quote["quote"].split(".")[1])
+    # A one-line question reserves a few hundred tokens, where the whole 1M-token context cost about $1.32.
+    assert tokens < 1_000 and Decimal(quote["max_cost_usd"]) < Decimal("0.2") and quote["input_token_basis"] == "byte_bound"
+    assert tokens >= len(json.dumps(sent[0]["messages"][0], ensure_ascii=False).encode())
+    # The dispatch re-derives the same bound, and the reply settles exactly.
+    assert receipt["billing_status"] == "actual" and Decimal(receipt["total_cost"]) <= Decimal(quote["max_cost_usd"])
+
+    model = settings.models["deepseek/deepseek-v4-pro"]
+    text = "¿Qué tiempo hace? 天气" * 50
+    bound = openai_compatible.bound_input(model, {"messages": [{"role": "user", "content": text}]})
+    assert bound >= len(text.encode()) + openai_compatible.TEMPLATE_TOKENS
+    image = {"messages": [{"role": "user", "content": [{"type": "text", "text": "What is this?"},
+                                                       {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]}]}
+    assert openai_compatible.bound_input(model, image) is None
+    assert openai_compatible.bound_input(settings.models["anthropic/claude-haiku-5.5"], image) is None

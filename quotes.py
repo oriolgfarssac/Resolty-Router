@@ -39,6 +39,13 @@ def output_limit(model, body, requested, counted):
     return requested
 
 
+def uncounted_tokens(adapter, model, payload):
+    """Without a provider count: the adapter's strict upper bound for this payload, or the whole context."""
+    bound = getattr(adapter, "bound_input", None)
+    estimate = bound(model, payload) if bound else None
+    return estimate if estimate is not None else model.max_input or model.context
+
+
 def quoted_price(model, tokens, output, now, settings, counted, searches=0, files=False, images=0, input_images=0):
     """Return the reservation ceiling, its pricing revision, and the most input the provider may bill."""
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
@@ -96,7 +103,7 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     if counter and on_provider_count:
         on_provider_count(quote_id)
     # Count the prompt without search tools; their overhead is part of the search input bound.
-    tokens = await counter(client, url, headers, payload) if counter else model.max_input or model.context
+    tokens = await counter(client, url, headers, payload) if counter else uncounted_tokens(adapter, model, payload)
     now = clock()
     counted = counter is not None
     # The model decides whether to create files or search. The caller's budget alone limits both:
@@ -131,7 +138,7 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
         "quote_id": quote_id, "payload_fingerprint": fingerprint,
         "model": model.id, "currency": "USD", "max_cost_usd": format(ceiling, "f"),
         "pricing_version": model.version, "max_output_tokens": output, "input_tokens": tokens,
-        "input_token_basis": "provider_count" if counter else "context_limit",
+        "input_token_basis": "provider_count" if counter else "context_limit" if tokens == (model.max_input or model.context) else "byte_bound",
         "web_search": {"max_searches": searches, "input_token_bound": billed} if searches else None,
         "file_creation": files,
         "image_generation": {"max_images": images} if images else None,
@@ -195,14 +202,14 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
     if expires <= now.timestamp():
         raise GatewayError(409, "quote_expired", "The authorization quote has expired.")
     counted = hasattr(adapter, "count_input")
-    if not counted and tokens != (model.max_input or model.context):
-        raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     wants_images = body.get("image_generation") is True
     if (searches > search.MAX_SEARCHES or (searches and not search.supported(model))
             or (files and not generated_files.supported(model)) or images > generated_images.MAX_IMAGES
             or wants_images != bool(images) or (images and (searches or files or not generated_images.supported(model)))):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     output = output_limit(model, body, requested, counted)
+    if not counted and tokens != uncounted_tokens(adapter, model, adapter.request_for(model, body, output, settings)[2]):
+        raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     ceiling, revision, billed = quoted_price(model, tokens, output, now, settings, counted, searches, files, images,
                                              generated_images.input_images(body) if images else 0)
     if match[6][:32] != revision:
