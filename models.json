@@ -1562,7 +1562,7 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "thinking_bound": 32768,
-    "description": "Alibaba's fast multimodal reasoning model, served from Frankfurt with EU-only inference."
+    "description": "Alibaba's fast multimodal reasoning model."
   },
   {
     "tier": "paid",
@@ -1570,7 +1570,6 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
-    "scope": "global",
     "id": "qwen/qwen3.8-max",
     "native": "qwen3.8-max",
     "name": "Qwen 3.8 Max",
@@ -1591,7 +1590,7 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
-    "description": "Alibaba's most capable Qwen model with reasoning and images, on Alibaba's global network."
+    "description": "Alibaba's most capable Qwen model with reasoning and images."
   },
   {
     "tier": "paid",
@@ -1599,7 +1598,6 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
-    "scope": "global",
     "id": "qwen/qwen3.7-plus",
     "native": "qwen3.7-plus",
     "name": "Qwen 3.7 Plus",
@@ -1620,7 +1618,7 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-7-plus",
-    "description": "Balanced Qwen model with reasoning and images, on Alibaba's global network. Inputs up to 256,000 tokens."
+    "description": "Balanced Qwen model with reasoning and images. Inputs up to 256,000 tokens."
   },
   {
     "tier": "paid",
@@ -1628,7 +1626,6 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
-    "scope": "global",
     "id": "moonshotai/kimi-k3.1-pro",
     "native": "kimi-k3.1-pro",
     "name": "Kimi K3.1 Pro",
@@ -1649,7 +1646,7 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3-1-pro",
-    "description": "Moonshot AI's flagship reasoning model with images, served by Alibaba Cloud on its global network."
+    "description": "Moonshot AI's flagship reasoning model with images, served by Alibaba Cloud."
   },
   {
     "tier": "paid",
@@ -1657,7 +1654,6 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
-    "scope": "global",
     "id": "moonshotai/kimi-k3",
     "native": "kimi-k3",
     "name": "Kimi K3",
@@ -1678,7 +1674,7 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3",
-    "description": "Moonshot AI's large reasoning model with images, served by Alibaba Cloud on its global network."
+    "description": "Moonshot AI's large reasoning model with images, served by Alibaba Cloud."
   },
   {
     "tier": "paid",
@@ -1686,7 +1682,6 @@
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
-    "scope": "global",
     "id": "z-ai/glm-5.4",
     "native": "glm-5.4",
     "name": "GLM-5.4",
@@ -1707,6 +1702,6 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/glm-5-4",
-    "description": "Z.ai's reasoning model with images, served by Alibaba Cloud on its global network."
+    "description": "Z.ai's reasoning model with images, served by Alibaba Cloud."
   }
 ]

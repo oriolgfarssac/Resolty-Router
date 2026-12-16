@@ -1,4 +1,4 @@
-"""Qwen through Alibaba Cloud Model Studio: Frankfurt, EU-only inference, exact settlement."""
+"""Alibaba Cloud Model Studio (Frankfurt, Global scope): exact settlement."""
 
 import json
 from datetime import datetime, timezone
@@ -7,7 +7,6 @@ from decimal import Decimal
 from providers import openai_compatible
 import pytest
 
-from config import Settings
 from test_gateway import AUTH, client, settings  # noqa: F401
 from test_search import ANSWER, run
 
@@ -21,7 +20,7 @@ def reply(usage):
             {"id": "q", "model": "qwen3.8-flash", "choices": [], "usage": usage}]
 
 
-def test_qwen_runs_in_the_eu_workspace_with_reasoning_and_settles_cached_and_reasoning_tokens(settings, monkeypatch):
+def test_qwen_runs_with_reasoning_and_settles_cached_and_reasoning_tokens(settings, monkeypatch):
     usage = {"prompt_tokens": 100, "completion_tokens": 500, "total_tokens": 600,
              "prompt_tokens_details": {"cached_tokens": 20}, "completion_tokens_details": {"reasoning_tokens": 300}}
     quote, sent, frames, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0)
@@ -66,9 +65,9 @@ GLOBAL = ["qwen/qwen3.8-max", "qwen/qwen3.7-plus", "moonshotai/kimi-k3.1-pro", "
 
 
 @pytest.mark.parametrize("model_id", GLOBAL)
-def test_global_scope_models_use_the_global_workspace_and_a_hard_reasoning_cap(settings, monkeypatch, model_id):
+def test_alibaba_models_settle_exactly_with_a_hard_reasoning_cap(settings, monkeypatch, model_id):
     model = settings.models[model_id]
-    assert model.scope == "global" and model.routing_allowed and settings.usable(model, datetime.now(timezone.utc))
+    assert model.routing_allowed and settings.usable(model, datetime.now(timezone.utc))
     usage = {"prompt_tokens": 100, "completion_tokens": 500, "total_tokens": 600,
              "prompt_tokens_details": {"cached_tokens": 20}, "completion_tokens_details": {"reasoning_tokens": 300}}
     frames = [{**part, "model": model.native} for part in reply(usage)]
@@ -90,26 +89,3 @@ def test_global_scope_models_use_the_global_workspace_and_a_hard_reasoning_cap(s
     assert receipt["billing_status"] == "actual", receipt
     assert Decimal(receipt["total_cost"]) == expected
     assert Decimal(quote["max_cost_usd"]) >= (256 + model.thinking_bound) * Decimal(rates["output"]) / 1_000_000
-
-
-def test_global_scope_needs_its_own_workspace_and_key(settings, monkeypatch):
-    calls = []
-
-    def endpoint(request):
-        calls.append(request)
-        return None
-
-    model = settings.models["moonshotai/kimi-k3"]
-    url, headers, _ = openai_compatible.request_for(model, {"messages": [], "stream": True}, 10, settings)
-    assert url.startswith("https://llm-global.eu-central-1.maas.aliyuncs.com/")
-    assert headers["Authorization"] == "Bearer alibaba-global-server-key"
-    eu = settings.models[MODEL]
-    url, headers, _ = openai_compatible.request_for(eu, {"messages": [], "stream": True}, 10, settings)
-    assert url.startswith("https://llm-example.eu-central-1.") and headers["Authorization"] == "Bearer alibaba-server-key"
-    now = datetime.now(timezone.utc)
-    settings.dashscope_global_key = None
-    assert settings.configuration_status(model, now) == "credential_missing" and settings.usable(eu, now)
-    settings.dashscope_global_key = "k"
-    settings.dashscope_global_workspace = ""
-    assert settings.configuration_status(model, now) == "configuration_incomplete" and settings.usable(eu, now)
-    assert not any(m.scope == "global" and m.provider != "alibaba" for m in Settings().models.values())

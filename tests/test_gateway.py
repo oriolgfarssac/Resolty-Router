@@ -42,8 +42,6 @@ def settings(monkeypatch):
     active.keys = {name: f"{name}-server-key" for name in PROVIDERS}
     active.cloudflare_account = "a" * 32
     active.dashscope_workspace = "llm-example"
-    active.dashscope_global_workspace = "llm-global"
-    active.dashscope_global_key = "alibaba-global-server-key"
     active.catalog_probe_seconds = 0
     # The xAI and Qwen integrations stay tested even though they are disabled in the shipped registry.
     active.enabled_models = {"x-ai/grok-4.7", "qwen/qwen3.8-flash"}
@@ -1325,8 +1323,6 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
                 {"role": "assistant", "content": "Previous answer."}, {"role": "user", "content": "Continue."}]
     provider_calls = []
 
-    if model.scope == "global":
-        hosts["alibaba"] = "llm-global.eu-central-1.maas.aliyuncs.com"
 
     def endpoint(request):
         assert request.url.host == hosts[model.provider]
