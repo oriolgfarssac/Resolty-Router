@@ -52,6 +52,19 @@ def money(value, name):
     return amount
 
 
+def plain(value):
+    """A decision read back from the Supabase ledger has its JSON numbers parsed as Decimal (protocol.read_json,
+    exact for money). Decisions carry money as strings, so their other fractional numbers go back to float here and
+    every decision, fresh, stored or replayed, stays JSON-serializable."""
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {key: plain(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [plain(item) for item in value]
+    return value
+
+
 def ids(value, name, limit=200):
     if value is None:
         return []
@@ -174,7 +187,7 @@ class Router:
             await asyncio.sleep(0.15)
             decision = await self.gateway.ledger.route_get(key)
             if decision:
-                return decision
+                return plain(decision)
         return None
 
     async def decide(self, key, data):
@@ -194,7 +207,7 @@ class Router:
             durable, began = False, {"outcome": "owner"}
         timings["ledger_ms"] += (time.perf_counter() - mark) * 1000
         if began.get("outcome") == "decided":
-            return {**began["decision"], "replayed": True}
+            return {**plain(began["decision"]), "replayed": True}
         if began.get("outcome") == "conflict":
             raise GatewayError(409, "route_conflict", "This request key was already routed with different inputs.")
         if began.get("outcome") == "pending":
@@ -253,7 +266,7 @@ class Router:
             try:
                 stored = await ledger.route_finish(key, print_, decision, cost)
                 if stored.get("outcome") == "stored" and stored.get("decision"):
-                    decision = stored["decision"]
+                    decision = plain(stored["decision"])
             except GatewayError:
                 decision["durable"] = False
             timings["ledger_ms"] += (time.perf_counter() - mark) * 1000

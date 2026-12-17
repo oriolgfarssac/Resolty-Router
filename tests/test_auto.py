@@ -16,7 +16,7 @@ from auto.route import Router, load_policy
 from ledger import MemoryLedger
 from main import bind_processor
 from monitoring import ProviderStatus
-from protocol import GatewayError
+from protocol import GatewayError, read_json
 from test_gateway import AUTH, client, settings  # noqa: F401
 
 NOW = datetime(2026, 12, 17, 12, tzinfo=timezone.utc)
@@ -555,3 +555,32 @@ def test_route_reports_its_own_timing_breakdown(settings):
     timings = decision["timings"]
     assert set(timings) == {"ledger_ms", "cpu_ms", "llm_ms", "total_ms"}
     assert timings["llm_ms"] is None and 0 <= timings["cpu_ms"] <= timings["total_ms"]
+
+
+class JsonLedger(MemoryLedger):
+    """Returns stored decisions the way the Supabase ledger does: through JSON, numbers parsed as Decimal."""
+    async def route_begin(self, key, fingerprint, stale_seconds):
+        return roundtrip(await super().route_begin(key, fingerprint, stale_seconds))
+
+    async def route_finish(self, key, fingerprint, decision, cost):
+        return roundtrip(await super().route_finish(key, fingerprint, json.loads(json.dumps(decision)), cost))
+
+    async def route_get(self, key):
+        return roundtrip(await super().route_get(key))
+
+
+def roundtrip(value):
+    return read_json(json.dumps(value, default=str))
+
+
+def test_decisions_read_back_from_the_supabase_ledger_serialize_fresh_and_replayed(settings):
+    """Production regression: a stored decision came back with Decimal numbers and /v1/route returned 500."""
+    follow_up = {"messages": 4, "tokens": 6000, "previous_model": HAIKU, "idle_seconds": 30,
+                 "previous": {"task": "conversation", "difficulty": 1, "search": "none", "output": "text"}, "previous_user": "hola"}
+    with client(settings, never, ledger=JsonLedger()) as api:
+        first = route(api, body(settings, history=follow_up))
+        again = route(api, body(settings, history=follow_up))
+    assert first.status_code == 200 and again.status_code == 200
+    assert again.json()["replayed"] is True
+    assert again.json()["candidates"] == first.json()["candidates"]
+    assert isinstance(first.json()["candidates"][0]["cache_hit"], float)
