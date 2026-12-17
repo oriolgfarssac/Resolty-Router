@@ -24,6 +24,7 @@ class MemoryLedger:
         self.keys = {}
         self.sealed_keys = set()
         self.processors = {}
+        self.routes = {}
 
     async def claim(self, record, rpm, provider_rpm, provider_daily, monthly_cap):
         now = time.time()
@@ -96,6 +97,66 @@ class MemoryLedger:
     async def get_by_key(self, key):
         return self.records.get(self.keys.get(key))
 
+    # Auto routing decisions, one per App request key. Shared by every Router instance that uses this ledger.
+    async def route_begin(self, key, fingerprint, stale_seconds):
+        now = time.time()
+        row = self.routes.get(key)
+        if row is None:
+            self.routes[key] = {"fingerprint": fingerprint, "decision": None, "started": now,
+                                "reserved": Decimal(0), "cost": None, "reserved_at": None}
+            return {"outcome": "owner"}
+        if row["fingerprint"] != fingerprint:
+            return {"outcome": "conflict"}
+        if row["decision"] is not None:
+            return {"outcome": "decided", "decision": row["decision"]}
+        if now - row["started"] < stale_seconds:
+            return {"outcome": "pending"}
+        row["started"] = now
+        return {"outcome": "owner"}
+
+    async def route_reserve(self, key, ceiling, daily_cap, rpm):
+        now = time.time()
+        today = datetime.now(timezone.utc).date()
+        rows = [row for row in self.routes.values() if row["reserved_at"] is not None]
+        if sum(row["reserved_at"] > now - 60 for row in rows) >= rpm:
+            return {"outcome": "rate"}
+        spent = sum((row["cost"] if row["cost"] is not None else row["reserved"]) for row in rows
+                    if datetime.fromtimestamp(row["reserved_at"], timezone.utc).date() == today)
+        if spent + Decimal(ceiling) > Decimal(daily_cap):
+            return {"outcome": "daily_cap"}
+        row = self.routes[key]
+        row.update(reserved=Decimal(ceiling), reserved_at=now)
+        return {"outcome": "allowed"}
+
+    async def route_finish(self, key, fingerprint, decision, cost):
+        row = self.routes.get(key)
+        if row is None or row["fingerprint"] != fingerprint:
+            return {"outcome": "conflict"}
+        if row["decision"] is None:
+            row["decision"] = decision
+        if cost is not None:
+            row["cost"] = Decimal(cost)
+        elif row["reserved_at"] is not None and row["cost"] is None:
+            # A call that failed or timed out is kept at its reservation: the provider may still bill it.
+            row["cost"] = row["reserved"]
+        return {"outcome": "stored", "decision": row["decision"]}
+
+    async def route_get(self, key):
+        row = self.routes.get(key)
+        return row and row["decision"]
+
+    async def route_rebind(self, key, provider):
+        """Before admission only, a routed request may move to another candidate's processor."""
+        if key in self.sealed_keys:
+            return "sealed"
+        if self.keys.get(key):
+            return "conflict"
+        decision = (self.routes.get(key) or {}).get("decision") or {}
+        if provider not in {candidate["provider"] for candidate in decision.get("candidates", ())}:
+            return "conflict"
+        self.processors[key] = provider
+        return "selected"
+
     async def overview(self):
         now = datetime.now(timezone.utc).strftime("%Y-%m")
         results = {}
@@ -117,6 +178,7 @@ class SupabaseLedger:
     def __init__(self, client, settings):
         self.client = client
         self.url = settings.supabase_url + "/rest/v1/rpc/resolty_gateway_ledger"
+        self.route_url = settings.supabase_url + "/rest/v1/rpc/resolty_gateway_route"
         self.headers = {"apikey": settings.supabase_key}
         if not settings.supabase_key.startswith("sb_secret_"):
             self.headers["Authorization"] = f"Bearer {settings.supabase_key}"
@@ -164,3 +226,30 @@ class SupabaseLedger:
 
     async def overview(self):
         return await self.call("overview", {})
+
+    async def route_call(self, operation, args):
+        try:
+            response = await self.client.post(
+                self.route_url, headers=self.headers, timeout=3,
+                json={"operation": operation, "args": args},
+            )
+            response.raise_for_status()
+            return read_json(response.content)
+        except (httpx.HTTPError, ValueError):
+            raise GatewayError(503, "ledger_unavailable", "The routing ledger is unavailable.") from None
+
+    async def route_begin(self, key, fingerprint, stale_seconds):
+        return await self.route_call("begin", {"key": key, "fingerprint": fingerprint, "stale_seconds": stale_seconds})
+
+    async def route_reserve(self, key, ceiling, daily_cap, rpm):
+        return await self.route_call("reserve", {"key": key, "ceiling": str(ceiling), "daily_cap": str(daily_cap), "rpm": rpm})
+
+    async def route_finish(self, key, fingerprint, decision, cost):
+        return await self.route_call("finish", {"key": key, "fingerprint": fingerprint, "decision": decision,
+                                                "cost": None if cost is None else str(cost)})
+
+    async def route_get(self, key):
+        return await self.route_call("get", {"key": key})
+
+    async def route_rebind(self, key, provider):
+        return await self.route_call("rebind", {"key": key, "provider": provider})

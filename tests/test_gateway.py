@@ -118,7 +118,7 @@ def test_v1_contract_quotes_only_the_selected_processor(settings, caplog, afford
 
     with client(settings, upstream) as api:
         contract = api.get("/v1/contract", headers=AUTH).json()
-        assert contract == {"version": "resolty-router-v1", "manual_chat": True,
+        assert contract == {"version": "resolty-router-v1", "manual_chat": True, "auto_route": True,
                             "processor_authorization_required": True, "admission_seal": True}
         assert api.post("/v1/chat/estimate", headers=AUTH, json={}).status_code == 404
         limits = api.get("/v1/attachments/limits", headers=AUTH).json()

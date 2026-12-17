@@ -1,0 +1,1385 @@
+{
+ "fetched": "2026-12-17",
+ "sources": {
+  "epoch": {
+   "name": "Epoch AI Benchmarking Hub",
+   "url": "https://epoch.ai/benchmarks",
+   "license": "CC BY 4.0",
+   "data_date": "2026-12-11"
+  },
+  "arena": {
+   "name": "LMArena text leaderboard",
+   "url": "https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset",
+   "license": "CC BY 4.0",
+   "data_date": "2026-12-15"
+  }
+ },
+ "note": "Public benchmark scores mapped to Resolty model ids by the App's Learn sync (lib/learn/benchmarks.ts).",
+ "rows": [
+  {
+   "model_id": "anthropic/claude-fable-5",
+   "benchmark": "arena_text",
+   "score": 1491.602,
+   "external_model": "Claude Fable 5 (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5",
+   "benchmark": "frontiermath",
+   "score": 0.8702,
+   "external_model": "claude-fable-5_max",
+   "evaluated_at": "2026-06-09"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8586,
+   "external_model": "claude-fable-5_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9972,
+   "external_model": "claude-fable-5_max",
+   "evaluated_at": "2026-06-10"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.707,
+   "external_model": "claude-fable-5_xhigh",
+   "evaluated_at": "2026-08-10"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.1",
+   "benchmark": "arena_text",
+   "score": 1509.9355,
+   "external_model": "Claude Fable 5.1 (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.1",
+   "benchmark": "frontiermath",
+   "score": 0.9018,
+   "external_model": "claude-fable-5-1_max",
+   "evaluated_at": "2026-09-01"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.1",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "claude-fable-5-1_max",
+   "evaluated_at": "2026-09-01"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.1",
+   "benchmark": "simpleqa_verified",
+   "score": 0.708,
+   "external_model": "claude-fable-5-1_max",
+   "evaluated_at": "2026-09-01"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.2",
+   "benchmark": "arena_text",
+   "score": 1481.0837,
+   "external_model": "Claude Fable 5.2 (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.2",
+   "benchmark": "frontiermath",
+   "score": 0.9509,
+   "external_model": "claude-fable-5-2_max",
+   "evaluated_at": "2026-11-06"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.2",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9388,
+   "external_model": "claude-fable-5-2_max",
+   "evaluated_at": "2026-11-06"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.2",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9972,
+   "external_model": "claude-fable-5-2_max",
+   "evaluated_at": "2026-11-06"
+  },
+  {
+   "model_id": "anthropic/claude-fable-5.2",
+   "benchmark": "simpleqa_verified",
+   "score": 0.94,
+   "external_model": "claude-fable-5-2_max",
+   "evaluated_at": "2026-11-06"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-4.5",
+   "benchmark": "arena_text",
+   "score": 1396.481,
+   "external_model": "Claude Haiku 4.5 (20251001)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-4.5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.6048,
+   "external_model": "claude-haiku-4-5-20251001",
+   "evaluated_at": "2025-10-16"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-4.5",
+   "benchmark": "otis_mock_aime",
+   "score": 0.3583,
+   "external_model": "claude-haiku-4-5-20251001",
+   "evaluated_at": "2025-10-16"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-5.5",
+   "benchmark": "arena_text",
+   "score": 1398.8883,
+   "external_model": "Claude Haiku 5.5 (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-5.5",
+   "benchmark": "frontiermath",
+   "score": 0.7509,
+   "external_model": "claude-haiku-5-5_max",
+   "evaluated_at": "2026-10-07"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-5.5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8965,
+   "external_model": "claude-haiku-5-5_max",
+   "evaluated_at": "2026-10-09"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-5.5",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9889,
+   "external_model": "claude-haiku-5-5_xhigh",
+   "evaluated_at": "2026-10-07"
+  },
+  {
+   "model_id": "anthropic/claude-haiku-5.5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.238,
+   "external_model": "claude-haiku-5-5_max",
+   "evaluated_at": "2026-10-09"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "arena_text",
+   "score": 1496.6041,
+   "external_model": "Claude Opus 4.6",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "frontiermath",
+   "score": 0.6596,
+   "external_model": "claude-opus-4-6_max",
+   "evaluated_at": "2026-06-11"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8838,
+   "external_model": "claude-opus-4-6_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9111,
+   "external_model": "claude-opus-4-6_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "simpleqa_verified",
+   "score": 0.47,
+   "external_model": "claude-opus-4-6_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.6",
+   "benchmark": "swe_bench_verified",
+   "score": 0.7562,
+   "external_model": "claude-opus-4-6",
+   "evaluated_at": "2026-02-10"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "arena_text",
+   "score": 1483.214,
+   "external_model": "Claude Opus 4.7",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "frontiermath",
+   "score": 0.7018,
+   "external_model": "claude-opus-4-7_max",
+   "evaluated_at": "2026-06-10"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8636,
+   "external_model": "claude-opus-4-7_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "otis_mock_aime",
+   "score": 0.8667,
+   "external_model": "claude-opus-4-7_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "simpleqa_verified",
+   "score": 0.517,
+   "external_model": "claude-opus-4-7_xhigh",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.7",
+   "benchmark": "swe_bench_verified",
+   "score": 0.8347,
+   "external_model": "claude-opus-4-7_max",
+   "evaluated_at": "2026-04-20"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.8",
+   "benchmark": "arena_text",
+   "score": 1453.4649,
+   "external_model": "Claude Opus 4.8",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.8",
+   "benchmark": "frontiermath",
+   "score": 0.8,
+   "external_model": "claude-opus-4-8_max",
+   "evaluated_at": "2026-06-10"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.8",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9104,
+   "external_model": "claude-opus-4-8_max",
+   "evaluated_at": "2026-06-07"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.8",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9833,
+   "external_model": "claude-opus-4-8_max",
+   "evaluated_at": "2026-06-07"
+  },
+  {
+   "model_id": "anthropic/claude-opus-4.8",
+   "benchmark": "simpleqa_verified",
+   "score": 0.53,
+   "external_model": "claude-opus-4-8_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5",
+   "benchmark": "arena_text",
+   "score": 1502.2016,
+   "external_model": "Claude Opus 5 (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5",
+   "benchmark": "frontiermath",
+   "score": 0.8561,
+   "external_model": "claude-opus-5_max",
+   "evaluated_at": "2026-07-24"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9388,
+   "external_model": "claude-opus-5_max",
+   "evaluated_at": "2026-07-24"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9889,
+   "external_model": "claude-opus-5_max",
+   "evaluated_at": "2026-07-24"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.599,
+   "external_model": "claude-opus-5_max",
+   "evaluated_at": "2026-08-10"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5.5",
+   "benchmark": "arena_text",
+   "score": 1511.2367,
+   "external_model": "Claude Opus 5.5 (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5.5",
+   "benchmark": "frontiermath",
+   "score": 0.9123,
+   "external_model": "claude-opus-5-5_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5.5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9059,
+   "external_model": "claude-opus-5-5_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5.5",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "claude-opus-5-5_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "anthropic/claude-opus-5.5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.722,
+   "external_model": "claude-opus-5-5_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-4.6",
+   "benchmark": "arena_text",
+   "score": 1458.0929,
+   "external_model": "Claude Sonnet 4.6",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-4.6",
+   "benchmark": "gpqa_diamond",
+   "score": 0.7879,
+   "external_model": "claude-sonnet-4-6_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-4.6",
+   "benchmark": "otis_mock_aime",
+   "score": 0.7111,
+   "external_model": "claude-sonnet-4-6_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-4.6",
+   "benchmark": "simpleqa_verified",
+   "score": 0.328,
+   "external_model": "claude-sonnet-4-6_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-4.6",
+   "benchmark": "swe_bench_verified",
+   "score": 0.7521,
+   "external_model": "claude-sonnet-4-6",
+   "evaluated_at": "2026-02-21"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5",
+   "benchmark": "arena_text",
+   "score": 1441.9118,
+   "external_model": "Claude Sonnet 5 (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5",
+   "benchmark": "frontiermath",
+   "score": 0.6561,
+   "external_model": "claude-sonnet-5_max",
+   "evaluated_at": "2026-06-30"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.803,
+   "external_model": "claude-sonnet-5_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5",
+   "benchmark": "otis_mock_aime",
+   "score": 0.8,
+   "external_model": "claude-sonnet-5_max",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.337,
+   "external_model": "claude-sonnet-5_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5.5",
+   "benchmark": "arena_text",
+   "score": 1469.3247,
+   "external_model": "Claude Sonnet 5.5 (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5.5",
+   "benchmark": "frontiermath",
+   "score": 0.8877,
+   "external_model": "claude-sonnet-5-5_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5.5",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9558,
+   "external_model": "claude-sonnet-5-5_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5.5",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "claude-sonnet-5-5_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "anthropic/claude-sonnet-5.5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.465,
+   "external_model": "claude-sonnet-5-5_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "arena_text",
+   "score": 1451.7269,
+   "external_model": "DeepSeek-V4-Pro",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "frontiermath",
+   "score": 0.4526,
+   "external_model": "deepseek-v4-pro_max",
+   "evaluated_at": "2026-06-17"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8965,
+   "external_model": "deepseek-v4-pro_max",
+   "evaluated_at": "2026-06-16"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9667,
+   "external_model": "deepseek-v4-pro_max",
+   "evaluated_at": "2026-06-17"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "simpleqa_verified",
+   "score": 0.4699,
+   "external_model": "deepseek-v4-pro_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "deepseek/deepseek-v4-pro",
+   "benchmark": "swe_bench_verified",
+   "score": 0.7764,
+   "external_model": "deepseek-v4-pro_max",
+   "evaluated_at": "2026-06-18"
+  },
+  {
+   "model_id": "google/gemini-3.1-flash-lite",
+   "benchmark": "frontiermath",
+   "score": 0.2772,
+   "external_model": "gemini-3.1-flash-lite_high",
+   "evaluated_at": "2026-08-30"
+  },
+  {
+   "model_id": "google/gemini-3.1-flash-lite",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8182,
+   "external_model": "gemini-3.1-flash-lite_high",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "google/gemini-3.1-flash-lite",
+   "benchmark": "otis_mock_aime",
+   "score": 0.8,
+   "external_model": "gemini-3.1-flash-lite_high",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "google/gemini-3.5-flash-lite",
+   "benchmark": "arena_text",
+   "score": 1434.8325,
+   "external_model": "Gemini 3.5 Flash-Lite",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-3.5-flash-lite",
+   "benchmark": "frontiermath",
+   "score": 0.2596,
+   "external_model": "gemini-3.5-flash-lite_high",
+   "evaluated_at": "2026-08-02"
+  },
+  {
+   "model_id": "google/gemini-3.5-flash-lite",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8333,
+   "external_model": "gemini-3.5-flash-lite_high",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "google/gemini-3.5-flash-lite",
+   "benchmark": "otis_mock_aime",
+   "score": 0.7111,
+   "external_model": "gemini-3.5-flash-lite_high",
+   "evaluated_at": "2026-08-06"
+  },
+  {
+   "model_id": "google/gemini-3.6-flash",
+   "benchmark": "arena_text",
+   "score": 1479.1754,
+   "external_model": "Gemini 3.6 Flash (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-3.6-flash",
+   "benchmark": "frontiermath",
+   "score": 0.5895,
+   "external_model": "gemini-3.6-flash_high",
+   "evaluated_at": "2026-08-02"
+  },
+  {
+   "model_id": "google/gemini-3.6-flash",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9413,
+   "external_model": "gemini-3.6-flash_high",
+   "evaluated_at": "2026-08-02"
+  },
+  {
+   "model_id": "google/gemini-3.6-flash",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9417,
+   "external_model": "gemini-3.6-flash_high",
+   "evaluated_at": "2026-08-02"
+  },
+  {
+   "model_id": "google/gemini-3.6-flash",
+   "benchmark": "simpleqa_verified",
+   "score": 0.662,
+   "external_model": "gemini-3.6-flash_high",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "google/gemini-3.8-flash",
+   "benchmark": "arena_text",
+   "score": 1499.4505,
+   "external_model": "Gemini 3.8 Flash (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-3.8-flash",
+   "benchmark": "frontiermath",
+   "score": 0.6842,
+   "external_model": "gemini-3.8-flash_high",
+   "evaluated_at": "2026-09-02"
+  },
+  {
+   "model_id": "google/gemini-3.8-flash",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9539,
+   "external_model": "gemini-3.8-flash_high",
+   "evaluated_at": "2026-09-02"
+  },
+  {
+   "model_id": "google/gemini-3.8-flash",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9889,
+   "external_model": "gemini-3.8-flash_high",
+   "evaluated_at": "2026-09-02"
+  },
+  {
+   "model_id": "google/gemini-3.8-flash",
+   "benchmark": "simpleqa_verified",
+   "score": 0.697,
+   "external_model": "gemini-3.8-flash_high",
+   "evaluated_at": "2026-09-02"
+  },
+  {
+   "model_id": "google/gemini-4-carbon",
+   "benchmark": "arena_text",
+   "score": 1538.3913,
+   "external_model": "Gemini 4 Carbon (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-4-carbon",
+   "benchmark": "frontiermath",
+   "score": 0.9053,
+   "external_model": "gemini-4-carbon_high",
+   "evaluated_at": "2026-11-02"
+  },
+  {
+   "model_id": "google/gemini-4-carbon",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9653,
+   "external_model": "gemini-4-carbon_high",
+   "evaluated_at": "2026-11-02"
+  },
+  {
+   "model_id": "google/gemini-4-carbon",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gemini-4-carbon_high",
+   "evaluated_at": "2026-11-02"
+  },
+  {
+   "model_id": "google/gemini-4-carbon",
+   "benchmark": "simpleqa_verified",
+   "score": 0.777,
+   "external_model": "gemini-4-carbon_high",
+   "evaluated_at": "2026-11-02"
+  },
+  {
+   "model_id": "google/gemini-4-hydrogen",
+   "benchmark": "arena_text",
+   "score": 1506.8316,
+   "external_model": "Gemini 4 Hydrogen (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-4-hydrogen",
+   "benchmark": "frontiermath",
+   "score": 0.8807,
+   "external_model": "gemini-4-hydrogen_xhigh",
+   "evaluated_at": "2026-11-13"
+  },
+  {
+   "model_id": "google/gemini-4-hydrogen",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9678,
+   "external_model": "gemini-4-hydrogen_xhigh",
+   "evaluated_at": "2026-11-13"
+  },
+  {
+   "model_id": "google/gemini-4-hydrogen",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gemini-4-hydrogen_xhigh",
+   "evaluated_at": "2026-11-13"
+  },
+  {
+   "model_id": "google/gemini-4-hydrogen",
+   "benchmark": "simpleqa_verified",
+   "score": 0.709,
+   "external_model": "gemini-4-hydrogen_xhigh",
+   "evaluated_at": "2026-11-13"
+  },
+  {
+   "model_id": "google/gemini-4-neon",
+   "benchmark": "arena_text",
+   "score": 1521.3396,
+   "external_model": "Gemini 4 Neon (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "google/gemini-4-neon",
+   "benchmark": "frontiermath",
+   "score": 0.9123,
+   "external_model": "gemini-4-neon_xhigh",
+   "evaluated_at": "2026-11-19"
+  },
+  {
+   "model_id": "google/gemini-4-neon",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9628,
+   "external_model": "gemini-4-neon_xhigh",
+   "evaluated_at": "2026-11-19"
+  },
+  {
+   "model_id": "google/gemini-4-neon",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gemini-4-neon_xhigh",
+   "evaluated_at": "2026-11-19"
+  },
+  {
+   "model_id": "google/gemini-4-neon",
+   "benchmark": "simpleqa_verified",
+   "score": 0.752,
+   "external_model": "gemini-4-neon_xhigh",
+   "evaluated_at": "2026-11-19"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3",
+   "benchmark": "arena_text",
+   "score": 1475.0884,
+   "external_model": "Kimi K3 (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3",
+   "benchmark": "frontiermath",
+   "score": 0.7218,
+   "external_model": "kimi-k3_max",
+   "evaluated_at": "2026-07-17"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9312,
+   "external_model": "kimi-k3_max",
+   "evaluated_at": "2026-07-16"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9722,
+   "external_model": "kimi-k3_max",
+   "evaluated_at": "2026-07-16"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3",
+   "benchmark": "simpleqa_verified",
+   "score": 0.506,
+   "external_model": "kimi-k3_max",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "moonshotai/kimi-k3.1-pro",
+   "benchmark": "arena_text",
+   "score": 1459.8168,
+   "external_model": "Kimi K3.1 Pro (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "arena_text",
+   "score": 1412.0578,
+   "external_model": "GPT-5.2",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "frontiermath",
+   "score": 0.674,
+   "external_model": "gpt-5.2-2025-12-11_xhigh",
+   "evaluated_at": "2026-06-11"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "gpqa_diamond",
+   "score": 0.914,
+   "external_model": "gpt-5.2-2025-12-11_xhigh",
+   "evaluated_at": "2025-12-13"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "otis_mock_aime",
+   "score": 0.961,
+   "external_model": "gpt-5.2-2025-12-11_xhigh",
+   "evaluated_at": "2025-12-13"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "simpleqa_verified",
+   "score": 0.371,
+   "external_model": "gpt-5.2-2025-12-11_xhigh",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "openai/gpt-5.2",
+   "benchmark": "swe_bench_verified",
+   "score": 0.7376,
+   "external_model": "gpt-5.2-2025-12-11_high",
+   "evaluated_at": "2026-02-12"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "arena_text",
+   "score": 1452.462,
+   "external_model": "GPT-5.4",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "frontiermath",
+   "score": 0.786,
+   "external_model": "gpt-5.4-2026-03-05_xhigh",
+   "evaluated_at": "2026-06-11"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "gpqa_diamond",
+   "score": 0.933,
+   "external_model": "gpt-5.4-2026-03-05_xhigh",
+   "evaluated_at": "2026-03-06"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "otis_mock_aime",
+   "score": 0.953,
+   "external_model": "gpt-5.4-2026-03-05_xhigh",
+   "evaluated_at": "2026-03-06"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "simpleqa_verified",
+   "score": 0.451,
+   "external_model": "gpt-5.4-2026-03-05_xhigh",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "openai/gpt-5.4",
+   "benchmark": "swe_bench_verified",
+   "score": 0.7686,
+   "external_model": "gpt-5.4-2026-03-05_high",
+   "evaluated_at": "2026-03-06"
+  },
+  {
+   "model_id": "openai/gpt-5.4-mini",
+   "benchmark": "arena_text",
+   "score": 1411.9309,
+   "external_model": "GPT-5.4 mini (High)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.4-mini",
+   "benchmark": "frontiermath",
+   "score": 0.5123,
+   "external_model": "gpt-5.4-mini-2026-03-17_xhigh",
+   "evaluated_at": "2026-06-12"
+  },
+  {
+   "model_id": "openai/gpt-5.4-mini",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8687,
+   "external_model": "gpt-5.4-mini-2026-03-17_xhigh",
+   "evaluated_at": "2026-08-07"
+  },
+  {
+   "model_id": "openai/gpt-5.4-mini",
+   "benchmark": "otis_mock_aime",
+   "score": 0.8889,
+   "external_model": "gpt-5.4-mini-2026-03-17_xhigh",
+   "evaluated_at": "2026-08-07"
+  },
+  {
+   "model_id": "openai/gpt-5.4-mini",
+   "benchmark": "simpleqa_verified",
+   "score": 0.294,
+   "external_model": "gpt-5.4-mini-2026-03-17_high",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "openai/gpt-5.5",
+   "benchmark": "arena_text",
+   "score": 1466.1505,
+   "external_model": "GPT-5.5",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.5",
+   "benchmark": "frontiermath",
+   "score": 0.8526,
+   "external_model": "gpt-5.5_xhigh",
+   "evaluated_at": "2026-06-11"
+  },
+  {
+   "model_id": "openai/gpt-5.5",
+   "benchmark": "simpleqa_verified",
+   "score": 0.63,
+   "external_model": "gpt-5.5_xhigh",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "openai/gpt-5.6-luna",
+   "benchmark": "arena_text",
+   "score": 1431.1032,
+   "external_model": "GPT-5.6 Luna (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.6-luna",
+   "benchmark": "frontiermath",
+   "score": 0.8211,
+   "external_model": "gpt-5.6-luna_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-luna",
+   "benchmark": "gpqa_diamond",
+   "score": 0.916,
+   "external_model": "gpt-5.6-luna_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-luna",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9833,
+   "external_model": "gpt-5.6-luna_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-luna",
+   "benchmark": "simpleqa_verified",
+   "score": 0.41,
+   "external_model": "gpt-5.6-luna_max",
+   "evaluated_at": "2026-08-10"
+  },
+  {
+   "model_id": "openai/gpt-5.6-sol",
+   "benchmark": "arena_text",
+   "score": 1457.5208,
+   "external_model": "GPT-5.6 Sol (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.6-sol",
+   "benchmark": "frontiermath",
+   "score": 0.8912,
+   "external_model": "gpt-5.6-sol_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-sol",
+   "benchmark": "gpqa_diamond",
+   "score": 0.935,
+   "external_model": "gpt-5.6-sol_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-sol",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-5.6-sol_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-sol",
+   "benchmark": "simpleqa_verified",
+   "score": 0.697,
+   "external_model": "gpt-5.6-sol_max",
+   "evaluated_at": "2026-08-10"
+  },
+  {
+   "model_id": "openai/gpt-5.6-terra",
+   "benchmark": "arena_text",
+   "score": 1449.0615,
+   "external_model": "GPT-5.6 Terra (xHigh)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-5.6-terra",
+   "benchmark": "frontiermath",
+   "score": 0.8596,
+   "external_model": "gpt-5.6-terra_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-terra",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9331,
+   "external_model": "gpt-5.6-terra_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-terra",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9972,
+   "external_model": "gpt-5.6-terra_max",
+   "evaluated_at": "2026-07-09"
+  },
+  {
+   "model_id": "openai/gpt-5.6-terra",
+   "benchmark": "simpleqa_verified",
+   "score": 0.432,
+   "external_model": "gpt-5.6-terra_max",
+   "evaluated_at": "2026-08-10"
+  },
+  {
+   "model_id": "openai/gpt-6-astra",
+   "benchmark": "arena_text",
+   "score": 1443.5535,
+   "external_model": "GPT-6 Astra (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6-astra",
+   "benchmark": "frontiermath",
+   "score": 0.9368,
+   "external_model": "gpt-6-astra_max",
+   "evaluated_at": "2026-08-30"
+  },
+  {
+   "model_id": "openai/gpt-6-astra",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9577,
+   "external_model": "gpt-6-astra_max",
+   "evaluated_at": "2026-08-30"
+  },
+  {
+   "model_id": "openai/gpt-6-astra",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6-astra_max",
+   "evaluated_at": "2026-08-30"
+  },
+  {
+   "model_id": "openai/gpt-6-astra",
+   "benchmark": "simpleqa_verified",
+   "score": 0.756,
+   "external_model": "gpt-6-astra_max",
+   "evaluated_at": "2026-08-30"
+  },
+  {
+   "model_id": "openai/gpt-6-luna",
+   "benchmark": "arena_text",
+   "score": 1389.012,
+   "external_model": "GPT-6 Luna (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6-luna",
+   "benchmark": "frontiermath",
+   "score": 0.7895,
+   "external_model": "gpt-6-luna_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-luna",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9047,
+   "external_model": "gpt-6-luna_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-luna",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9889,
+   "external_model": "gpt-6-luna_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-luna",
+   "benchmark": "simpleqa_verified",
+   "score": 0.414,
+   "external_model": "gpt-6-luna_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-sol",
+   "benchmark": "arena_text",
+   "score": 1399.0643,
+   "external_model": "GPT-6 Sol (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6-sol",
+   "benchmark": "frontiermath",
+   "score": 0.8982,
+   "external_model": "gpt-6-sol_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-sol",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9432,
+   "external_model": "gpt-6-sol_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-sol",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6-sol_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6-sol",
+   "benchmark": "simpleqa_verified",
+   "score": 0.607,
+   "external_model": "gpt-6-sol_max",
+   "evaluated_at": "2026-09-22"
+  },
+  {
+   "model_id": "openai/gpt-6.1-sol",
+   "benchmark": "arena_text",
+   "score": 1446.189,
+   "external_model": "GPT-6.1 Sol (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6.1-sol",
+   "benchmark": "frontiermath",
+   "score": 0.9368,
+   "external_model": "gpt-6.1-sol_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "openai/gpt-6.1-sol",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9539,
+   "external_model": "gpt-6.1-sol_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "openai/gpt-6.1-sol",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6.1-sol_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "openai/gpt-6.1-sol",
+   "benchmark": "simpleqa_verified",
+   "score": 0.739,
+   "external_model": "gpt-6.1-sol_max",
+   "evaluated_at": "2026-09-29"
+  },
+  {
+   "model_id": "openai/gpt-6.1-terra",
+   "benchmark": "arena_text",
+   "score": 1424.2455,
+   "external_model": "GPT-6.1 Terra (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6.1-terra",
+   "benchmark": "frontiermath",
+   "score": 0.9088,
+   "external_model": "gpt-6.1-terra_max",
+   "evaluated_at": "2026-10-26"
+  },
+  {
+   "model_id": "openai/gpt-6.1-terra",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9432,
+   "external_model": "gpt-6.1-terra_max",
+   "evaluated_at": "2026-10-26"
+  },
+  {
+   "model_id": "openai/gpt-6.1-terra",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6.1-terra_max",
+   "evaluated_at": "2026-10-26"
+  },
+  {
+   "model_id": "openai/gpt-6.1-terra",
+   "benchmark": "simpleqa_verified",
+   "score": 0.573,
+   "external_model": "gpt-6.1-terra_max",
+   "evaluated_at": "2026-10-26"
+  },
+  {
+   "model_id": "openai/gpt-6.2-astra",
+   "benchmark": "arena_text",
+   "score": 1406.1743,
+   "external_model": "GPT-6.2 Astra (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6.2-astra",
+   "benchmark": "frontiermath",
+   "score": 0.9263,
+   "external_model": "gpt-6.2-astra_max",
+   "evaluated_at": "2026-10-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-astra",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9684,
+   "external_model": "gpt-6.2-astra_max",
+   "evaluated_at": "2026-10-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-astra",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6.2-astra_max",
+   "evaluated_at": "2026-10-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-astra",
+   "benchmark": "simpleqa_verified",
+   "score": 0.785,
+   "external_model": "gpt-6.2-astra_max",
+   "evaluated_at": "2026-10-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-sol",
+   "benchmark": "arena_text",
+   "score": 1414.6912,
+   "external_model": "GPT-6.2 Sol (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6.2-sol",
+   "benchmark": "frontiermath",
+   "score": 0.9263,
+   "external_model": "gpt-6.2-sol_max",
+   "evaluated_at": "2026-11-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-sol",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9621,
+   "external_model": "gpt-6.2-sol_max",
+   "evaluated_at": "2026-11-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-sol",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6.2-sol_max",
+   "evaluated_at": "2026-11-27"
+  },
+  {
+   "model_id": "openai/gpt-6.2-sol",
+   "benchmark": "simpleqa_verified",
+   "score": 0.708,
+   "external_model": "gpt-6.2-sol_max",
+   "evaluated_at": "2026-11-27"
+  },
+  {
+   "model_id": "openai/gpt-6.3-astra",
+   "benchmark": "arena_text",
+   "score": 1545.99,
+   "external_model": "GPT-6.3 Astra (Max)",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "openai/gpt-6.3-astra",
+   "benchmark": "frontiermath",
+   "score": 0.9439,
+   "external_model": "gpt-6.3-astra_max",
+   "evaluated_at": "2026-12-11"
+  },
+  {
+   "model_id": "openai/gpt-6.3-astra",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9653,
+   "external_model": "gpt-6.3-astra_max",
+   "evaluated_at": "2026-12-11"
+  },
+  {
+   "model_id": "openai/gpt-6.3-astra",
+   "benchmark": "otis_mock_aime",
+   "score": 1,
+   "external_model": "gpt-6.3-astra_max",
+   "evaluated_at": "2026-12-11"
+  },
+  {
+   "model_id": "openai/gpt-6.3-astra",
+   "benchmark": "simpleqa_verified",
+   "score": 0.764,
+   "external_model": "gpt-6.3-astra_max",
+   "evaluated_at": "2026-12-11"
+  },
+  {
+   "model_id": "qwen/qwen3.7-plus",
+   "benchmark": "arena_text",
+   "score": 1453.9434,
+   "external_model": "Qwen3.7-Plus",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "qwen/qwen3.7-plus",
+   "benchmark": "gpqa_diamond",
+   "score": 0.8788,
+   "external_model": "qwen3.7-plus",
+   "evaluated_at": "2026-08-07"
+  },
+  {
+   "model_id": "qwen/qwen3.7-plus",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9333,
+   "external_model": "qwen3.7-plus",
+   "evaluated_at": "2026-08-07"
+  },
+  {
+   "model_id": "qwen/qwen3.8-max",
+   "benchmark": "arena_text",
+   "score": 1486.0431,
+   "external_model": "Qwen3.8-Max",
+   "evaluated_at": "2026-12-15"
+  },
+  {
+   "model_id": "qwen/qwen3.8-max",
+   "benchmark": "frontiermath",
+   "score": 0.7474,
+   "external_model": "qwen3.8-max_xhigh",
+   "evaluated_at": "2026-08-04"
+  },
+  {
+   "model_id": "qwen/qwen3.8-max",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9268,
+   "external_model": "qwen3.8-max_xhigh",
+   "evaluated_at": "2026-08-04"
+  },
+  {
+   "model_id": "qwen/qwen3.8-max",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9944,
+   "external_model": "qwen3.8-max_xhigh",
+   "evaluated_at": "2026-08-04"
+  },
+  {
+   "model_id": "qwen/qwen3.8-max",
+   "benchmark": "simpleqa_verified",
+   "score": 0.458,
+   "external_model": "qwen3.8-max_xhigh",
+   "evaluated_at": "2026-08-27"
+  },
+  {
+   "model_id": "z-ai/glm-5.4",
+   "benchmark": "frontiermath",
+   "score": 0.6737,
+   "external_model": "glm-5.4_max",
+   "evaluated_at": "2026-12-03"
+  },
+  {
+   "model_id": "z-ai/glm-5.4",
+   "benchmark": "gpqa_diamond",
+   "score": 0.9053,
+   "external_model": "glm-5.4_max",
+   "evaluated_at": "2026-12-03"
+  },
+  {
+   "model_id": "z-ai/glm-5.4",
+   "benchmark": "otis_mock_aime",
+   "score": 0.9722,
+   "external_model": "glm-5.4_max",
+   "evaluated_at": "2026-12-03"
+  },
+  {
+   "model_id": "z-ai/glm-5.4",
+   "benchmark": "simpleqa_verified",
+   "score": 0.37,
+   "external_model": "glm-5.4_max",
+   "evaluated_at": "2026-12-03"
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+"""Auto quality profiles stored in models.json, one `auto` block per model.
+
+status:
+  benchmark_prior     derived from public benchmarks by tools/auto_profiles.py; an estimate, not verified
+  founder_provisional set by a founder for testing; not verified
+  evaluated           backed by Resolty's own evaluation (Phase 3); the only status production Auto uses
+"""
+from auto.taxonomy import TASKS
+
+STATUSES = ("benchmark_prior", "founder_provisional", "evaluated")
+MODES = {"evaluated": {"evaluated"}, "provisional": set(STATUSES)}
+
+
+def validate(model_id, auto):
+    if auto is None:
+        return
+    if not isinstance(auto, dict) or set(auto) - {"status", "levels", "languages", "basis", "classifier", "notes"}:
+        raise ValueError(f"Invalid auto profile for {model_id}")
+    if "levels" in auto:
+        levels = auto["levels"]
+        if auto.get("status") not in STATUSES or set(levels) != set(TASKS) or any(
+                type(value) is not int or not 0 <= value <= 4 for value in levels.values()):
+            raise ValueError(f"Invalid auto levels for {model_id}")
+        languages = auto.get("languages", {})
+        if not isinstance(languages, dict) or any(lang not in {"en", "es", "ca"} or value not in {-2, -1, 0} for lang, value in languages.items()):
+            raise ValueError(f"Invalid auto language adjustments for {model_id}")
+        if auto["status"] == "evaluated" and not (auto.get("basis") or {}).get("evaluation"):
+            raise ValueError(f"{model_id} is marked evaluated without an evaluation reference")
+    classifier = auto.get("classifier")
+    if classifier is not None and (not isinstance(classifier, dict) or type(classifier.get("priority")) is not int):
+        raise ValueError(f"Invalid classifier configuration for {model_id}")
+
+
+def in_pool(model, mode):
+    auto = model.auto or {}
+    return "levels" in auto and auto.get("status") in MODES[mode]
+
+
+def level(model, task, language):
+    auto = model.auto or {}
+    if "levels" not in auto:
+        return 0
+    return auto["levels"][task] + auto.get("languages", {}).get(language, 0)
+
+
+def status(model):
+    return (model.auto or {}).get("status")

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from auto import profiles as auto_profiles
+
 ROOT = Path(__file__).parent
 MODEL_ID = re.compile(r"^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$")
 PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h", "cache_write_30m", "cache_write_12h", "request", "search", "container",
@@ -90,6 +92,8 @@ class Model:
     retires_at: str | None = None
     creator: str | None = None
     description: str = ""
+    # Auto mode quality profile and classifier role (auto/profiles.py); None keeps the model out of Auto.
+    auto: dict | None = None
 
     @property
     def model_creator(self):
@@ -199,6 +203,7 @@ def load_models(path):
                 raise ValueError(f"Model {model.id} creates images without verified image pricing")
             if model.tier == "free" and any(model.pricing["base"].values()):
                 raise ValueError(f"Free model {model.id} cannot carry paid pricing")
+        auto_profiles.validate(model.id, model.auto)
         models[model.id] = model
     return models
 
@@ -254,6 +259,14 @@ class Settings:
         self.max_body_bytes = int(os.getenv("GATEWAY_MAX_BODY_BYTES", "2097152"))
         # Seconds /v1/models may spend confirming account access per model. 0 disables the check.
         self.catalog_probe_seconds = float(os.getenv("GATEWAY_CATALOG_PROBE_SECONDS", "1.5"))
+        # Auto routing: the LLM classifier's spending guard and deadline, and whether founders may test provisional profiles.
+        self.auto_classifier_daily_usd = money(os.getenv("AUTO_CLASSIFIER_DAILY_USD", "1.00"))
+        self.auto_classifier_rpm = int(os.getenv("AUTO_CLASSIFIER_RPM", "120"))
+        self.auto_classifier_timeout = float(os.getenv("AUTO_CLASSIFIER_TIMEOUT_SECONDS", "1.2"))
+        provisional = os.getenv("AUTO_ALLOW_PROVISIONAL_PROFILES", "false" if self.production else "true")
+        if provisional not in {"true", "false"} or self.auto_classifier_rpm < 0 or not 0 < self.auto_classifier_timeout <= 5:
+            raise ValueError("Invalid Auto routing settings")
+        self.auto_allow_provisional = provisional == "true"
         if self.rpm < 1 or not 0 < self.timeout <= 900 or self.max_body_bytes < 1024:
             raise ValueError("Invalid gateway limits")
 

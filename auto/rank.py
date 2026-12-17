@@ -1,0 +1,285 @@
+"""Deterministic model selection: gate, revalidate, prune, apply the quality floor, rank by expected cost.
+
+Every step is ordinary code over the registry. Nothing here can lower a request below its minimum
+level without saying so: when no model qualifies, the result is a status the App must show, with the
+below-floor options marked as needing the user's confirmation.
+"""
+from decimal import Decimal
+
+import search as search_tool
+from auto import profiles
+from auto.classifier import Requirements
+from auto.cost import expected_cost, fits_context, minimum_hold
+from auto.taxonomy import ATTACHMENT_CAPABILITY, DIFFICULTY_LABEL, TASK_LABEL, TASKS
+from pricing import rates_for
+
+PRICE_KEYS = ("input", "output", "cache_read", "search", "container", "image_output")
+
+
+def can_search(model):
+    return search_tool.supported(model)
+
+
+def hard_capable(model, profile, requirements):
+    """Explicit needs only: attachments the model must read, a file or image the user asked for, context size."""
+    explicit = profile.get("explicit") or {}
+    for kind in profile.get("attachments") or ():
+        if ATTACHMENT_CAPABILITY[kind] not in model.capabilities:
+            return False
+    if explicit.get("image") and not model.image_generation:
+        return False
+    if explicit.get("file") and not model.file_creation:
+        return False
+    return True
+
+
+def meets(model, requirements):
+    """Needs the classifier inferred, after revalidation."""
+    if requirements.search == "required" and not can_search(model):
+        return False
+    if requirements.output == "image" and not model.image_generation:
+        return False
+    if requirements.output == "file" and not model.file_creation:
+        return False
+    return True
+
+
+def revalidate(requirements, profile, capable, notes):
+    """Inferred needs are kept only when they can be met; explicit ones are never dropped here."""
+    explicit = profile.get("explicit") or {}
+    search_mode = explicit.get("search", "default")
+    task, level, search, output = requirements.task, requirements.difficulty, requirements.search, requirements.output
+    if explicit.get("image"):
+        output = "image"
+    elif explicit.get("file"):
+        output = "file"
+    if search_mode == "off" and search != "none":
+        search = "none"
+        notes.append("search_off")
+    elif search_mode == "prefer" and search == "none":
+        search = "optional"
+    if search == "required" and not any(can_search(model) for model in capable):
+        search = "optional"
+        notes.append("search_unavailable")
+    if output != "text" and not explicit.get(output) and not any(
+            (model.image_generation if output == "image" else model.file_creation) for model in capable):
+        notes.append(f"{output}_unavailable")
+        output = "text"
+    return Requirements(task=task, difficulty=level, search=search, output=output, language=requirements.language,
+                        source=requirements.source, confidence=requirements.confidence, escalation=requirements.escalation,
+                        tasks=list(requirements.tasks))
+
+
+def floor_level(model, requirements, language):
+    """The model's level for the request: its weakest level across every plausible task."""
+    return min(profiles.level(model, task, language) for task in (requirements.task, *requirements.tasks))
+
+
+def prices(model, now, tokens, settings):
+    rates = rates_for(model, now, tokens, settings) or {}
+    return {key: rates.get(key, Decimal(0)) for key in PRICE_KEYS}
+
+
+def dominates(better, worse, language, price_of):
+    """`better` is at least as good on everything that could matter and no more expensive on any price."""
+    if not set(worse.capabilities) <= set(better.capabilities):
+        return False
+    if better.image_generation < worse.image_generation or better.file_creation < worse.file_creation:
+        return False
+    if (better.max_input or better.context) < (worse.max_input or worse.context) or better.max_output < worse.max_output:
+        return False
+    if any(profiles.level(better, task, language) < profiles.level(worse, task, language) for task in TASKS):
+        return False
+    high, low = price_of(better), price_of(worse)
+    if any(high[key] > low[key] for key in PRICE_KEYS if low[key] or high[key]):
+        return False
+    strictly = (any(profiles.level(better, task, language) > profiles.level(worse, task, language) for task in TASKS)
+                or any(high[key] < low[key] for key in PRICE_KEYS)
+                or set(better.capabilities) > set(worse.capabilities))
+    return strictly
+
+
+def prune(models, language, price_of):
+    kept = []
+    for model in models:
+        if not any(other is not model and dominates(other, model, language, price_of) for other in models):
+            kept.append(model)
+    return kept
+
+
+def score(model, cost, profile, policy):
+    stats = (profile.get("model_stats") or {}).get(model.id) or {}
+    failure = float(stats.get("failure_rate") or 0)
+    ttft = float(stats.get("ttft_ms") or 0)
+    latency = policy["latency"]
+    penalty = 1 + max(0.0, ttft - latency["free_ms"]) * latency["per_ms"]
+    return cost * Decimal(str((1 + policy["reliability_weight"] * failure) * penalty))
+
+
+def reason_text(code, requirements, model, family=None, cached=False):
+    task = TASK_LABEL[requirements.task]
+    level = DIFFICULTY_LABEL[requirements.difficulty]
+    prefix = []
+    if requirements.output == "file":
+        prefix.append("Creates the file you asked for.")
+    elif requirements.output == "image":
+        prefix.append("Creates the image you asked for.")
+    if requirements.search == "required":
+        prefix.append("Uses live web search.")
+    if code == "explicit_request":
+        body = f"Using {model.name}, as you asked."
+    elif code == "explicit_family":
+        body = f"Using {family.title()}, as you asked: {model.name} fits this {level} {task.lower()} request best."
+    elif code == "continuity":
+        body = (f"Kept {model.name}: it meets this {level} {task.lower()} request and reuses the cached conversation."
+                if cached else f"Kept {model.name}: it meets this {level} {task.lower()} request and keeps the conversation consistent.")
+    else:
+        body = f"{task} · {level}: the lowest-cost model that meets this level."
+    return " ".join(prefix + [body])[:240]
+
+
+def entry(model, item, requirements, code):
+    return {"model": model.id, "provider": model.provider, "reason_code": code,
+            "level": floor_level(model, requirements, requirements.language),
+            "profile_status": profiles.status(model),
+            "expected_cost_usd": format(item["cost"]["usd"].quantize(Decimal("0.0000001")), "f"),
+            "minimum_hold_usd": format(item["hold"].quantize(Decimal("0.0000001")), "f"),
+            "cache_hit": item["cost"]["cache_hit"]}
+
+
+def rank(models, profile, requirements, policy, now, settings, usable, durable=True):
+    notes = []
+    excluded = {}
+
+    def drop(reason):
+        excluded[reason] = excluded.get(reason, 0) + 1
+
+    permitted = []
+    for model_id in profile["eligible"]:
+        model = models.get(model_id)
+        if model is None or not usable(model):
+            drop("unavailable")
+        elif model.id in profile.get("excluded_models", ()) or model.model_creator in profile.get("excluded_creators", ()):
+            drop("user_excluded")
+        else:
+            permitted.append(model)
+    capable = []
+    for model in permitted:
+        if not hard_capable(model, profile, requirements):
+            drop("capability")
+        elif not fits_context(model, profile, policy):
+            drop("context")
+        else:
+            capable.append(model)
+    requested = profile.get("requested") or {}
+    pool = [model for model in capable if profiles.in_pool(model, profile["profile_mode"])]
+    drop_count = len(capable) - len(pool)
+    if drop_count:
+        excluded["not_in_auto_pool"] = drop_count
+    final = revalidate(requirements, profile, pool or capable, notes)
+    language = final.language if final.language in {"en", "es", "ca"} else "en"
+    final.language = language
+    tokens = None
+
+    def price_of(model):
+        return prices(model, now, tokens, settings)
+
+    def priced(model):
+        cost = expected_cost(model, final, profile, policy, now, settings)
+        if cost is None:
+            return None
+        return {"model": model, "cost": cost, "hold": minimum_hold(model, final, profile, policy),
+                "score": score(model, cost["usd"], profile, policy)}
+
+    budget = profile.get("budget_usd")
+    ceiling = profile.get("cost_ceiling_usd")
+
+    # An explicit request is honoured when the member could pick that model themselves and it can do the job.
+    if requested:
+        wanted = [model for model in capable if model.id == requested.get("model") or model.id in requested.get("models", ())]
+        wanted = [model for model in wanted if meets(model, final)]
+        if wanted:
+            items = [item for item in (priced(model) for model in wanted) if item]
+            affordable = [item for item in items if budget is None or item["hold"] <= budget]
+            if affordable:
+                if requested.get("model"):
+                    choice, code = affordable[0], "explicit_request"
+                else:
+                    floor = [item for item in affordable if floor_level(item["model"], final, language) >= final.difficulty]
+                    choice = min(floor, key=lambda item: item["score"]) if floor else max(
+                        affordable, key=lambda item: (floor_level(item["model"], final, language), -item["score"]))
+                    code = "explicit_family"
+                model = choice["model"]
+                return {"status": "routed", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                        "candidates": [entry(model, choice, final, code)],
+                        "reason": {"code": code, "text": reason_text(code, final, model, requested.get("family"))}}
+        notes.append("requested_model_unavailable")
+
+    if not pool:
+        return {"status": "no_eligible_model", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                "candidates": [], "reason": {"code": "no_eligible_model",
+                                             "text": "No model available to Auto can handle this request. Choose a model."}}
+    able = [model for model in pool if meets(model, final)]
+    if len(able) < len(pool):
+        excluded["inferred_capability"] = len(pool) - len(able)
+    kept = prune(able, language, price_of)
+    if len(kept) < len(able):
+        excluded["dominated"] = len(able) - len(kept)
+    items = [item for item in (priced(model) for model in kept) if item]
+    qualifying = [item for item in items if floor_level(item["model"], final, language) >= final.difficulty]
+    below = sorted((item for item in items if item not in qualifying),
+                   key=lambda item: (-floor_level(item["model"], final, language), item["score"]))
+
+    def alternatives(rows, code):
+        return [entry(item["model"], item, final, code) | {"requires_confirmation": True} for item in rows[:3]]
+
+    if not qualifying:
+        return {"status": "no_qualifying_model", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                "candidates": [], "alternatives": alternatives(below, "below_floor"),
+                "reason": {"code": "no_qualifying_model",
+                           "text": "No model available to Auto meets this request's level. Choose a model or confirm a lower one."}}
+    if ceiling is not None:
+        within = [item for item in qualifying if item["cost"]["usd"] <= ceiling]
+        if not within:
+            over = sorted(qualifying, key=lambda item: item["score"])
+            return {"status": "cost_ceiling", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                    "candidates": [], "alternatives": alternatives(over, "over_ceiling"),
+                    "reason": {"code": "cost_ceiling",
+                               "text": "Every model that meets this request's level costs more than your workspace's Auto limit."}}
+        qualifying = within
+    if budget is not None:
+        affordable = [item for item in qualifying if item["hold"] <= budget]
+        if not affordable:
+            cheaper = sorted((item for item in below if item["hold"] <= budget),
+                             key=lambda item: (-floor_level(item["model"], final, language), item["score"]))
+            return {"status": "insufficient_budget", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                    "candidates": [], "alternatives": alternatives(cheaper, "below_floor"),
+                    "reason": {"code": "insufficient_budget",
+                               "text": "The remaining budget doesn't cover a model that meets this request's level."}}
+        qualifying = affordable
+    ranked = sorted(qualifying, key=lambda item: (item["score"], item["model"].id))
+    best = ranked[0]
+    code = "lowest_cost"
+    previous = (profile.get("history") or {}).get("previous_model")
+    tolerance = Decimal(str(policy["continuity_tolerance"]))
+    keep = next((item for item in ranked if item["model"].id == previous), None)
+    if keep is not None and keep["score"] <= best["score"] * (1 + tolerance):
+        best, code = keep, "continuity"
+    chosen = [best]
+    providers = {best["model"].provider}
+    # Fallbacks are tried only before any hold exists. Without the durable ledger the request key can't move
+    # to another processor, so fallbacks then stay with the first candidate's processor.
+    # First prefer fallbacks on other processors (an outage rarely hits two), then fill by rank.
+    for distinct in (True, False):
+        for item in ranked:
+            if len(chosen) >= policy["candidates"]:
+                break
+            same = item["model"].provider == best["model"].provider
+            if item in chosen or (not durable and not same) or (distinct and item["model"].provider in providers):
+                continue
+            chosen.append(item)
+            providers.add(item["model"].provider)
+    model = best["model"]
+    return {"status": "routed", "requirements": final.public(), "notes": notes, "excluded": excluded,
+            "candidates": [entry(item["model"], item, final, code if item is best else "fallback") for item in chosen],
+            "reason": {"code": code, "text": reason_text(code, final, model, cached=best["cost"]["cache_hit"] > 0)}}

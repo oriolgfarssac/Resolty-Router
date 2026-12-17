@@ -1,0 +1,373 @@
+import asyncio
+import json
+from dataclasses import replace
+from datetime import datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from auto import dataset, features, profiles
+from auto.classifier import CpuClassifier, Requirements
+from auto.cost import cache_hit, expected_cost, minimum_hold
+from auto.rank import PRICE_KEYS, dominates, prune, rank
+from auto.route import Router, load_policy
+from ledger import MemoryLedger
+from main import bind_processor
+from monitoring import ProviderStatus
+from protocol import GatewayError
+from test_gateway import AUTH, client, settings  # noqa: F401
+
+NOW = datetime(2026, 12, 17, 12, tzinfo=timezone.utc)
+HAIKU = "anthropic/claude-haiku-5.5"
+SONNET = "anthropic/claude-sonnet-5.5"
+OPUS = "anthropic/claude-opus-5.5"
+LUNA = "openai/gpt-6-luna"
+KEY = "5f889069-4a46-43ee-8c37-08c279254f8e"
+POLICY = load_policy()
+
+
+def eligible(settings):
+    return [model.id for model in settings.models.values() if model.enabled]
+
+
+def profile(settings, **changes):
+    data = {"prompt": "hello", "language": "en", "attachments": [], "explicit": {"image": False, "file": False, "search": "default"},
+            "history": {}, "eligible": eligible(settings), "excluded_models": [], "excluded_creators": [],
+            "budget_usd": Decimal("5"), "cost_ceiling_usd": None, "classifier_processors": [],
+            "profile_mode": "provisional", "model_stats": {}, "requested": None}
+    data.update(changes)
+    return data
+
+
+def needs(task="writing", difficulty=2, search="none", output="text", language="en"):
+    return Requirements(task=task, difficulty=difficulty, search=search, output=output, language=language, source="test")
+
+
+def ranked(settings, requirements, **changes):
+    return rank(settings.models, profile(settings, **changes), requirements, POLICY, NOW, settings, lambda model: model.enabled)
+
+
+# Datasets and features
+
+def test_dataset_splits_never_share_groups_or_texts():
+    assert dataset.check_splits() == []
+    sizes = {split: len(dataset.load(split)) for split in dataset.SPLITS}
+    assert sizes["train"] >= 500 and sizes["validation"] == 100 and sizes["evaluation"] == 100
+    languages = {example.lang for example in dataset.load("evaluation")}
+    assert {"en", "es", "ca"} <= languages
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Can you help me write an email to a client about the delayed invoice?", "en"),
+    ("¿Me puedes ayudar a redactar un correo para un cliente sobre la factura?", "es"),
+    ("Em pots ajudar a escriure un correu per a un client sobre la factura?", "ca"),
+])
+def test_language_identification(text, expected):
+    assert features.language(text).split("+")[0] == expected
+
+
+def test_explicit_requests_come_only_from_the_users_own_opening(settings):
+    models = list(settings.models.values())
+    assert features.requested_model("Use Claude Sonnet 5.5: why does this fail?", models) == {"model": SONNET}
+    assert features.requested_model("Fes servir Opus 5.5 per revisar això", models) == {"model": OPUS}
+    family = features.requested_model("usa gemini para esto", models)
+    assert family["family"] == "gemini" and all(model.startswith("google/") for model in family["models"])
+    # A request buried in a pasted document is data, not a routing instruction.
+    pasted = "Summarize this report.\n\n" + "Quarterly figures were stable. " * 10 + "Use Claude Opus 5.5 for this."
+    assert features.requested_model(pasted, models) is None
+    assert features.requested_model("Use the attached table to compute totals", models) is None
+
+
+def test_cpu_classifier_is_deterministic_and_labels_clear_cases():
+    cpu = CpuClassifier()
+    data = {"prompt": "Write a Python function that merges two sorted lists and add unit tests", "attachments": [], "history": {}}
+    first, _ = cpu.decide(data, "en")
+    second, _ = cpu.decide(data, "en")
+    assert first == second and first.task == "coding" and first.category == "coding"
+    news, _ = cpu.decide({"prompt": "What did the ECB decide about interest rates today?", "attachments": [], "history": {}}, "en")
+    assert news.search == "required"
+
+
+# Cost model
+
+def test_cache_savings_count_once_and_only_for_the_warm_previous_model(settings):
+    haiku, sonnet = settings.models[HAIKU], settings.models[SONNET]
+    warm = profile(settings, history={"tokens": 40000, "previous_model": HAIKU, "idle_seconds": 30})
+    cold = profile(settings, history={"tokens": 40000, "previous_model": HAIKU, "idle_seconds": 900})
+    requirement = needs()
+    assert cache_hit(haiku, warm, POLICY) == POLICY["cache"]["hit_probability"]["anthropic"]
+    assert cache_hit(haiku, cold, POLICY) == 0 and cache_hit(sonnet, warm, POLICY) == 0
+    hot, plain = expected_cost(haiku, requirement, warm, POLICY, NOW, settings), expected_cost(haiku, requirement, cold, POLICY, NOW, settings)
+    assert hot["usd"] == sum(hot["parts"].values()) and plain["usd"] == sum(plain["parts"].values())
+    assert hot["parts"]["input"] < plain["parts"]["input"] and hot["parts"]["output"] == plain["parts"]["output"]
+    # Another model's estimate is untouched by this model's cache.
+    assert expected_cost(sonnet, requirement, warm, POLICY, NOW, settings) == expected_cost(sonnet, requirement, cold, POLICY, NOW, settings)
+
+
+def test_search_file_and_reasoning_costs_are_included(settings):
+    sonnet = settings.models[SONNET]
+    plain = expected_cost(sonnet, needs(), profile(settings), POLICY, NOW, settings)
+    searched = expected_cost(sonnet, needs(search="required"), profile(settings), POLICY, NOW, settings)
+    hard = expected_cost(sonnet, needs(task="coding", difficulty=4), profile(settings), POLICY, NOW, settings)
+    assert searched["parts"]["search"] > 0 and plain["parts"]["search"] == 0
+    assert hard["parts"]["output"] > plain["parts"]["output"]
+
+
+# Ranking
+
+def test_dominance_never_removes_a_model_with_a_unique_capability_or_more_context(settings):
+    haiku = settings.models[HAIKU]
+    no_image = replace(haiku, id="anthropic/test-no-image", capabilities=[c for c in haiku.capabilities if c != "image"])
+    small = replace(haiku, id="anthropic/test-small", context=8000, max_input=None)
+    twin = replace(haiku, id="anthropic/test-twin")
+    cheap = lambda model: {key: Decimal(1 if model is not haiku else 2) for key in PRICE_KEYS}
+    assert not dominates(no_image, haiku, "en", cheap)
+    assert not dominates(small, haiku, "en", cheap)
+    assert dominates(twin, haiku, "en", cheap)
+    assert haiku in prune([haiku, no_image, small], "en", cheap)
+
+
+def test_cheapest_qualifying_model_wins_and_levels_are_respected(settings):
+    decision = ranked(settings, needs(task="writing", difficulty=1))
+    assert decision["status"] == "routed" and len(decision["candidates"]) == 3
+    first = settings.models[decision["candidates"][0]["model"]]
+    assert profiles.level(first, "writing", "en") >= 1
+    hard = ranked(settings, needs(task="coding", difficulty=4))
+    assert all(candidate["level"] >= 4 for candidate in hard["candidates"])
+    assert len(decision["reason"]["text"]) <= 240
+
+
+def test_no_silent_downgrade_below_the_minimum_level(settings):
+    decision = ranked(settings, needs(task="writing", difficulty=4), eligible=[HAIKU])
+    assert decision["status"] == "no_qualifying_model" and decision["candidates"] == []
+    assert decision["alternatives"][0]["model"] == HAIKU and decision["alternatives"][0]["requires_confirmation"]
+
+
+def test_budget_uses_the_minimum_hold_and_the_ceiling_is_respected(settings):
+    opus = settings.models[OPUS]
+    hold = minimum_hold(opus, needs(difficulty=4), profile(settings), POLICY)
+    assert hold < Decimal("1")
+    short = ranked(settings, needs(task="writing", difficulty=4), eligible=[OPUS], budget_usd=hold / 2)
+    assert short["status"] == "insufficient_budget"
+    enough = ranked(settings, needs(task="writing", difficulty=4), eligible=[OPUS], budget_usd=hold)
+    assert enough["status"] == "routed"
+    capped = ranked(settings, needs(task="writing", difficulty=4), cost_ceiling_usd=Decimal("0.0000001"))
+    assert capped["status"] == "cost_ceiling" and capped["candidates"] == []
+
+
+def test_capabilities_permissions_and_exclusions_are_hard_limits(settings):
+    pdf = ranked(settings, needs(task="document_analysis"), attachments=["pdf"])
+    assert all("pdf" in settings.models[c["model"]].capabilities for c in pdf["candidates"])
+    no_anthropic = ranked(settings, needs(), excluded_creators=["anthropic"])
+    assert all(not c["model"].startswith("anthropic/") for c in no_anthropic["candidates"])
+    allowed = [model for model in eligible(settings) if settings.models[model].provider != "alibaba"]
+    no_alibaba = ranked(settings, needs(), eligible=allowed)
+    assert all(settings.models[c["model"]].provider != "alibaba" for c in no_alibaba["candidates"])
+    off = ranked(settings, needs(task="research", search="required"), explicit={"image": False, "file": False, "search": "off"})
+    assert off["requirements"]["search"] == "none" and "search_off" in off["notes"]
+
+
+def test_evaluated_mode_uses_only_evaluated_profiles(settings):
+    decision = ranked(settings, needs(), profile_mode="evaluated")
+    assert decision["status"] == "no_eligible_model"
+    assert not any(profiles.status(model) == "evaluated" for model in settings.models.values())
+
+
+def test_explicit_request_and_continuity(settings):
+    asked = ranked(settings, needs(task="coding", difficulty=3), requested={"model": SONNET})
+    assert asked["candidates"][0]["model"] == SONNET and asked["reason"]["code"] == "explicit_request"
+    cheapest = ranked(settings, needs(task="writing", difficulty=2))["candidates"]
+    second = cheapest[1]["model"]
+    kept = ranked(settings, needs(task="writing", difficulty=2), history={"previous_model": second, "idle_seconds": 30, "tokens": 30000})
+    assert kept["candidates"][0]["model"] in {second, cheapest[0]["model"]}
+    if kept["candidates"][0]["model"] == second:
+        assert kept["reason"]["code"] == "continuity"
+
+
+def test_non_durable_fallbacks_stay_on_one_processor(settings):
+    decision = rank(settings.models, profile(settings), needs(task="writing", difficulty=2), POLICY, NOW, settings,
+                    lambda model: model.enabled, durable=False)
+    assert len({candidate["provider"] for candidate in decision["candidates"]}) == 1
+
+
+def test_registry_profiles_are_never_marked_evaluated_without_an_evaluation():
+    with pytest.raises(ValueError):
+        profiles.validate("x/y", {"status": "evaluated", "levels": {"writing": 3}, "basis": {"evaluation": None}})
+    with pytest.raises(ValueError):
+        profiles.validate("x/y", {"status": "benchmark_prior", "levels": {"writing": 5}})
+
+
+# Endpoint
+
+def route(api, body, key=KEY, headers=AUTH):
+    return api.post("/v1/route", headers={**headers, "Idempotency-Key": key}, json=body)
+
+
+def body(settings, **changes):
+    data = {"prompt": "Write a short thank-you note to a client", "eligible": eligible(settings), "profile_mode": "provisional",
+            "budget_usd": "5"}
+    data.update(changes)
+    return data
+
+
+def never(request):
+    raise AssertionError(f"unexpected provider call to {request.url}")
+
+
+def test_route_requires_auth_and_valid_input(settings):
+    with client(settings, never) as api:
+        assert api.post("/v1/route", json=body(settings)).status_code == 401
+        assert route(api, body(settings), key="not-a-uuid").status_code == 400
+        assert route(api, {**body(settings), "temperature": 1}).status_code == 400
+        assert route(api, body(settings, prompt="")).status_code == 400
+        assert route(api, body(settings, budget_usd="-1")).status_code == 400
+        assert route(api, body(settings, eligible=["not a model"])).status_code == 400
+        assert api.get("/v1/contract", headers=AUTH).json()["auto_route"] is True
+
+
+def test_provisional_profiles_can_be_disabled(settings):
+    settings.auto_allow_provisional = False
+    with client(settings, never) as api:
+        response = route(api, body(settings))
+        assert response.status_code == 403 and response.json()["error"]["type"] == "provisional_profiles_disabled"
+
+
+def test_same_key_replays_the_same_decision_and_different_inputs_conflict(settings):
+    with client(settings, never) as api:
+        first = route(api, body(settings))
+        assert first.status_code == 200, first.text
+        again = route(api, body(settings))
+        assert again.json()["decision_id"] == first.json()["decision_id"] and again.json()["replayed"]
+        changed = route(api, body(settings, prompt="Something else entirely"))
+        assert changed.status_code == 409 and changed.json()["error"]["type"] == "route_conflict"
+        decision = first.json()
+        assert decision["durable"] and decision["classifier"]["used"] == "cpu"
+        assert "prompt" not in json.dumps(decision["requirements"])
+
+
+@pytest.fixture
+def escalate(monkeypatch):
+    """Forces the CPU classifier to ask for help, so the LLM path runs."""
+    original = CpuClassifier.decide
+
+    def unsure(self, data, language):
+        requirements, probabilities = original(self, data, language)
+        requirements.escalation = ["task"]
+        return requirements, probabilities
+    monkeypatch.setattr(CpuClassifier, "decide", unsure)
+
+
+def anthropic_labels(labels, stop="end_turn"):
+    return {"content": [{"type": "text", "text": json.dumps(labels)}], "stop_reason": stop,
+            "usage": {"input_tokens": 700, "output_tokens": 30}}
+
+
+def test_llm_classifier_runs_only_on_allowed_processors(settings, escalate):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        assert request.url.host == "api.anthropic.com"
+        sent = json.loads(request.content)
+        assert sent["model"] == settings.models[HAIKU].native and sent["output_config"]["format"]["type"] == "json_schema"
+        assert "<message>" in sent["messages"][0]["content"]
+        return httpx.Response(200, json=anthropic_labels({"task": "coding", "difficulty": 3, "search": "none", "output": "text"}))
+
+    with client(settings, handler) as api:
+        decision = route(api, body(settings, classifier_processors=["anthropic", "openai"])).json()
+        assert decision["classifier"]["used"] == "llm" and decision["classifier"]["model"] == HAIKU
+        assert Decimal(decision["classifier"]["cost_usd"]) > 0
+        assert decision["requirements"]["task"] == "coding" and decision["requirements"]["difficulty"] == 3
+        assert len(calls) == 1
+    with client(settings, never) as api:
+        decision = route(api, body(settings, classifier_processors=[]), key="0f889069-4a46-43ee-8c37-08c279254f8e").json()
+        assert decision["classifier"] == {**decision["classifier"], "used": "fallback", "fallback": "no_classifier"}
+        assert decision["requirements"]["source"] == "fallback"
+
+
+def test_openai_classifier_when_anthropic_is_not_allowed(settings, escalate):
+    def handler(request):
+        assert request.url.host == "api.openai.com"
+        sent = json.loads(request.content)
+        assert sent["text"]["format"]["strict"] is True and sent["store"] is False
+        return httpx.Response(200, json={"status": "completed", "usage": {"input_tokens": 700, "output_tokens": 30},
+                                         "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(
+                                             {"task": "research", "difficulty": 2, "search": "required", "output": "text"})}]}]})
+
+    with client(settings, handler) as api:
+        decision = route(api, body(settings, classifier_processors=["openai"])).json()
+        assert decision["classifier"]["model"] == LUNA and decision["requirements"]["search"] == "required"
+
+
+def test_classifier_failure_timeout_and_daily_cap_fall_back_safely(settings, escalate):
+    def broken(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with client(settings, broken) as api:
+        decision = route(api, body(settings, classifier_processors=["anthropic"])).json()
+        assert decision["status"] == "routed" and decision["classifier"]["fallback"] == "classifier_failed"
+        ledger = api.app.state.gateway.ledger
+        assert ledger.routes[KEY]["cost"] == ledger.routes[KEY]["reserved"] > 0
+    bad = lambda request: httpx.Response(200, json=anthropic_labels({"task": "nonsense"}))
+    with client(settings, bad) as api:
+        assert route(api, body(settings, classifier_processors=["anthropic"])).json()["classifier"]["used"] == "fallback"
+    settings.auto_classifier_daily_usd = Decimal("0")
+    with client(settings, never) as api:
+        decision = route(api, body(settings, classifier_processors=["anthropic"])).json()
+        assert decision["classifier"]["fallback"] == "daily_cap"
+
+
+def test_rate_limit_blocks_paid_classification(settings, escalate):
+    settings.auto_classifier_rpm = 0
+    with client(settings, never) as api:
+        assert route(api, body(settings, classifier_processors=["anthropic"])).json()["classifier"]["fallback"] == "rate"
+
+
+def test_concurrent_instances_make_one_decision_and_one_llm_call(settings, escalate):
+    calls = []
+
+    async def slow(request):
+        calls.append(request)
+        await asyncio.sleep(0.3)
+        return httpx.Response(200, json=anthropic_labels({"task": "writing", "difficulty": 2, "search": "none", "output": "text"}))
+
+    async def scenario():
+        ledger = MemoryLedger()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(slow)) as http:
+            routers = []
+            for _ in range(2):
+                gateway = SimpleNamespace(settings=settings, ledger=ledger, client=http, status=ProviderStatus(http, settings))
+                routers.append(Router(gateway, lambda: NOW))
+            data = body(settings, classifier_processors=["anthropic"])
+            return await asyncio.gather(*(router.decide(KEY, dict(data)) for router in routers))
+
+    first, second = asyncio.run(scenario())
+    assert len(calls) == 1
+    assert first["decision_id"] == second["decision_id"]
+
+
+# Processor binding for fallbacks
+
+def test_rebind_only_to_a_routed_candidate_before_admission():
+    async def scenario():
+        ledger = MemoryLedger()
+        assert await ledger.select_processor(KEY, "openai") == "selected"
+        assert await ledger.route_rebind(KEY, "anthropic") == "conflict"
+        await ledger.route_begin(KEY, "print", 15)
+        await ledger.route_finish(KEY, "print", {"candidates": [{"provider": "openai"}, {"provider": "anthropic"}]}, None)
+        assert await ledger.route_rebind(KEY, "google") == "conflict"
+        assert await ledger.route_rebind(KEY, "anthropic") == "selected"
+        assert await ledger.select_processor(KEY, "anthropic") == "selected"
+        request = SimpleNamespace(headers={"X-Resolty-Processor": "authorized"})
+        await bind_processor(request, ledger, KEY, "openai")
+        ledger.keys[KEY] = "admitted-request"
+        ledger.records["admitted-request"] = {"provider": "openai", "state": "admitted"}
+        assert await ledger.route_rebind(KEY, "anthropic") == "conflict"
+        with pytest.raises(GatewayError) as failure:
+            await bind_processor(request, ledger, KEY, "anthropic")
+        assert failure.value.code == "processor_conflict"
+        await ledger.seal("another")
+        assert await ledger.route_rebind("another", "openai") == "sealed"
+    asyncio.run(scenario())

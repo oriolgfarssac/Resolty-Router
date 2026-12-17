@@ -1,0 +1,34 @@
+"""Labels shared by the classifier, the ranking and the datasets."""
+
+TASKS = ("conversation", "writing", "transform", "support", "creative", "coding", "math_reasoning",
+         "research", "document_analysis", "data_analysis")
+# Dataset codes, kept short so the hand-written files stay readable.
+TASK_CODES = {"conv": "conversation", "write": "writing", "xform": "transform", "support": "support",
+              "creative": "creative", "code": "coding", "math": "math_reasoning", "research": "research",
+              "doc": "document_analysis", "data": "data_analysis"}
+# The five values usage_events.task_category accepts (App migration 20261120150000).
+CATEGORY = {"conversation": "general", "writing": "writing", "transform": "writing", "support": "writing",
+            "creative": "writing", "coding": "coding", "math_reasoning": "analysis", "research": "research",
+            "document_analysis": "analysis", "data_analysis": "analysis"}
+DIFFICULTIES = (1, 2, 3, 4)
+SEARCH = ("none", "optional", "required")
+SEARCH_CODES = {"n": "none", "o": "optional", "r": "required"}
+OUTPUTS = ("text", "file", "image")
+OUTPUT_CODES = {"t": "text", "f": "file", "i": "image"}
+REASONING = ("none", "low", "high")
+ATTACHMENTS = ("image", "pdf", "office", "text_file")
+# The registry capability each attachment kind needs.
+ATTACHMENT_CAPABILITY = {"image": "image", "pdf": "pdf", "office": "office", "text_file": "text_file"}
+LANGUAGES = ("en", "es", "ca", "other")
+
+TASK_LABEL = {"conversation": "Conversation", "writing": "Writing", "transform": "Rewriting", "support": "Customer support",
+              "creative": "Creative writing", "coding": "Coding", "math_reasoning": "Maths and reasoning",
+              "research": "Research", "document_analysis": "Document analysis", "data_analysis": "Data analysis"}
+DIFFICULTY_LABEL = {1: "simple", 2: "standard", 3: "demanding", 4: "expert"}
+
+
+def reasoning_for(task, difficulty):
+    """Reasoning depth follows the task and level; V1 keeps each model's registry effort and uses this only for cost."""
+    if difficulty >= 4 or (difficulty >= 3 and task in {"coding", "math_reasoning", "data_analysis"}):
+        return "high"
+    return "low" if difficulty >= 2 else "none"

@@ -70,6 +70,14 @@ async def bind_processor(request, ledger, key, provider):
     if result == "sealed":
         raise GatewayError(409, "request_sealed", "This request is closed to admission.")
     if result == "conflict":
+        # An Auto request may move to another routed candidate's processor, but only before admission.
+        try:
+            result = await ledger.route_rebind(key, provider)
+        except (GatewayError, AttributeError):
+            result = "conflict"
+        if result == "sealed":
+            raise GatewayError(409, "request_sealed", "This request is closed to admission.")
+    if result == "conflict":
         raise GatewayError(409, "processor_conflict", "This request key is already bound to another provider.")
     if result != "selected":
         raise GatewayError(503, "ledger_unavailable", "The usage ledger is unavailable.")
@@ -616,6 +624,8 @@ class Gateway:
         self.settings = settings
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
+        # Built on the first /v1/route call, so manual traffic never loads the classifier weights.
+        self.auto = None
 
     async def admit(self, request, model_id, body, requested, media):
         key = request.headers.get("Idempotency-Key", "")
@@ -823,7 +833,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
     @app.get("/v1/contract", dependencies=[Depends(authorized)])
     async def contract(request: Request):
         settings = request.app.state.gateway.settings
-        return JSONResponse({"version": ADMISSION_CONTRACT, "manual_chat": True,
+        return JSONResponse({"version": ADMISSION_CONTRACT, "manual_chat": True, "auto_route": True,
                              "processor_authorization_required": settings.require_processor,
                              "admission_seal": True}, headers=HEADERS)
 
@@ -941,6 +951,20 @@ def create_app(settings=None, *, transport=None, ledger=None):
         trace("context_summarized", request.headers.get("Idempotency-Key"), complete=result["summary"] is not None,
               cost_usd=result["usage"]["cost_usd"])
         return JSONResponse(result, headers=HEADERS)
+
+    @app.post("/v1/route", dependencies=[Depends(authorized)])
+    async def route(request: Request):
+        from auto import route as auto_route  # Loaded on first use: manual chat never pays for it.
+
+        gateway = request.app.state.gateway
+        if gateway.auto is None:
+            gateway.auto = auto_route.Router(gateway, utcnow)
+        data = await body_from(request, auto_route.MAX_BODY, auto_route.FIELDS)
+        decision = await gateway.auto.decide(request.headers.get("Idempotency-Key", ""), data)
+        trace("auto_routed", request.headers.get("Idempotency-Key"), status=decision["status"],
+              classifier=decision["classifier"]["used"], category=decision["category"],
+              model=(decision["candidates"] or [{}])[0].get("model"), replayed=decision.get("replayed", False))
+        return JSONResponse(decision, headers=HEADERS)
 
     @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
     async def quote(request: Request):

@@ -1,0 +1,230 @@
+"""POST /v1/route: one Auto decision per App request key, the same on every Router instance.
+
+The flow is classify (CPU, then an LLM only when unsure and allowed), rank, store. A decision moves
+no money and creates no hold; the App quotes and holds only the candidate it finally sends.
+"""
+import asyncio
+import hashlib
+import json
+import re
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from uuid import uuid4
+
+from auto import features
+from auto.classifier import CpuClassifier, LlmClassifier, ceiling_usd, classifier_model
+from auto.rank import rank
+from auto.taxonomy import ATTACHMENTS, TASKS, DIFFICULTIES, SEARCH, OUTPUTS
+from protocol import GatewayError
+from validation import invalid
+
+ENGINE = "auto-v1.0"
+POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
+FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
+          "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats"}
+MAX_BODY = 64_000
+PROMPT_CHARS = 16_000
+STALE_SECONDS = 15
+PENDING_WAIT = 1.5
+REQUEST_KEY = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+MODEL_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9._:-]{0,99}")
+USABLE_STATUSES = {"operational", "metadata_accessible", "unverified", "configured"}
+CLASSIFIER_PROCESSORS = {"anthropic", "openai"}
+
+
+def load_policy(path=POLICY_PATH):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def money(value, name):
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 32:
+        raise invalid(f"{name} must be a decimal string.")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        raise invalid(f"{name} must be a decimal string.") from None
+    if not amount.is_finite() or amount < 0:
+        raise invalid(f"{name} must be a non-negative amount.")
+    return amount
+
+
+def ids(value, name, limit=200):
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > limit or not all(isinstance(item, str) and len(item) <= 140 for item in value):
+        raise invalid(f"{name} must be a list of identifiers.")
+    return value
+
+
+def previous_labels(value):
+    if value is None:
+        return None
+    if (not isinstance(value, dict) or set(value) != {"task", "difficulty", "search", "output"}
+            or value["task"] not in TASKS or value["difficulty"] not in DIFFICULTIES
+            or value["search"] not in SEARCH or value["output"] not in OUTPUTS):
+        raise invalid("history.previous must carry task, difficulty, search and output labels.")
+    return dict(value)
+
+
+def read_profile(data, settings):
+    if not isinstance(data, dict) or data.keys() - FIELDS:
+        raise invalid("The route request includes unsupported parameters.")
+    prompt = data.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip() or "\x00" in prompt:
+        raise invalid("Send the user's message as prompt.")
+    attachments = data.get("attachments") or []
+    if not isinstance(attachments, list) or not set(attachments) <= set(ATTACHMENTS) or len(attachments) > 10:
+        raise invalid("Attachments must be a list of file kinds.")
+    explicit = data.get("explicit") or {}
+    if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search"}
+            or any(not isinstance(explicit.get(key, False), bool) for key in ("image", "file"))
+            or explicit.get("search", "default") not in {"default", "auto", "prefer", "off"}):
+        raise invalid("Explicit capabilities must be image and file flags and a project search mode.")
+    history = data.get("history") or {}
+    if not isinstance(history, dict) or history.keys() - {"tokens", "messages", "previous_model", "idle_seconds", "previous", "previous_user"}:
+        raise invalid("History carries only counts, the previous model and labels.")
+    for key in ("tokens", "messages", "idle_seconds"):
+        if history.get(key) is not None and (type(history[key]) is not int or not 0 <= history[key] <= 10_000_000):
+            raise invalid(f"history.{key} must be a non-negative integer.")
+    if history.get("previous_model") is not None and not (isinstance(history["previous_model"], str) and MODEL_ID.fullmatch(history["previous_model"])):
+        raise invalid("history.previous_model must be a model id.")
+    if history.get("previous_user") is not None and not isinstance(history["previous_user"], str):
+        raise invalid("history.previous_user must be text.")
+    eligible = ids(data.get("eligible"), "eligible")
+    if not eligible or not all(MODEL_ID.fullmatch(model) for model in eligible):
+        raise invalid("Send the models this member may use as eligible.")
+    processors = ids(data.get("classifier_processors"), "classifier_processors", 10)
+    mode = data.get("profile_mode", "evaluated")
+    if mode not in {"evaluated", "provisional"}:
+        raise invalid("profile_mode must be evaluated or provisional.")
+    if mode == "provisional" and not settings.auto_allow_provisional:
+        raise GatewayError(403, "provisional_profiles_disabled", "Provisional Auto profiles are not enabled on this Router.")
+    stats = data.get("model_stats") or {}
+    if not isinstance(stats, dict) or len(stats) > 200 or any(
+            not isinstance(value, dict) or value.keys() - {"failure_rate", "ttft_ms"}
+            or any(not isinstance(number, (int, float)) or isinstance(number, bool) or number < 0 for number in value.values())
+            for value in stats.values()):
+        raise invalid("model_stats must map model ids to failure_rate and ttft_ms.")
+    language = data.get("language")
+    if language is not None and language not in {"en", "es", "ca", "other"}:
+        raise invalid("language must be en, es, ca or other.")
+    return {
+        "prompt": prompt[:PROMPT_CHARS], "language": language, "attachments": sorted(set(attachments)),
+        "explicit": {"image": explicit.get("image", False), "file": explicit.get("file", False),
+                     "search": explicit.get("search", "default")},
+        "history": {**{key: history.get(key) for key in ("tokens", "messages", "previous_model", "idle_seconds")},
+                    "previous": previous_labels(history.get("previous")),
+                    "previous_user": (history.get("previous_user") or "")[:600] or None},
+        "eligible": list(dict.fromkeys(eligible)),
+        "excluded_models": ids(data.get("excluded_models"), "excluded_models"),
+        "excluded_creators": ids(data.get("excluded_creators"), "excluded_creators", 50),
+        "budget_usd": money(data.get("budget_usd"), "budget_usd"),
+        "cost_ceiling_usd": money(data.get("cost_ceiling_usd"), "cost_ceiling_usd"),
+        "classifier_processors": [processor for processor in processors if processor in CLASSIFIER_PROCESSORS],
+        "profile_mode": mode,
+        "model_stats": stats,
+    }
+
+
+def fingerprint(profile):
+    canonical = json.dumps({**profile, "budget_usd": str(profile["budget_usd"]), "cost_ceiling_usd": str(profile["cost_ceiling_usd"])},
+                           sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256((ENGINE + "\n" + canonical).encode("utf-8")).hexdigest()
+
+
+class Router:
+    def __init__(self, gateway, clock, weights=None, policy=None):
+        self.gateway = gateway
+        self.clock = clock
+        self.cpu = CpuClassifier(weights) if weights else CpuClassifier()
+        self.policy = policy or load_policy()
+
+    def usable(self, now):
+        settings, status = self.gateway.settings, self.gateway.status
+
+        def check(model):
+            if not settings.usable(model, now):
+                return False
+            return status.catalog_status(model, now).get("status") in USABLE_STATUSES
+        return check
+
+    async def wait_for(self, key):
+        loop = asyncio.get_running_loop()
+        until = loop.time() + PENDING_WAIT
+        while loop.time() < until:
+            await asyncio.sleep(0.15)
+            decision = await self.gateway.ledger.route_get(key)
+            if decision:
+                return decision
+        return None
+
+    async def decide(self, key, data):
+        if not REQUEST_KEY.fullmatch(key or ""):
+            raise invalid("Send the App request UUID as Idempotency-Key.")
+        settings, ledger = self.gateway.settings, self.gateway.ledger
+        profile = read_profile(data, settings)
+        print_ = fingerprint(profile)
+        durable = True
+        try:
+            began = await ledger.route_begin(key, print_, STALE_SECONDS)
+        except GatewayError:
+            # Without the routing ledger: no paid classification and no cross-processor fallback.
+            durable, began = False, {"outcome": "owner"}
+        if began.get("outcome") == "decided":
+            return {**began["decision"], "replayed": True}
+        if began.get("outcome") == "conflict":
+            raise GatewayError(409, "route_conflict", "This request key was already routed with different inputs.")
+        if began.get("outcome") == "pending":
+            decision = await self.wait_for(key)
+            if decision:
+                return {**decision, "replayed": True}
+            raise GatewayError(409, "route_in_progress", "This request is being routed. Retry shortly.")
+        if began.get("outcome") != "owner":
+            raise GatewayError(503, "ledger_unavailable", "The routing ledger returned an unexpected result.")
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + settings.auto_classifier_timeout
+        now = self.clock()
+        language = profile["language"] or features.language(profile["prompt"]).split("+")[0]
+        profile["language"] = language
+        profile["requested"] = features.requested_model(profile["prompt"], [
+            settings.models[model] for model in profile["eligible"] if model in settings.models])
+        requirements, probabilities = self.cpu.decide(profile, language)
+        classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
+        cost = None
+        if requirements.escalation:
+            model = classifier_model(settings, profile["classifier_processors"], now) if durable else None
+            outcome = None
+            if model is not None:
+                try:
+                    outcome = (await ledger.route_reserve(key, ceiling_usd(model), settings.auto_classifier_daily_usd,
+                                                          settings.auto_classifier_rpm)).get("outcome")
+                except GatewayError:
+                    outcome = "ledger_unavailable"
+            if outcome == "allowed":
+                labels, cost = await LlmClassifier(self.gateway.client, settings, model, self.clock).classify(profile, deadline)
+                classifier.update(model=model.id, cost_usd=cost)
+                if labels is not None:
+                    labels.confidence, labels.escalation = requirements.confidence, requirements.escalation
+                    requirements = labels
+                    classifier["used"] = "llm"
+                else:
+                    requirements = self.cpu.conservative(requirements, probabilities)
+                    classifier.update(used="fallback", fallback="classifier_failed")
+            else:
+                requirements = self.cpu.conservative(requirements, probabilities)
+                classifier.update(used="fallback", fallback=outcome or ("no_classifier" if durable else "not_durable"))
+        decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now), durable)
+        decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
+                        classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable,
+                        category=decision["requirements"]["category"])
+        if durable:
+            try:
+                stored = await ledger.route_finish(key, print_, decision, cost)
+                if stored.get("outcome") == "stored" and stored.get("decision"):
+                    decision = stored["decision"]
+            except GatewayError:
+                decision["durable"] = False
+        return decision

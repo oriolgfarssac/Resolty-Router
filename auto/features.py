@@ -1,0 +1,197 @@
+"""Deterministic request features: language, structure and hashed text n-grams.
+
+Nothing here decides a route. These are classifier inputs, and parsing an explicit model request
+(limited to the start of the user's own message) is a separate, narrow function.
+"""
+import re
+import unicodedata
+import zlib
+
+BUCKETS = 1 << 18
+HEAD_CHARS = 1_500
+TAIL_CHARS = 500
+REQUEST_WINDOW = 160
+
+# Language identification only: frequent function words and orthography, scored per language.
+LANGUAGE_WORDS = {
+    "ca": set("amb els les per perquè què és aquest aquesta aquests fer fes molt també mes més però puc vull "
+              "tinc cal això aquí ara dona dóna escriu redacta tradueix resumeix quin quina quins quines "
+              "nosaltres vosaltres seu seva meu meva gràcies bon dia setmana dimarts dijous divendres dissabte "
+              "si us plau ajuda'm fes-me explica'm digues-me empresa clients treballadors".split()),
+    "es": set("con los las para porque qué es este esta estos hacer haz muy también pero puedo quiero tengo "
+              "hay eso aquí ahora dame escribe redacta traduce resume cuál cuáles nosotros vosotros su mi "
+              "gracias buenos días semana martes jueves viernes sábado por favor ayúdame hazme explícame "
+              "dime empresa clientes trabajadores".split()),
+    "en": set("the and with for is this these make do very also but can want have there that here now give "
+              "write draft translate summarize which what how our your my thanks please help explain tell "
+              "company customers employees week".split()),
+}
+ORTHOGRAPHY = {"ca": re.compile(r"l·l|\b(?:l|d|s|m|t|n)'[a-zàèéíòóú]|[àèò]|ny\b|ix\b|ç"), "es": re.compile(r"[ñ¿¡]|ción\b")}
+WORD = re.compile(r"[a-z0-9]+(?:['·-][a-z0-9]+)*")
+CODE = re.compile(r"```|[{};]\s*$|\b(?:def|function|const|let|var|import|class|return|select|from|where|async|await)\b"
+                  r"|=>|\(\)|\w+\.\w+\(", re.M)
+TRACE = re.compile(r"Traceback|Error:|Exception|at \S+:\d+|line \d+|\w+Error\b|panic:|segfault")
+MATH = re.compile(r"[∫∑√π≤≥≠]|\\frac|\^\d|\b\d+\s*[x×*/+-]\s*\d+\b|\bprove\b|demuestr|demostr", re.I)
+NUMBER = re.compile(r"\d[\d.,]*\s*(?:€|%|k\b|m\b|eur|usd|£|\$)?", re.I)
+URL = re.compile(r"https?://|www\.", re.I)
+
+
+def fold(text):
+    """Lowercase without accents, so typos and missing accents look alike."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def language(text):
+    lowered = text.lower()
+    words = WORD.findall(lowered)
+    scores = {lang: sum(word in vocabulary for word in words) for lang, vocabulary in LANGUAGE_WORDS.items()}
+    for lang, pattern in ORTHOGRAPHY.items():
+        scores[lang] += 1.5 * len(pattern.findall(lowered))
+    best = max(scores, key=scores.get)
+    if scores[best] == 0:
+        return "other"
+    ranked = sorted(scores.values(), reverse=True)
+    # Two languages scoring close is a mixed message; it still gets its stronger language.
+    return best if ranked[1] < 0.6 * ranked[0] or ranked[0] < 2 else best + "+mix"
+
+
+def bucket(value, edges):
+    for edge in edges:
+        if value < edge:
+            return f"<{edge}"
+    return f">={edges[-1]}"
+
+
+def structure(text):
+    """Shape of the message, independent of language."""
+    lines = text.count("\n") + 1
+    words = len(text.split())
+    code = len(CODE.findall(text))
+    features = {
+        "len:" + bucket(len(text), (16, 40, 90, 200, 450, 1000, 2500, 6000)): 1.0,
+        "words:" + bucket(words, (3, 8, 20, 50, 120, 300)): 1.0,
+        "lines:" + bucket(lines, (2, 4, 10, 30)): 1.0,
+        "questions:" + bucket(text.count("?") + text.count("¿"), (1, 2, 4)): 1.0,
+        "numbers:" + bucket(len(NUMBER.findall(text)), (1, 3, 6, 12)): 1.0,
+    }
+    if "```" in text:
+        features["code:fence"] = 1.0
+    if code:
+        features["code:tokens:" + bucket(code, (2, 5, 12))] = 1.0
+    if TRACE.search(text):
+        features["code:trace"] = 1.0
+    if MATH.search(text):
+        features["math:symbols"] = 1.0
+    if URL.search(text):
+        features["url"] = 1.0
+    if re.search(r"^\s*(?:[-*•]|\d+[.)])\s", text, re.M):
+        features["list"] = 1.0
+    # A long paste after a short instruction is usually a transform, not a hard task.
+    head, _, rest = text.partition("\n")
+    if len(rest) > 300 and len(head) < 200:
+        features["pasted"] = 1.0
+    return features
+
+
+def hashed(name):
+    return zlib.crc32(name.encode("utf-8")) % BUCKETS
+
+
+def text_features(text):
+    folded = fold(text)
+    window = folded if len(folded) <= HEAD_CHARS + TAIL_CHARS else folded[:HEAD_CHARS] + " " + folded[-TAIL_CHARS:]
+    words = WORD.findall(window)
+    features = {}
+    for word in words:
+        features["w:" + word] = features.get("w:" + word, 0.0) + 1.0
+    for first, second in zip(words, words[1:]):
+        features["b:" + first + "_" + second] = 1.0
+    for word in words[:400]:
+        padded = f"<{word}>"
+        for size in (3, 4, 5):
+            for start in range(max(1, len(padded) - size + 1)):
+                gram = "c:" + padded[start:start + size]
+                features[gram] = features.get(gram, 0.0) + 0.5
+    return features
+
+
+def extract(profile):
+    """Every classifier input for one request profile, as a name → value map."""
+    text = profile["prompt"]
+    lang = profile.get("language") or language(text)
+    features = text_features(text)
+    features.update(structure(text))
+    features["bias"] = 1.0
+    features["lang:" + lang.split("+")[0]] = 1.0
+    for kind in profile.get("attachments") or ():
+        features["att:" + kind] = 1.0
+    explicit = profile.get("explicit") or {}
+    for flag in ("image", "file"):
+        if explicit.get(flag):
+            features["explicit:" + flag] = 1.0
+    previous = (profile.get("history") or {}).get("previous")
+    if previous:
+        features["prev:task:" + previous["task"]] = 1.0
+        features["prev:level:" + str(previous["difficulty"])] = 1.0
+        features["prev:search:" + previous["search"]] = 1.0
+        features["prev:output:" + previous["output"]] = 1.0
+        if len(text) < 120:
+            # Short follow-ups inherit most of the previous turn; these crossed features let them.
+            features["followup:task:" + previous["task"]] = 1.0
+            features["followup:level:" + str(previous["difficulty"])] = 1.0
+            features["followup:search:" + previous["search"]] = 1.0
+    return features
+
+
+def vectorize(features):
+    vector = {}
+    for name, value in features.items():
+        index = hashed(name)
+        vector[index] = vector.get(index, 0.0) + value
+    norm = sum(value * value for value in vector.values()) ** 0.5 or 1.0
+    return {index: value / norm for index, value in vector.items()}
+
+
+# Explicit model requests: only a phrase at the very start of the user's own message counts, so text
+# pasted later (or anything inside an attached file, which the Router never receives) can't steer routing.
+REQUEST = re.compile(
+    r"^\s*(?:please[, ]+|por favor[, ]+|si us plau[, ]+)?(?:use|using|with|ask|try|answer with|reply with|"
+    r"usa|utiliza|usando|con|pregunta a|que responda|amb|fes servir|utilitza|fent servir|respon amb)\s+"
+    # A dot ends the name only before a space or the end, so "Sonnet 5.5" stays whole.
+    r"(?P<target>[a-z0-9][a-z0-9 .\-]{1,40}?)(?:\s*(?:[:,;!]|\.(?=\s|$)|\s-\s)|\s+(?:for|para|per|to|por favor|please|si us plau)\b|\s*$)",
+    re.I)
+
+
+def model_aliases(models):
+    """Names from the registry: full display names and creator families, never a hand-written list."""
+    exact, families = {}, {}
+    for model in models:
+        exact[fold(model.name)] = model.id
+        exact[fold(model.id.split("/", 1)[1]).replace("-", " ")] = model.id
+        words = fold(model.name).split()
+        family = words[0].split("-")[0].rstrip("0123456789.")
+        if len(family) >= 3:
+            families.setdefault(family, set()).add(model.id)
+        # Product lines named after the creator ("Opus 5.5", "Sonnet") are aliases too.
+        if len(words) >= 2 and words[1].isalpha() and len(words[1]) >= 3:
+            if len(words) > 2:
+                exact.setdefault(" ".join(words[1:]), model.id)
+            families.setdefault(words[1], set()).add(model.id)
+    return exact, families
+
+
+def requested_model(text, models):
+    match = REQUEST.match(fold(text[:REQUEST_WINDOW]))
+    if not match:
+        return None
+    target = " ".join(match.group("target").replace("-", " ").split())
+    exact, families = model_aliases(models)
+    for name in sorted(exact, key=len, reverse=True):
+        candidate = " ".join(name.replace("-", " ").split())
+        if target == candidate or target.startswith(candidate + " "):
+            return {"model": exact[name]}
+    family = target.split()[0]
+    if family in families:
+        return {"family": family, "models": sorted(families[family])}
+    return None

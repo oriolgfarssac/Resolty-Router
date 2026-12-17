@@ -47,7 +47,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6.2-sol",
@@ -97,7 +124,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6.2-astra",
@@ -147,7 +201,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6.1-terra",
@@ -197,7 +278,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6.1-sol",
@@ -247,7 +355,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6-luna",
@@ -297,7 +432,37 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 2,
+        "math_reasoning": 3,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      },
+      "classifier": {
+        "priority": 2
+      }
+    }
   },
   {
     "id": "openai/gpt-6-sol",
@@ -347,7 +512,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 3,
+        "math_reasoning": 4,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-6-astra",
@@ -397,7 +589,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.6-sol",
@@ -447,7 +666,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 4,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.6-terra",
@@ -497,7 +743,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.6-luna",
@@ -547,7 +820,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.5",
@@ -592,7 +892,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.4",
@@ -637,7 +964,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
+        "math_reasoning": 3,
+        "research": 2,
+        "document_analysis": 3,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.4-mini",
@@ -675,7 +1029,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 1,
+        "math_reasoning": 2,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "openai/gpt-5.2",
@@ -712,7 +1093,34 @@
     },
     "source": "https://developers.openai.com/api/docs/pricing",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-fable-5.2",
@@ -746,7 +1154,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5-2",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-fable-5.1",
@@ -780,7 +1215,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5-1",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-fable-5",
@@ -814,7 +1276,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#fable-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 4,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-opus-5.5",
@@ -848,7 +1337,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-5-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-opus-5",
@@ -882,7 +1398,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-opus-4.8",
@@ -916,7 +1459,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-8",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 3,
+        "research": 2,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-opus-4.7",
@@ -950,7 +1520,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-7",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 2,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-opus-4.6",
@@ -984,7 +1581,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#opus-4-6",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 2,
+        "document_analysis": 3,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-sonnet-5.5",
@@ -1018,7 +1642,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-5-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
+        "math_reasoning": 4,
+        "research": 2,
+        "document_analysis": 3,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-sonnet-5",
@@ -1052,7 +1703,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-sonnet-4.6",
@@ -1086,7 +1764,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#sonnet-4-6",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
+        "math_reasoning": 1,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "anthropic/claude-haiku-5.5",
@@ -1130,7 +1835,37 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#haiku-5-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 2,
+        "math_reasoning": 3,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      },
+      "classifier": {
+        "priority": 1
+      }
+    }
   },
   {
     "id": "anthropic/claude-haiku-4.5",
@@ -1164,7 +1899,34 @@
     },
     "source": "https://platform.claude.com/docs/en/about-claude/pricing#haiku-4-5",
     "updated": "2026-12-13",
-    "version": "2026-12-13"
+    "version": "2026-12-13",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 1,
+        "math_reasoning": 1,
+        "research": 1,
+        "document_analysis": 1,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "reasoning proxy \u2192 research (capped at 2)",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-4-carbon",
@@ -1201,7 +1963,34 @@
     "updated": "2026-12-13",
     "version": "2026-12-13",
     "thinking_bound": 65536,
-    "retires_at": "2027-01-12"
+    "retires_at": "2027-01-12",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-4-neon",
@@ -1238,7 +2027,34 @@
     "updated": "2026-12-13",
     "version": "2026-12-13",
     "thinking_bound": 65536,
-    "retires_at": "2027-01-12"
+    "retires_at": "2027-01-12",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 4,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 4
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-4-hydrogen",
@@ -1275,7 +2091,34 @@
     "updated": "2026-12-13",
     "version": "2026-12-13",
     "thinking_bound": 65536,
-    "retires_at": "2027-01-12"
+    "retires_at": "2027-01-12",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 3,
+        "math_reasoning": 4,
+        "research": 4,
+        "document_analysis": 4,
+        "data_analysis": 3
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-3.8-flash",
@@ -1319,7 +2162,34 @@
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
     "updated": "2026-12-13",
     "version": "2026-12-13",
-    "thinking_bound": 65536
+    "thinking_bound": 65536,
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 4,
+        "writing": 4,
+        "transform": 4,
+        "support": 4,
+        "creative": 4,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 3,
+        "document_analysis": 3,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-3.6-flash",
@@ -1363,7 +2233,34 @@
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash",
     "updated": "2026-12-13",
     "version": "2026-12-13",
-    "thinking_bound": 65536
+    "thinking_bound": 65536,
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 1,
+        "math_reasoning": 2,
+        "research": 3,
+        "document_analysis": 2,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-3.5-flash-lite",
@@ -1399,7 +2296,34 @@
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite",
     "updated": "2026-12-13",
     "version": "2026-12-13",
-    "thinking_bound": 65536
+    "thinking_bound": 65536,
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 1,
+        "math_reasoning": 1,
+        "research": 1,
+        "document_analysis": 1,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "reasoning proxy \u2192 research (capped at 2)",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "google/gemini-3.1-flash-lite",
@@ -1506,7 +2430,34 @@
     "version": "2026-12-16",
     "max_input": 836160,
     "thinking_bound": 32768,
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
+        "math_reasoning": 1,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "swe_bench_verified \u2192 coding",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "x-ai/grok-4.7",
@@ -1602,7 +2553,34 @@
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
     "description": "Alibaba's most capable Qwen model with reasoning and images.",
-    "reasoning_effort": "medium"
+    "reasoning_effort": "medium",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "tier": "paid",
@@ -1633,7 +2611,34 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-7-plus",
-    "description": "Balanced Qwen model with reasoning and images. Inputs up to 256,000 tokens."
+    "description": "Balanced Qwen model with reasoning and images. Inputs up to 256,000 tokens.",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 1,
+        "math_reasoning": 2,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 1
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "reasoning proxy \u2192 research (capped at 2)",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "tier": "paid",
@@ -1697,7 +2702,34 @@
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3",
     "description": "Moonshot AI's large reasoning model with images, served by Alibaba Cloud.",
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
+        "math_reasoning": 2,
+        "research": 2,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "basis": {
+        "snapshot": "2026-12-15",
+        "method": [
+          "arena_text \u2192 conversation, writing, transform, support, creative",
+          "frontiermath \u2192 math_reasoning",
+          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
+          "simpleqa_verified \u2192 research",
+          "mean of writing and reasoning \u2192 document_analysis",
+          "mean of reasoning and coding \u2192 data_analysis"
+        ],
+        "evaluation": null
+      }
+    }
   },
   {
     "tier": "paid",
