@@ -508,3 +508,18 @@ def test_every_routing_path_stays_inside_the_auto_candidate_pool(settings):
         pool = {m for m in allowed if m not in excluded and settings.models[m].model_creator not in creators}
         listed = [item["model"] for item in found["candidates"] + found.get("alternatives", [])]
         assert set(listed) <= pool, (found["status"], listed)
+
+
+def test_the_app_profile_shape_is_accepted(settings):
+    """The exact fields the App's chat route sends (lib/ai/auto.ts + app/api/chat/route.ts)."""
+    from auto.route import read_profile
+    models = eligible(settings)[:4]
+    profile = read_profile({
+        "prompt": "Make a 10-slide PowerPoint for a bakery", "attachments": ["pdf", "image"],
+        "explicit": {"image": False, "file": False, "search": "default"},
+        "history": {"messages": 4, "tokens": 900, "previous_model": models[0], "idle_seconds": None,
+                    "previous": {"task": "writing", "difficulty": 2, "search": "none", "output": "text"}, "previous_user": None},
+        "eligible": models, "excluded_models": [], "excluded_creators": ["deepseek"], "budget_usd": "1.25",
+        "cost_ceiling_usd": None, "classifier_processors": ["anthropic", "openai"], "profile_mode": "evaluated",
+    }, settings)
+    assert profile["eligible"] and profile["history"]["previous"]["task"] == "writing"
