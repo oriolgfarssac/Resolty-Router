@@ -25,7 +25,8 @@ FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible"
 MAX_BODY = 64_000
 PROMPT_CHARS = 16_000
 STALE_SECONDS = 15
-PENDING_WAIT = 1.5
+# A concurrent duplicate waits for the owner's decision: longer than the slowest classifier call allowed.
+PENDING_MARGIN = 1.0
 REQUEST_KEY = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9._:-]{0,99}")
 USABLE_STATUSES = {"operational", "metadata_accessible", "unverified", "configured"}
@@ -160,7 +161,7 @@ class Router:
 
     async def wait_for(self, key):
         loop = asyncio.get_running_loop()
-        until = loop.time() + PENDING_WAIT
+        until = loop.time() + self.gateway.settings.auto_classifier_timeout + PENDING_MARGIN
         while loop.time() < until:
             await asyncio.sleep(0.15)
             decision = await self.gateway.ledger.route_get(key)
