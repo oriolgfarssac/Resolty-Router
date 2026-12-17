@@ -1,0 +1,3233 @@
+{
+ "split": "validation",
+ "limit_usd": "0.085",
+ "spent_usd": "0.0218829",
+ "stopped": null,
+ "timeout_seconds": 10.0,
+ "production_deadline_seconds": 1.2,
+ "models": {
+  "anthropic/claude-haiku-5.5": {
+   "calls": 200,
+   "valid": 200,
+   "status": {
+    "ok": 200
+   },
+   "task_accuracy": 0.795,
+   "difficulty_accuracy": 0.77,
+   "difficulty_within_1": 1.0,
+   "difficulty_under": 0.185,
+   "search_accuracy": 0.885,
+   "search_required_recall": 0.944,
+   "output_accuracy": 0.985,
+   "latency_p50_ms": 911.4,
+   "latency_p95_ms": 1146.8,
+   "over_production_deadline": 0.035,
+   "input_tokens_mean": 949.6,
+   "output_tokens_mean": 28.9,
+   "cost_usd_total": "0.0218829",
+   "cost_usd_mean": "0.0001094145"
+  }
+ },
+ "rows": [
+  {
+   "id": "validation:2",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000108",
+   "input_tokens": 940,
+   "output_tokens": 28,
+   "latency_ms": 1714.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:3",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001123",
+   "input_tokens": 978,
+   "output_tokens": 29,
+   "latency_ms": 1020.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:4",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 966.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:5",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001142",
+   "input_tokens": 987,
+   "output_tokens": 31,
+   "latency_ms": 944.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:6",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001076",
+   "input_tokens": 941,
+   "output_tokens": 27,
+   "latency_ms": 843.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:7",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001075",
+   "input_tokens": 935,
+   "output_tokens": 28,
+   "latency_ms": 1677.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:8",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 942,
+   "output_tokens": 28,
+   "latency_ms": 987.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:9",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001151",
+   "input_tokens": 1006,
+   "output_tokens": 29,
+   "latency_ms": 987.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:10",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 962,
+   "output_tokens": 27,
+   "latency_ms": 801.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:11",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001064",
+   "input_tokens": 924,
+   "output_tokens": 28,
+   "latency_ms": 899.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:12",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001127",
+   "input_tokens": 992,
+   "output_tokens": 27,
+   "latency_ms": 1007.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:13",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001083",
+   "input_tokens": 943,
+   "output_tokens": 28,
+   "latency_ms": 822.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:14",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001084",
+   "input_tokens": 944,
+   "output_tokens": 28,
+   "latency_ms": 675.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:15",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001101",
+   "input_tokens": 961,
+   "output_tokens": 28,
+   "latency_ms": 951.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:16",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001072",
+   "input_tokens": 932,
+   "output_tokens": 28,
+   "latency_ms": 721.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:17",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 938,
+   "output_tokens": 27,
+   "latency_ms": 860.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:18",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001085",
+   "input_tokens": 925,
+   "output_tokens": 32,
+   "latency_ms": 802.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:19",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001118",
+   "input_tokens": 958,
+   "output_tokens": 32,
+   "latency_ms": 1103.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:20",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001126",
+   "input_tokens": 971,
+   "output_tokens": 31,
+   "latency_ms": 1019.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:21",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001074",
+   "input_tokens": 939,
+   "output_tokens": 27,
+   "latency_ms": 1035.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:22",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001147",
+   "input_tokens": 1007,
+   "output_tokens": 28,
+   "latency_ms": 1014.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:23",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001068",
+   "input_tokens": 923,
+   "output_tokens": 29,
+   "latency_ms": 817.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:24",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001081",
+   "input_tokens": 941,
+   "output_tokens": 28,
+   "latency_ms": 820.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:25",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000112",
+   "input_tokens": 980,
+   "output_tokens": 28,
+   "latency_ms": 1021.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:26",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001063",
+   "input_tokens": 923,
+   "output_tokens": 28,
+   "latency_ms": 1024.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:27",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001117",
+   "input_tokens": 982,
+   "output_tokens": 27,
+   "latency_ms": 806.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:28",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001076",
+   "input_tokens": 936,
+   "output_tokens": 28,
+   "latency_ms": 934.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:29",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001089",
+   "input_tokens": 949,
+   "output_tokens": 28,
+   "latency_ms": 996.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:30",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 852.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:31",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 928,
+   "output_tokens": 29,
+   "latency_ms": 847.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:32",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001087",
+   "input_tokens": 947,
+   "output_tokens": 28,
+   "latency_ms": 1091.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:33",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001126",
+   "input_tokens": 986,
+   "output_tokens": 28,
+   "latency_ms": 819.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:34",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001071",
+   "input_tokens": 926,
+   "output_tokens": 29,
+   "latency_ms": 886.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:35",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001085",
+   "input_tokens": 950,
+   "output_tokens": 27,
+   "latency_ms": 1025.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:36",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 933,
+   "output_tokens": 31,
+   "latency_ms": 851.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:37",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001114",
+   "input_tokens": 959,
+   "output_tokens": 31,
+   "latency_ms": 1535.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:38",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001099",
+   "input_tokens": 944,
+   "output_tokens": 31,
+   "latency_ms": 946.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:39",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001086",
+   "input_tokens": 931,
+   "output_tokens": 31,
+   "latency_ms": 826.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:40",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001122",
+   "input_tokens": 967,
+   "output_tokens": 31,
+   "latency_ms": 910.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:41",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 948,
+   "output_tokens": 28,
+   "latency_ms": 767.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:42",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001078",
+   "input_tokens": 938,
+   "output_tokens": 28,
+   "latency_ms": 908.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:43",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001111",
+   "input_tokens": 971,
+   "output_tokens": 28,
+   "latency_ms": 986.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:44",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001183",
+   "input_tokens": 1023,
+   "output_tokens": 32,
+   "latency_ms": 911.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:45",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001057",
+   "input_tokens": 912,
+   "output_tokens": 29,
+   "latency_ms": 1005.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:46",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001134",
+   "input_tokens": 994,
+   "output_tokens": 28,
+   "latency_ms": 801.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:47",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001068",
+   "input_tokens": 928,
+   "output_tokens": 28,
+   "latency_ms": 938.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:48",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001133",
+   "input_tokens": 973,
+   "output_tokens": 32,
+   "latency_ms": 1146.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:49",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 920,
+   "output_tokens": 29,
+   "latency_ms": 664.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:50",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001105",
+   "input_tokens": 945,
+   "output_tokens": 32,
+   "latency_ms": 1062.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:51",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.000109",
+   "input_tokens": 940,
+   "output_tokens": 30,
+   "latency_ms": 819.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:52",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001095",
+   "input_tokens": 955,
+   "output_tokens": 28,
+   "latency_ms": 736.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:53",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001109",
+   "input_tokens": 969,
+   "output_tokens": 28,
+   "latency_ms": 900.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:54",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.00011",
+   "input_tokens": 955,
+   "output_tokens": 29,
+   "latency_ms": 923.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:55",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001123",
+   "input_tokens": 963,
+   "output_tokens": 32,
+   "latency_ms": 946.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:56",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001099",
+   "input_tokens": 954,
+   "output_tokens": 29,
+   "latency_ms": 732.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:57",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000112",
+   "input_tokens": 965,
+   "output_tokens": 31,
+   "latency_ms": 980.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:58",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001099",
+   "input_tokens": 959,
+   "output_tokens": 28,
+   "latency_ms": 953.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:59",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001096",
+   "input_tokens": 956,
+   "output_tokens": 28,
+   "latency_ms": 991.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:60",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001074",
+   "input_tokens": 934,
+   "output_tokens": 28,
+   "latency_ms": 977.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:61",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001083",
+   "input_tokens": 928,
+   "output_tokens": 31,
+   "latency_ms": 979.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:62",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001075",
+   "input_tokens": 935,
+   "output_tokens": 28,
+   "latency_ms": 999.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:63",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000107",
+   "input_tokens": 930,
+   "output_tokens": 28,
+   "latency_ms": 709.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:64",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001128",
+   "input_tokens": 988,
+   "output_tokens": 28,
+   "latency_ms": 802.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:65",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001047",
+   "input_tokens": 912,
+   "output_tokens": 27,
+   "latency_ms": 1062.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:66",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001071",
+   "input_tokens": 931,
+   "output_tokens": 28,
+   "latency_ms": 988.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:67",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001071",
+   "input_tokens": 931,
+   "output_tokens": 28,
+   "latency_ms": 755.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:68",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001067",
+   "input_tokens": 922,
+   "output_tokens": 29,
+   "latency_ms": 1006.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:69",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001063",
+   "input_tokens": 918,
+   "output_tokens": 29,
+   "latency_ms": 914.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:70",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001117",
+   "input_tokens": 982,
+   "output_tokens": 27,
+   "latency_ms": 1046.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:71",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001076",
+   "input_tokens": 936,
+   "output_tokens": 28,
+   "latency_ms": 850.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:72",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001126",
+   "input_tokens": 986,
+   "output_tokens": 28,
+   "latency_ms": 659.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:73",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001072",
+   "input_tokens": 932,
+   "output_tokens": 28,
+   "latency_ms": 806.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:74",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001117",
+   "input_tokens": 957,
+   "output_tokens": 32,
+   "latency_ms": 957.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:75",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 948,
+   "output_tokens": 28,
+   "latency_ms": 921.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:76",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001062",
+   "input_tokens": 917,
+   "output_tokens": 29,
+   "latency_ms": 920.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:77",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001067",
+   "input_tokens": 932,
+   "output_tokens": 27,
+   "latency_ms": 921.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:78",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001072",
+   "input_tokens": 937,
+   "output_tokens": 27,
+   "latency_ms": 922.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:79",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001064",
+   "input_tokens": 929,
+   "output_tokens": 27,
+   "latency_ms": 2398.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:80",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 4,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001174",
+   "input_tokens": 1019,
+   "output_tokens": 31,
+   "latency_ms": 991.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:81",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.00011",
+   "input_tokens": 945,
+   "output_tokens": 31,
+   "latency_ms": 679.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:82",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001077",
+   "input_tokens": 932,
+   "output_tokens": 29,
+   "latency_ms": 1129.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:83",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 948,
+   "output_tokens": 28,
+   "latency_ms": 1021.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:84",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001068",
+   "input_tokens": 928,
+   "output_tokens": 28,
+   "latency_ms": 1011.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:85",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001096",
+   "input_tokens": 956,
+   "output_tokens": 28,
+   "latency_ms": 857.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:86",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 922,
+   "output_tokens": 32,
+   "latency_ms": 778.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:87",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001079",
+   "input_tokens": 944,
+   "output_tokens": 27,
+   "latency_ms": 766.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:88",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001093",
+   "input_tokens": 953,
+   "output_tokens": 28,
+   "latency_ms": 995.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:89",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001089",
+   "input_tokens": 954,
+   "output_tokens": 27,
+   "latency_ms": 912.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:90",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001108",
+   "input_tokens": 963,
+   "output_tokens": 29,
+   "latency_ms": 1257.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:91",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001074",
+   "input_tokens": 939,
+   "output_tokens": 27,
+   "latency_ms": 687.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:92",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001072",
+   "input_tokens": 932,
+   "output_tokens": 28,
+   "latency_ms": 1046.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:93",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 4,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001127",
+   "input_tokens": 987,
+   "output_tokens": 28,
+   "latency_ms": 781.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:94",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 942,
+   "output_tokens": 28,
+   "latency_ms": 1151.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:95",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001094",
+   "input_tokens": 939,
+   "output_tokens": 31,
+   "latency_ms": 924.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:96",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001119",
+   "input_tokens": 964,
+   "output_tokens": 31,
+   "latency_ms": 1056.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:97",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001062",
+   "input_tokens": 922,
+   "output_tokens": 28,
+   "latency_ms": 905.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:98",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001057",
+   "input_tokens": 912,
+   "output_tokens": 29,
+   "latency_ms": 759.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:99",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001063",
+   "input_tokens": 923,
+   "output_tokens": 28,
+   "latency_ms": 885.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:100",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001084",
+   "input_tokens": 944,
+   "output_tokens": 28,
+   "latency_ms": 741.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:101",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.000112",
+   "input_tokens": 975,
+   "output_tokens": 29,
+   "latency_ms": 942.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:2",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001063",
+   "input_tokens": 918,
+   "output_tokens": 29,
+   "latency_ms": 2061.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:3",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 920,
+   "output_tokens": 29,
+   "latency_ms": 950.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:4",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 923,
+   "output_tokens": 30,
+   "latency_ms": 912.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:5",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000106",
+   "input_tokens": 915,
+   "output_tokens": 29,
+   "latency_ms": 1139.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:6",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001087",
+   "input_tokens": 952,
+   "output_tokens": 27,
+   "latency_ms": 778.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:7",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 937,
+   "output_tokens": 29,
+   "latency_ms": 823.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:8",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 920,
+   "output_tokens": 29,
+   "latency_ms": 958.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:9",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001091",
+   "input_tokens": 951,
+   "output_tokens": 28,
+   "latency_ms": 839.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:10",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001096",
+   "input_tokens": 956,
+   "output_tokens": 28,
+   "latency_ms": 1043.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:11",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001104",
+   "input_tokens": 964,
+   "output_tokens": 28,
+   "latency_ms": 748.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:12",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000112",
+   "input_tokens": 980,
+   "output_tokens": 28,
+   "latency_ms": 1175.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:13",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001086",
+   "input_tokens": 946,
+   "output_tokens": 28,
+   "latency_ms": 965.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:14",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001062",
+   "input_tokens": 922,
+   "output_tokens": 28,
+   "latency_ms": 891.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:15",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001096",
+   "input_tokens": 956,
+   "output_tokens": 28,
+   "latency_ms": 907.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:16",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 4,
+    "search": "required",
+    "output": "file"
+   },
+   "cost_usd": "0.0001115",
+   "input_tokens": 960,
+   "output_tokens": 31,
+   "latency_ms": 778.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:17",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000108",
+   "input_tokens": 940,
+   "output_tokens": 28,
+   "latency_ms": 1155.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:18",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001166",
+   "input_tokens": 1026,
+   "output_tokens": 28,
+   "latency_ms": 1016.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:19",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001106",
+   "input_tokens": 966,
+   "output_tokens": 28,
+   "latency_ms": 756.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:20",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001105",
+   "input_tokens": 965,
+   "output_tokens": 28,
+   "latency_ms": 1084.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:21",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001108",
+   "input_tokens": 973,
+   "output_tokens": 27,
+   "latency_ms": 851.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:22",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 765.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:23",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001109",
+   "input_tokens": 974,
+   "output_tokens": 27,
+   "latency_ms": 982.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:24",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001084",
+   "input_tokens": 944,
+   "output_tokens": 28,
+   "latency_ms": 765.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:25",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 925,
+   "output_tokens": 28,
+   "latency_ms": 693.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:26",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 925,
+   "output_tokens": 28,
+   "latency_ms": 764.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:27",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001081",
+   "input_tokens": 941,
+   "output_tokens": 28,
+   "latency_ms": 929.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:28",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001087",
+   "input_tokens": 947,
+   "output_tokens": 28,
+   "latency_ms": 902.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:29",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001117",
+   "input_tokens": 977,
+   "output_tokens": 28,
+   "latency_ms": 849.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:30",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000111",
+   "input_tokens": 970,
+   "output_tokens": 28,
+   "latency_ms": 922.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:31",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001131",
+   "input_tokens": 986,
+   "output_tokens": 29,
+   "latency_ms": 868.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:32",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001068",
+   "input_tokens": 928,
+   "output_tokens": 28,
+   "latency_ms": 891.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:33",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001074",
+   "input_tokens": 934,
+   "output_tokens": 28,
+   "latency_ms": 903.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:34",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001065",
+   "input_tokens": 925,
+   "output_tokens": 28,
+   "latency_ms": 678.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:35",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001078",
+   "input_tokens": 918,
+   "output_tokens": 32,
+   "latency_ms": 936.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:36",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001109",
+   "input_tokens": 949,
+   "output_tokens": 32,
+   "latency_ms": 1054.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:37",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001096",
+   "input_tokens": 936,
+   "output_tokens": 32,
+   "latency_ms": 1070.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:38",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.000106",
+   "input_tokens": 925,
+   "output_tokens": 27,
+   "latency_ms": 926.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:39",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001075",
+   "input_tokens": 930,
+   "output_tokens": 29,
+   "latency_ms": 846.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:40",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001078",
+   "input_tokens": 943,
+   "output_tokens": 27,
+   "latency_ms": 766.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:41",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001071",
+   "input_tokens": 926,
+   "output_tokens": 29,
+   "latency_ms": 924.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:42",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001086",
+   "input_tokens": 951,
+   "output_tokens": 27,
+   "latency_ms": 952.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:43",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001075",
+   "input_tokens": 930,
+   "output_tokens": 29,
+   "latency_ms": 854.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:44",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001111",
+   "input_tokens": 951,
+   "output_tokens": 32,
+   "latency_ms": 989.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:45",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001122",
+   "input_tokens": 967,
+   "output_tokens": 31,
+   "latency_ms": 731.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:46",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001083",
+   "input_tokens": 928,
+   "output_tokens": 31,
+   "latency_ms": 848.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:47",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001094",
+   "input_tokens": 939,
+   "output_tokens": 31,
+   "latency_ms": 1079.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:48",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001158",
+   "input_tokens": 1003,
+   "output_tokens": 31,
+   "latency_ms": 711.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:49",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001143",
+   "input_tokens": 983,
+   "output_tokens": 32,
+   "latency_ms": 782.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:50",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001108",
+   "input_tokens": 953,
+   "output_tokens": 31,
+   "latency_ms": 941.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:51",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001098",
+   "input_tokens": 943,
+   "output_tokens": 31,
+   "latency_ms": 876.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:52",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001141",
+   "input_tokens": 981,
+   "output_tokens": 32,
+   "latency_ms": 700.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:53",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001137",
+   "input_tokens": 982,
+   "output_tokens": 31,
+   "latency_ms": 753.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:54",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001085",
+   "input_tokens": 930,
+   "output_tokens": 31,
+   "latency_ms": 978.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:55",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 933,
+   "output_tokens": 31,
+   "latency_ms": 1050.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:56",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001125",
+   "input_tokens": 985,
+   "output_tokens": 28,
+   "latency_ms": 785.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:57",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001141",
+   "input_tokens": 986,
+   "output_tokens": 31,
+   "latency_ms": 875.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:58",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001136",
+   "input_tokens": 981,
+   "output_tokens": 31,
+   "latency_ms": 919.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:59",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001115",
+   "input_tokens": 955,
+   "output_tokens": 32,
+   "latency_ms": 766.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:60",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001119",
+   "input_tokens": 954,
+   "output_tokens": 33,
+   "latency_ms": 1034.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:61",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001102",
+   "input_tokens": 947,
+   "output_tokens": 31,
+   "latency_ms": 933.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:62",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 894.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:63",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 3,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 942,
+   "output_tokens": 28,
+   "latency_ms": 885.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:64",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001077",
+   "input_tokens": 937,
+   "output_tokens": 28,
+   "latency_ms": 660.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:65",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001085",
+   "input_tokens": 945,
+   "output_tokens": 28,
+   "latency_ms": 880.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:66",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001061",
+   "input_tokens": 921,
+   "output_tokens": 28,
+   "latency_ms": 1095.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:67",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 942,
+   "output_tokens": 31,
+   "latency_ms": 676.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:68",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001099",
+   "input_tokens": 964,
+   "output_tokens": 27,
+   "latency_ms": 997.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:69",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001062",
+   "input_tokens": 917,
+   "output_tokens": 29,
+   "latency_ms": 999.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:70",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001127",
+   "input_tokens": 972,
+   "output_tokens": 31,
+   "latency_ms": 979.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:71",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001111",
+   "input_tokens": 976,
+   "output_tokens": 27,
+   "latency_ms": 866.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:72",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001118",
+   "input_tokens": 973,
+   "output_tokens": 29,
+   "latency_ms": 986.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:73",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000106",
+   "input_tokens": 915,
+   "output_tokens": 29,
+   "latency_ms": 872.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:74",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001075",
+   "input_tokens": 935,
+   "output_tokens": 28,
+   "latency_ms": 951.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:75",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 1410.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:76",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001084",
+   "input_tokens": 944,
+   "output_tokens": 28,
+   "latency_ms": 889.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:77",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001073",
+   "input_tokens": 933,
+   "output_tokens": 28,
+   "latency_ms": 750.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:78",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001081",
+   "input_tokens": 921,
+   "output_tokens": 32,
+   "latency_ms": 844.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:79",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001089",
+   "input_tokens": 929,
+   "output_tokens": 32,
+   "latency_ms": 1084.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:80",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 942,
+   "output_tokens": 28,
+   "latency_ms": 875.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:81",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001119",
+   "input_tokens": 964,
+   "output_tokens": 31,
+   "latency_ms": 837.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:82",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001112",
+   "input_tokens": 972,
+   "output_tokens": 28,
+   "latency_ms": 794.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:83",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 957,
+   "output_tokens": 28,
+   "latency_ms": 971.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:84",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001091",
+   "input_tokens": 956,
+   "output_tokens": 27,
+   "latency_ms": 878.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:85",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001104",
+   "input_tokens": 959,
+   "output_tokens": 29,
+   "latency_ms": 855.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:86",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001103",
+   "input_tokens": 963,
+   "output_tokens": 28,
+   "latency_ms": 831.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:87",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 957,
+   "output_tokens": 28,
+   "latency_ms": 791.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:88",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001122",
+   "input_tokens": 967,
+   "output_tokens": 31,
+   "latency_ms": 676.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:89",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 957,
+   "output_tokens": 28,
+   "latency_ms": 900.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:90",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001154",
+   "input_tokens": 999,
+   "output_tokens": 31,
+   "latency_ms": 931.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:91",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001138",
+   "input_tokens": 978,
+   "output_tokens": 32,
+   "latency_ms": 1013.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:92",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001084",
+   "input_tokens": 944,
+   "output_tokens": 28,
+   "latency_ms": 878.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:93",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001135",
+   "input_tokens": 995,
+   "output_tokens": 28,
+   "latency_ms": 960.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:94",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001067",
+   "input_tokens": 932,
+   "output_tokens": 27,
+   "latency_ms": 788.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:95",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001128",
+   "input_tokens": 968,
+   "output_tokens": 32,
+   "latency_ms": 823.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:96",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 948,
+   "output_tokens": 28,
+   "latency_ms": 874.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:97",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001088",
+   "input_tokens": 948,
+   "output_tokens": 28,
+   "latency_ms": 661.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:98",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001091",
+   "input_tokens": 951,
+   "output_tokens": 28,
+   "latency_ms": 772.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:99",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001097",
+   "input_tokens": 962,
+   "output_tokens": 27,
+   "latency_ms": 917.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:100",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001071",
+   "input_tokens": 936,
+   "output_tokens": 27,
+   "latency_ms": 1012.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:101",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001082",
+   "input_tokens": 942,
+   "output_tokens": 28,
+   "latency_ms": 774.5,
+   "http_status": 200
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+# auto-data-2 training batch 5 (Phase 1.5): broad coverage of writing, support, coding, research, documents and maths. Train only.
+# Writing
+xw001|es|adm|write|2|n|t|-|Redacta una nota para la puerta del almacén indicando el nuevo horario de recepción de mercancías.
+xw002|ca|biz|write|2|n|t|-|Escriu una carta de recomanació per a una treballadora que se'n va després de 4 anys com a dependenta.
+xw003|en|biz|write|2|n|t|-|Write a short apology email to a client for missing yesterday's call.
+xw004|es|mk|write|3|n|t|-|Escribe una landing page completa para un curso online de contabilidad para autónomos: titular, beneficios, temario, testimonios de ejemplo, precio y preguntas frecuentes.
+xw005|ca|mk|write|2|n|t|-|Escriu la bio de l'Instagram d'una escola de dansa, màxim 150 caràcters.
+xw006|en|mk|write|3|n|t|-|Draft a case study for our agency about rebuilding a bakery's e-commerce site: challenge, approach, results with placeholders, client quote.
+xw007|es|adm|write|3|n|t|-|Redacta las normas de uso del vehículo de empresa: quién puede usarlo, reservas, combustible, multas, accidentes y responsabilidades.
+xw008|ca|adm|write|2|n|t|-|Fes un correu de benvinguda per a una nova treballadora que comença dilluns al departament d'administració.
+xw009|en|adm|write|2|n|t|-|Write meeting minutes from these notes: budget approved, website launch moved to May, Sarah to hire a designer.
+xw010|es|biz|write|4|n|t|-|Redacta el plan estratégico a tres años para una cooperativa agrícola de 120 socios que quiere exportar: diagnóstico, objetivos, líneas de acción, inversiones, financiación, gobernanza y riesgos.
+xw011|ca|biz|write|4|n|t|-|Escriu el pla de continuïtat de negoci per a una empresa de logística: escenaris de risc, impacte, procediments de resposta, responsables, comunicació i proves periòdiques.
+xw012|en|biz|write|3|n|t|-|Write a grant application narrative for a community café that trains young people with disabilities: need, activities, outcomes, budget justification.
+xw013|es|mk|write|2|n|t|-|Escribe 3 versiones de un mensaje de SMS para recordar citas en una clínica estética.
+xw014|ca|mk|write|3|n|t|-|Redacta el text de presentació d'un despatx d'advocats per al web: qui som, àrees de pràctica, equip i per què triar-nos, to seriós però proper.
+xw015|en|mk|write|1|n|t|-|Two-word name for a summer sale.
+xw016|es|adm|write|1|n|t|-|Una frase para el correo: "adjunto la factura del mes".
+xw017|ca|biz|write|3|n|t|-|Prepara la política de devolucions de la botiga online: terminis, condicions, productes exclosos, com es fa i reemborsaments, d'acord amb la normativa de consum.
+xw018|en|biz|write|2|n|t|-|Write a LinkedIn post celebrating our company's 5th anniversary.
+xw019|es|biz|write|2|n|t|-|Necesito una carta para un cliente comunicando que dejamos de trabajar con él por impagos, educada pero clara.
+xw020|mix|biz|write|2|n|t|-|Escriu un email per al client in Spanish confirmant la reunió de dimarts a les 11
+# Support
+xs001|es|sup|support|2|n|t|-|Un cliente dice que no le llega el correo de confirmación del pedido. Responde con los pasos para revisarlo.
+xs002|ca|sup|support|2|n|t|-|Una clienta pregunta si pot canviar un regal sense tiquet. Respon que sí, amb un val de botiga.
+xs003|en|sup|support|2|n|t|-|A user can't log in after resetting their password. Write a reply with troubleshooting steps.
+xs004|es|sup|support|3|n|t|-|Escribe la respuesta a una reclamación formal de un cliente que exige una indemnización por un retraso en una instalación, revisando qué ofrecemos según el contrato sin admitir responsabilidad.
+xs005|ca|sup|support|1|n|t|-|Digues-li que sí, que tenim aparcament.
+xs006|en|sup|support|1|n|t|-|Let the customer know the store opens at 9 tomorrow.
+xs007|es|sup|support|2|n|t|-|Redacta una plantilla para responder reseñas negativas en Google de forma profesional.
+xs008|ca|sup|support|3|n|t|-|Prepara el guió per a l'equip d'atenció telefònica per gestionar trucades de clients afectats per una caiguda del servei de 6 hores: què dir, què oferir i quan escalar.
+# Coding
+xk001|es|dev|code|1|n|t|-|¿cómo creo un entorno virtual en python?
+xk002|ca|dev|code|1|n|t|-|com canvio el nom d'una branca de git?
+xk003|en|dev|code|2|n|t|-|Write a function that groups a list of dicts by a key in Python.
+xk004|es|dev|code|2|n|t|-|Hazme un formulario de contacto en HTML y CSS con nombre, email y mensaje.
+xk005|ca|dev|code|2|n|t|-|Escriu una consulta SQL que tregui els clients que no han comprat res en els últims 6 mesos.
+xk006|en|dev|code|3|n|t|-|Our Next.js app has a memory leak in production: memory grows 50MB per hour until the container restarts. How do I find it? We use server components and a Redis client.
+xk007|es|dev|code|3|n|t|-|Tengo una API en Django que tarda 4 segundos en devolver el listado de pedidos con sus líneas. Revisa qué puede estar pasando (N+1, índices, serialización) y cómo medirlo.
+xk008|ca|dev|code|3|n|t|-|Explica'm com estructurar els permisos per rols en una aplicació web multiempresa, amb exemple de taules i comprovacions al backend.
+xk009|en|dev|code|4|n|t|-|Design an event-sourced order management system that supports partial refunds, multi-currency, audit requirements and replays, with schema, projections and how to handle schema evolution.
+xk010|es|dev|code|4|n|t|-|Explica e implementa un algoritmo de detección de fraude en tiempo real para pagos con tarjeta con latencia menor a 50 ms, ventanas deslizantes y reglas configurables, incluyendo cómo probarlo.
+xk011|ca|dev|code|2|n|t|-|Què fa aquest codi? const total = items.reduce((a, b) => a + b.price * b.qty, 0)
+xk012|en|dev|code|2|n|t|-|Convert this curl to Python requests: curl -X POST https://api.example.com/v1/items -H "Authorization: Bearer TOKEN" -d '{"name":"x"}'
+xk013|es|dev|code|3|n|t|att=text_file|Te paso el log de errores del servidor. ¿Qué está fallando y en qué orden lo arreglarías?
+xk014|en|dev|code|1|n|t|-|what does git stash do
+xk015|ca|dev|code|3|n|t|-|Tinc una app de React Native que va lenta en Android quan hi ha llistes de més de 500 elements. Com ho optimitzo?
+xk016|es|dev|code|2|n|t|-|Explica la diferencia entre una API REST y GraphQL con ejemplos.
+# Research
+xr001|es|res|research|2|r|t|-|¿Cuál es el precio actual del gasoil en España?
+xr002|ca|res|research|2|r|t|-|Quan és el pròxim festiu a Catalunya?
+xr003|en|res|research|2|r|t|-|What's the latest stable version of Python?
+xr004|es|res|research|3|r|t|-|Compara las tarifas actuales de los principales bancos para cuentas de empresa (comisiones, transferencias, TPV).
+xr005|ca|res|research|3|r|t|-|Quines són les obligacions actuals de protecció de dades per a una botiga online que envia newsletters? Inclou fonts.
+xr006|en|res|research|2|o|t|-|What should I consider when choosing a payroll provider for a 12-person company?
+xr007|es|res|research|1|n|t|-|¿En qué año se fundó la Unión Europea?
+xr008|ca|res|research|2|n|t|-|Explica'm com funciona el sistema de pensions a Espanya de manera general.
+xr009|en|res|research|3|r|t|-|What are the current rules for employing a remote worker based in Portugal from a Spanish company?
+xr010|es|res|research|2|r|t|-|¿A cuánto está hoy la bolsa española, el IBEX 35?
+xr011|ca|res|research|2|r|t|-|Quins vols hi ha demà de Barcelona a Londres al matí i a quin preu?
+xr012|en|res|research|4|r|t|-|Give me an evidence-based review of the latest research on four-day work weeks: productivity, wellbeing, which sectors it works in, and the methodological weaknesses of the main trials, with current sources.
+# Documents
+xo001|es|doc|doc|2|n|t|att=pdf|Resume este informe de 30 páginas en una página para la dirección.
+xo002|ca|doc|doc|2|n|t|att=pdf|Quins terminis hi ha en aquest plec de condicions?
+xo003|en|doc|doc|3|n|t|att=pdf|Compare these two supplier contracts and tell me which terms are better for us on liability, termination and price changes.
+xo004|es|doc|doc|1|n|t|att=image|¿Qué pone en este cartel?
+xo005|ca|doc|doc|2|n|t|att=office|Revisa aquest document i digues-me si hi ha errors d'ortografia o incoherències.
+xo006|en|doc|doc|4|n|t|att=pdf|Analyse this regulatory filing and the attached audit notes, reconcile the revenue recognition policy with the disclosed contracts, and flag anything that would concern an acquirer.
+xo007|es|doc|doc|2|n|t|att=image|Te paso captura de un error en el programa de facturación, ¿qué significa?
+xo008|ca|doc|doc|3|n|t|att=pdf|Analitza aquesta oferta de licitació pública i fes-me una llista dels requisits que hem de complir i dels que ens falten.
+# Maths and reasoning
+xm001|es|gen|math|1|n|t|-|¿cuánto es el 7% de 3.400?
+xm002|ca|gen|math|2|n|t|-|Si un tren surt a les 8:15 i va a 120 km/h, a quina hora arriba a una ciutat que és a 290 km?
+xm003|en|gen|math|3|n|t|-|A shop has 3 discounts that can stack: 10%, 15% and 5%. Does the order matter? Prove it and show the effective discount.
+xm004|es|gen|math|4|n|t|-|Demuestra que la raíz cúbica de 2 es irracional y generaliza a raíces n-ésimas de enteros que no son potencias perfectas.
+xm005|ca|gen|math|2|n|t|-|Explica'm què és la desviació estàndard amb un exemple de notes d'una classe.
+xm006|en|gen|math|2|n|t|-|If I invest £5,000 at 4% compound interest, how much will I have after 10 years?
+# Creative
+xm007|es|gen|creative|2|n|t|-|Escribe un discurso corto para la cena de Navidad de la empresa, divertido y agradecido.
+xm008|ca|gen|creative|2|n|t|-|Escriu un conte curt per a nens sobre un ratolí que vol ser pastisser.
+xm009|en|gen|creative|3|n|t|-|Write a 1,500-word short story told from the perspective of an old lighthouse that is being converted into a hotel.
+xm010|mix|gen|creative|1|n|t|-|una rima graciosa per al aniversari del Jordi, que fa 40

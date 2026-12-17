@@ -1,0 +1,5645 @@
+{
+ "split": "validation",
+ "limit_usd": "0.10",
+ "spent_usd": "0.0770889",
+ "stopped": null,
+ "timeout_seconds": 10.0,
+ "production_deadline_seconds": 1.2,
+ "models": {
+  "anthropic/claude-haiku-5.5": {
+   "calls": 200,
+   "valid": 0,
+   "status": {
+    "http_error": 200
+   },
+   "task_accuracy": 0.0,
+   "difficulty_accuracy": 0.0,
+   "difficulty_within_1": 0.0,
+   "difficulty_under": 0.0,
+   "search_accuracy": 0.0,
+   "search_required_recall": 0.0,
+   "output_accuracy": 0.0,
+   "latency_p50_ms": null,
+   "latency_p95_ms": null,
+   "over_production_deadline": 0.0,
+   "input_tokens_mean": null,
+   "output_tokens_mean": null,
+   "cost_usd_total": "0",
+   "cost_usd_mean": null
+  },
+  "openai/gpt-6-luna": {
+   "calls": 200,
+   "valid": 198,
+   "status": {
+    "incomplete": 2,
+    "ok": 198
+   },
+   "task_accuracy": 0.727,
+   "difficulty_accuracy": 0.641,
+   "difficulty_within_1": 0.985,
+   "difficulty_under": 0.333,
+   "search_accuracy": 0.904,
+   "search_required_recall": 1.0,
+   "output_accuracy": 1.0,
+   "latency_p50_ms": 1210.7,
+   "latency_p95_ms": 2322.9,
+   "over_production_deadline": 0.51,
+   "input_tokens_mean": 447.4,
+   "output_tokens_mean": 58.7,
+   "cost_usd_total": "0.0148215",
+   "cost_usd_mean": "0.0000741075"
+  }
+ },
+ "rows": [
+  {
+   "id": "validation:2",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 264.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:2",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000693",
+   "input_tokens": 438,
+   "output_tokens": 51,
+   "latency_ms": 3601.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:3",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 152.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:3",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000812",
+   "input_tokens": 462,
+   "output_tokens": 70,
+   "latency_ms": 3471.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:4",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 198.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:4",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000565",
+   "input_tokens": 440,
+   "output_tokens": 25,
+   "latency_ms": 1229.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:5",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 150.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:5",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000607",
+   "input_tokens": 477,
+   "output_tokens": 26,
+   "latency_ms": 667.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:6",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 206.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:6",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000559",
+   "input_tokens": 434,
+   "output_tokens": 25,
+   "latency_ms": 715.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:7",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 204.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:7",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000565",
+   "input_tokens": 440,
+   "output_tokens": 25,
+   "latency_ms": 921.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:8",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 204.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:8",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000734",
+   "input_tokens": 439,
+   "output_tokens": 59,
+   "latency_ms": 2042.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:9",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 209.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:9",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000976",
+   "input_tokens": 471,
+   "output_tokens": 101,
+   "latency_ms": 1422.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:10",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:10",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000693",
+   "input_tokens": 453,
+   "output_tokens": 48,
+   "latency_ms": 1428.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:11",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:11",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000556",
+   "input_tokens": 431,
+   "output_tokens": 25,
+   "latency_ms": 1043.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:12",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:12",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000739",
+   "input_tokens": 479,
+   "output_tokens": 52,
+   "latency_ms": 1274.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:13",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 206.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:13",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000563",
+   "input_tokens": 438,
+   "output_tokens": 25,
+   "latency_ms": 919.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:14",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:14",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000786",
+   "input_tokens": 446,
+   "output_tokens": 68,
+   "latency_ms": 1241.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:15",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:15",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000852",
+   "input_tokens": 457,
+   "output_tokens": 79,
+   "latency_ms": 1282.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:16",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:16",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000565",
+   "input_tokens": 440,
+   "output_tokens": 25,
+   "latency_ms": 684.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:17",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 151.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:17",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001031",
+   "input_tokens": 436,
+   "output_tokens": 119,
+   "latency_ms": 1618.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:18",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:18",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000717",
+   "input_tokens": 437,
+   "output_tokens": 56,
+   "latency_ms": 1022.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:19",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:19",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000748",
+   "input_tokens": 458,
+   "output_tokens": 58,
+   "latency_ms": 1033.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:20",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:20",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000777",
+   "input_tokens": 452,
+   "output_tokens": 65,
+   "latency_ms": 1621.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:21",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 157.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:21",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000566",
+   "input_tokens": 441,
+   "output_tokens": 25,
+   "latency_ms": 920.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:22",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 152.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:22",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000604",
+   "input_tokens": 479,
+   "output_tokens": 25,
+   "latency_ms": 854.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:23",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:23",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000697",
+   "input_tokens": 432,
+   "output_tokens": 53,
+   "latency_ms": 1167.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:24",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 203.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:24",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000564",
+   "input_tokens": 439,
+   "output_tokens": 25,
+   "latency_ms": 718.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:25",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 179.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:25",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000856",
+   "input_tokens": 461,
+   "output_tokens": 79,
+   "latency_ms": 1131.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:26",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 224.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:26",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000747",
+   "input_tokens": 432,
+   "output_tokens": 63,
+   "latency_ms": 1226.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:27",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:27",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 4,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000724",
+   "input_tokens": 464,
+   "output_tokens": 52,
+   "latency_ms": 1695.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:28",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 194.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:28",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000562",
+   "input_tokens": 437,
+   "output_tokens": 25,
+   "latency_ms": 1637.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:29",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 197.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:29",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000795",
+   "input_tokens": 445,
+   "output_tokens": 70,
+   "latency_ms": 1962.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:30",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 193.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:30",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000647",
+   "input_tokens": 437,
+   "output_tokens": 42,
+   "latency_ms": 937.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:31",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 188.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:31",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000556",
+   "input_tokens": 431,
+   "output_tokens": 25,
+   "latency_ms": 731.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:32",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:32",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.000091",
+   "input_tokens": 445,
+   "output_tokens": 93,
+   "latency_ms": 1279.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:33",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:33",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000815",
+   "input_tokens": 460,
+   "output_tokens": 71,
+   "latency_ms": 1309.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:34",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:34",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000628",
+   "input_tokens": 433,
+   "output_tokens": 39,
+   "latency_ms": 999.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:35",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:35",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000567",
+   "input_tokens": 442,
+   "output_tokens": 25,
+   "latency_ms": 710.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:36",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:36",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000755",
+   "input_tokens": 435,
+   "output_tokens": 64,
+   "latency_ms": 1052.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:37",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 204.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:37",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000864",
+   "input_tokens": 454,
+   "output_tokens": 82,
+   "latency_ms": 1080.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:38",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:38",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000078",
+   "input_tokens": 440,
+   "output_tokens": 68,
+   "latency_ms": 999.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:39",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:39",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000715",
+   "input_tokens": 435,
+   "output_tokens": 56,
+   "latency_ms": 962.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:40",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:40",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000727",
+   "input_tokens": 457,
+   "output_tokens": 54,
+   "latency_ms": 1189.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:41",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 157.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:41",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000809",
+   "input_tokens": 444,
+   "output_tokens": 73,
+   "latency_ms": 1073.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:42",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 149.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:42",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000791",
+   "input_tokens": 441,
+   "output_tokens": 70,
+   "latency_ms": 956.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:43",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 172.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:43",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001046",
+   "input_tokens": 461,
+   "output_tokens": 117,
+   "latency_ms": 1463.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:44",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 150.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:44",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000086",
+   "input_tokens": 495,
+   "output_tokens": 73,
+   "latency_ms": 1107.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:45",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:45",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000055",
+   "input_tokens": 425,
+   "output_tokens": 25,
+   "latency_ms": 734.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:46",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 195.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:46",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001188",
+   "input_tokens": 468,
+   "output_tokens": 144,
+   "latency_ms": 1605.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:47",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:47",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000689",
+   "input_tokens": 434,
+   "output_tokens": 51,
+   "latency_ms": 905.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:48",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:48",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000916",
+   "input_tokens": 466,
+   "output_tokens": 90,
+   "latency_ms": 1442.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:49",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:49",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000553",
+   "input_tokens": 428,
+   "output_tokens": 25,
+   "latency_ms": 1043.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:50",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 177.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:50",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000746",
+   "input_tokens": 446,
+   "output_tokens": 60,
+   "latency_ms": 1258.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:51",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:51",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000567",
+   "input_tokens": 442,
+   "output_tokens": 25,
+   "latency_ms": 891.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:52",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:52",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000581",
+   "input_tokens": 456,
+   "output_tokens": 25,
+   "latency_ms": 716.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:53",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 177.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:53",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000588",
+   "input_tokens": 463,
+   "output_tokens": 25,
+   "latency_ms": 899.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:54",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:54",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.000077",
+   "input_tokens": 455,
+   "output_tokens": 63,
+   "latency_ms": 1296.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:55",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:55",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000735",
+   "input_tokens": 460,
+   "output_tokens": 55,
+   "latency_ms": 1234.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:56",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:56",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000695",
+   "input_tokens": 455,
+   "output_tokens": 48,
+   "latency_ms": 983.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:57",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:57",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000717",
+   "input_tokens": 462,
+   "output_tokens": 51,
+   "latency_ms": 937.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:58",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:58",
+   "model": "openai/gpt-6-luna",
+   "status": "incomplete",
+   "labels": null,
+   "cost_usd": "0.0001257",
+   "input_tokens": 457,
+   "output_tokens": 160,
+   "latency_ms": 1853.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:59",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:59",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000898",
+   "input_tokens": 458,
+   "output_tokens": 88,
+   "latency_ms": 1208.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:60",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 376.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:60",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000564",
+   "input_tokens": 439,
+   "output_tokens": 25,
+   "latency_ms": 1631.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:61",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:61",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000977",
+   "input_tokens": 432,
+   "output_tokens": 109,
+   "latency_ms": 1683.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:62",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:62",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000924",
+   "input_tokens": 439,
+   "output_tokens": 97,
+   "latency_ms": 1775.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:63",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:63",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000734",
+   "input_tokens": 434,
+   "output_tokens": 60,
+   "latency_ms": 1562.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:64",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:64",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000706",
+   "input_tokens": 466,
+   "output_tokens": 48,
+   "latency_ms": 927.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:65",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:65",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000705",
+   "input_tokens": 425,
+   "output_tokens": 56,
+   "latency_ms": 1258.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:66",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 169.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:66",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000701",
+   "input_tokens": 436,
+   "output_tokens": 53,
+   "latency_ms": 1268.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:67",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 152.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:67",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000733",
+   "input_tokens": 433,
+   "output_tokens": 60,
+   "latency_ms": 1069.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:68",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:68",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000837",
+   "input_tokens": 432,
+   "output_tokens": 81,
+   "latency_ms": 1544.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:69",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 169.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:69",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000663",
+   "input_tokens": 428,
+   "output_tokens": 47,
+   "latency_ms": 904.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:70",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:70",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000594",
+   "input_tokens": 469,
+   "output_tokens": 25,
+   "latency_ms": 1120.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:71",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:71",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000658",
+   "input_tokens": 438,
+   "output_tokens": 44,
+   "latency_ms": 1330.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:72",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:72",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001069",
+   "input_tokens": 474,
+   "output_tokens": 119,
+   "latency_ms": 3001.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:73",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:73",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000712",
+   "input_tokens": 437,
+   "output_tokens": 55,
+   "latency_ms": 1144.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:74",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:74",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000885",
+   "input_tokens": 455,
+   "output_tokens": 86,
+   "latency_ms": 1359.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:75",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:75",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000813",
+   "input_tokens": 448,
+   "output_tokens": 73,
+   "latency_ms": 1058.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:76",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:76",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000553",
+   "input_tokens": 428,
+   "output_tokens": 25,
+   "latency_ms": 698.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:77",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:77",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000758",
+   "input_tokens": 433,
+   "output_tokens": 65,
+   "latency_ms": 1148.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:78",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:78",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.000083",
+   "input_tokens": 440,
+   "output_tokens": 78,
+   "latency_ms": 1081.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation:79",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:79",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000558",
+   "input_tokens": 433,
+   "output_tokens": 25,
+   "latency_ms": 864.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:80",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:80",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000837",
+   "input_tokens": 477,
+   "output_tokens": 72,
+   "latency_ms": 1153.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:81",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:81",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000759",
+   "input_tokens": 444,
+   "output_tokens": 63,
+   "latency_ms": 1065.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:82",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 168.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:82",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000811",
+   "input_tokens": 436,
+   "output_tokens": 75,
+   "latency_ms": 1132.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:83",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:83",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000835",
+   "input_tokens": 445,
+   "output_tokens": 78,
+   "latency_ms": 1269.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:84",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:84",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000558",
+   "input_tokens": 433,
+   "output_tokens": 25,
+   "latency_ms": 937.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation:85",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:85",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000575",
+   "input_tokens": 450,
+   "output_tokens": 25,
+   "latency_ms": 940.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:86",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 193.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:86",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000657",
+   "input_tokens": 432,
+   "output_tokens": 45,
+   "latency_ms": 912.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:87",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 173.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:87",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000778",
+   "input_tokens": 443,
+   "output_tokens": 67,
+   "latency_ms": 1066.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:88",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:88",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000685",
+   "input_tokens": 445,
+   "output_tokens": 48,
+   "latency_ms": 958.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation:89",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:89",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000782",
+   "input_tokens": 447,
+   "output_tokens": 67,
+   "latency_ms": 1200.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation:90",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:90",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000578",
+   "input_tokens": 453,
+   "output_tokens": 25,
+   "latency_ms": 1013.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:91",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:91",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000827",
+   "input_tokens": 437,
+   "output_tokens": 78,
+   "latency_ms": 1217.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:92",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:92",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000674",
+   "input_tokens": 439,
+   "output_tokens": 47,
+   "latency_ms": 1051.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:93",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:93",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000776",
+   "input_tokens": 471,
+   "output_tokens": 61,
+   "latency_ms": 1142.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:94",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 332.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:94",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000793",
+   "input_tokens": 443,
+   "output_tokens": 70,
+   "latency_ms": 2296.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:95",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:95",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000865",
+   "input_tokens": 445,
+   "output_tokens": 84,
+   "latency_ms": 2217.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation:96",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:96",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000588",
+   "input_tokens": 458,
+   "output_tokens": 26,
+   "latency_ms": 796.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation:97",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 197.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:97",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000711",
+   "input_tokens": 431,
+   "output_tokens": 56,
+   "latency_ms": 1533.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation:98",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:98",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000549",
+   "input_tokens": 424,
+   "output_tokens": 25,
+   "latency_ms": 741.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation:99",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:99",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000697",
+   "input_tokens": 432,
+   "output_tokens": 53,
+   "latency_ms": 1195.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation:100",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:100",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000735",
+   "input_tokens": 445,
+   "output_tokens": 58,
+   "latency_ms": 1119.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation:101",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation:101",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000947",
+   "input_tokens": 467,
+   "output_tokens": 96,
+   "latency_ms": 1314.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:2",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:2",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000552",
+   "input_tokens": 427,
+   "output_tokens": 25,
+   "latency_ms": 669.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:3",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 170.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:3",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000555",
+   "input_tokens": 430,
+   "output_tokens": 25,
+   "latency_ms": 776.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:4",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:4",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000556",
+   "input_tokens": 431,
+   "output_tokens": 25,
+   "latency_ms": 827.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:5",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 174.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:5",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000055",
+   "input_tokens": 425,
+   "output_tokens": 25,
+   "latency_ms": 844.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:6",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:6",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000763",
+   "input_tokens": 453,
+   "output_tokens": 62,
+   "latency_ms": 1355.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:7",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:7",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000562",
+   "input_tokens": 437,
+   "output_tokens": 25,
+   "latency_ms": 710.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:8",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:8",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000684",
+   "input_tokens": 429,
+   "output_tokens": 51,
+   "latency_ms": 1402.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:9",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:9",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000686",
+   "input_tokens": 446,
+   "output_tokens": 48,
+   "latency_ms": 1460.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:10",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 188.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:10",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000739",
+   "input_tokens": 449,
+   "output_tokens": 58,
+   "latency_ms": 1953.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:11",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:11",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000058",
+   "input_tokens": 455,
+   "output_tokens": 25,
+   "latency_ms": 685.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:12",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 195.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:12",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000586",
+   "input_tokens": 461,
+   "output_tokens": 25,
+   "latency_ms": 812.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:13",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:13",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000698",
+   "input_tokens": 448,
+   "output_tokens": 50,
+   "latency_ms": 1243.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:14",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 535.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:14",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000556",
+   "input_tokens": 431,
+   "output_tokens": 25,
+   "latency_ms": 921.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:15",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 190.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:15",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000577",
+   "input_tokens": 452,
+   "output_tokens": 25,
+   "latency_ms": 1687.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:16",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 151.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:16",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000897",
+   "input_tokens": 457,
+   "output_tokens": 88,
+   "latency_ms": 1592.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:17",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:17",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000674",
+   "input_tokens": 439,
+   "output_tokens": 47,
+   "latency_ms": 1218.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:18",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:18",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000756",
+   "input_tokens": 491,
+   "output_tokens": 53,
+   "latency_ms": 2025.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:19",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:19",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000668",
+   "input_tokens": 453,
+   "output_tokens": 43,
+   "latency_ms": 1836.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:20",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:20",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000069",
+   "input_tokens": 455,
+   "output_tokens": 47,
+   "latency_ms": 946.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:21",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:21",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000585",
+   "input_tokens": 460,
+   "output_tokens": 25,
+   "latency_ms": 2322.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:22",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 187.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:22",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000813",
+   "input_tokens": 438,
+   "output_tokens": 75,
+   "latency_ms": 2674.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:23",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 241.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:23",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000822",
+   "input_tokens": 467,
+   "output_tokens": 71,
+   "latency_ms": 1429.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:24",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 168.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:24",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000766",
+   "input_tokens": 446,
+   "output_tokens": 64,
+   "latency_ms": 1102.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:25",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 166.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:25",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000711",
+   "input_tokens": 431,
+   "output_tokens": 56,
+   "latency_ms": 1394.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:26",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:26",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000929",
+   "input_tokens": 434,
+   "output_tokens": 99,
+   "latency_ms": 1396.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:27",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:27",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000568",
+   "input_tokens": 443,
+   "output_tokens": 25,
+   "latency_ms": 1663.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:28",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:28",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000567",
+   "input_tokens": 442,
+   "output_tokens": 25,
+   "latency_ms": 1384.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:29",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:29",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000592",
+   "input_tokens": 467,
+   "output_tokens": 25,
+   "latency_ms": 850.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:30",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:30",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000771",
+   "input_tokens": 451,
+   "output_tokens": 64,
+   "latency_ms": 2069.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:31",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 157.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:31",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000603",
+   "input_tokens": 478,
+   "output_tokens": 25,
+   "latency_ms": 1045.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:32",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 191.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:32",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000559",
+   "input_tokens": 434,
+   "output_tokens": 25,
+   "latency_ms": 1089.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:33",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 202.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:33",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000739",
+   "input_tokens": 439,
+   "output_tokens": 60,
+   "latency_ms": 2069.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:34",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:34",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000791",
+   "input_tokens": 431,
+   "output_tokens": 72,
+   "latency_ms": 1231.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:35",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:35",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000566",
+   "input_tokens": 431,
+   "output_tokens": 27,
+   "latency_ms": 767.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:36",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:36",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000677",
+   "input_tokens": 452,
+   "output_tokens": 45,
+   "latency_ms": 1242.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:37",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:37",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000721",
+   "input_tokens": 441,
+   "output_tokens": 56,
+   "latency_ms": 1722.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:38",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 171.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:38",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000725",
+   "input_tokens": 430,
+   "output_tokens": 59,
+   "latency_ms": 1255.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:39",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:39",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000733",
+   "input_tokens": 433,
+   "output_tokens": 60,
+   "latency_ms": 1235.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:40",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 166.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:40",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000783",
+   "input_tokens": 443,
+   "output_tokens": 68,
+   "latency_ms": 1721.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:41",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 189.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:41",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000746",
+   "input_tokens": 431,
+   "output_tokens": 63,
+   "latency_ms": 1669.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:42",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 157.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:42",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.000076",
+   "input_tokens": 440,
+   "output_tokens": 64,
+   "latency_ms": 1212.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:43",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:43",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001025",
+   "input_tokens": 435,
+   "output_tokens": 118,
+   "latency_ms": 1463.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:44",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:44",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000884",
+   "input_tokens": 444,
+   "output_tokens": 88,
+   "latency_ms": 1298.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:45",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:45",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000803",
+   "input_tokens": 458,
+   "output_tokens": 69,
+   "latency_ms": 1566.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:46",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:46",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000849",
+   "input_tokens": 434,
+   "output_tokens": 83,
+   "latency_ms": 2488.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:47",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:47",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000567",
+   "input_tokens": 437,
+   "output_tokens": 26,
+   "latency_ms": 669.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:48",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:48",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0001046",
+   "input_tokens": 481,
+   "output_tokens": 113,
+   "latency_ms": 3529.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:49",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:49",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000822",
+   "input_tokens": 472,
+   "output_tokens": 70,
+   "latency_ms": 1177.1,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:50",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:50",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000708",
+   "input_tokens": 448,
+   "output_tokens": 52,
+   "latency_ms": 1039.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:51",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:51",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000804",
+   "input_tokens": 439,
+   "output_tokens": 73,
+   "latency_ms": 1827.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:52",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:52",
+   "model": "openai/gpt-6-luna",
+   "status": "incomplete",
+   "labels": null,
+   "cost_usd": "0.0001277",
+   "input_tokens": 477,
+   "output_tokens": 160,
+   "latency_ms": 2331.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:53",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:53",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000816",
+   "input_tokens": 466,
+   "output_tokens": 70,
+   "latency_ms": 1171.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:54",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 153.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:54",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000562",
+   "input_tokens": 437,
+   "output_tokens": 25,
+   "latency_ms": 1276.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:55",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:55",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000563",
+   "input_tokens": 438,
+   "output_tokens": 25,
+   "latency_ms": 798.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:56",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 172.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:56",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 4,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.000106",
+   "input_tokens": 460,
+   "output_tokens": 120,
+   "latency_ms": 1933.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:57",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 179.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:57",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000746",
+   "input_tokens": 476,
+   "output_tokens": 54,
+   "latency_ms": 1615.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:58",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:58",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000835",
+   "input_tokens": 470,
+   "output_tokens": 73,
+   "latency_ms": 1490.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:59",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:59",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000578",
+   "input_tokens": 443,
+   "output_tokens": 27,
+   "latency_ms": 1698.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:60",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:60",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000588",
+   "input_tokens": 453,
+   "output_tokens": 27,
+   "latency_ms": 651.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:61",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 171.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:61",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000921",
+   "input_tokens": 441,
+   "output_tokens": 96,
+   "latency_ms": 1234.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:62",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:62",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000816",
+   "input_tokens": 436,
+   "output_tokens": 76,
+   "latency_ms": 1616.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:63",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:63",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0001051",
+   "input_tokens": 441,
+   "output_tokens": 122,
+   "latency_ms": 1871.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:64",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:64",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000563",
+   "input_tokens": 438,
+   "output_tokens": 25,
+   "latency_ms": 731.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:65",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:65",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000718",
+   "input_tokens": 448,
+   "output_tokens": 54,
+   "latency_ms": 1020.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:66",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 164.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:66",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 1,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000755",
+   "input_tokens": 430,
+   "output_tokens": 65,
+   "latency_ms": 1046.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:67",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 152.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:67",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000884",
+   "input_tokens": 439,
+   "output_tokens": 89,
+   "latency_ms": 1645.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:68",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:68",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.000083",
+   "input_tokens": 450,
+   "output_tokens": 76,
+   "latency_ms": 1494.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:69",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:69",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000673",
+   "input_tokens": 428,
+   "output_tokens": 49,
+   "latency_ms": 934.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:70",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 162.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:70",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000084",
+   "input_tokens": 465,
+   "output_tokens": 75,
+   "latency_ms": 1169.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:71",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:71",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000897",
+   "input_tokens": 462,
+   "output_tokens": 87,
+   "latency_ms": 1169.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:72",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:72",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000885",
+   "input_tokens": 465,
+   "output_tokens": 84,
+   "latency_ms": 1419.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:73",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:73",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000055",
+   "input_tokens": 425,
+   "output_tokens": 25,
+   "latency_ms": 1016.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:74",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:74",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0001206",
+   "input_tokens": 441,
+   "output_tokens": 153,
+   "latency_ms": 2244.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:75",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:75",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000691",
+   "input_tokens": 436,
+   "output_tokens": 51,
+   "latency_ms": 1140.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:76",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 187.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:76",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000568",
+   "input_tokens": 443,
+   "output_tokens": 25,
+   "latency_ms": 1566.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:77",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 299.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:77",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000683",
+   "input_tokens": 438,
+   "output_tokens": 49,
+   "latency_ms": 945.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:78",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:78",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000701",
+   "input_tokens": 431,
+   "output_tokens": 54,
+   "latency_ms": 1141.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:79",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:79",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000685",
+   "input_tokens": 435,
+   "output_tokens": 50,
+   "latency_ms": 3235.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:80",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 158.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:80",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000719",
+   "input_tokens": 444,
+   "output_tokens": 55,
+   "latency_ms": 1830.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:81",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 382.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:81",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000736",
+   "input_tokens": 461,
+   "output_tokens": 55,
+   "latency_ms": 1512.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:82",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 165.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:82",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000767",
+   "input_tokens": 467,
+   "output_tokens": 60,
+   "latency_ms": 2791.0,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:83",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.9,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:83",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000118",
+   "input_tokens": 455,
+   "output_tokens": 145,
+   "latency_ms": 1725.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:84",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 178.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:84",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 2,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000755",
+   "input_tokens": 455,
+   "output_tokens": 60,
+   "latency_ms": 2617.4,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:85",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 171.7,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:85",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000871",
+   "input_tokens": 456,
+   "output_tokens": 83,
+   "latency_ms": 1273.5,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:86",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 160.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:86",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 2,
+    "search": "none",
+    "output": "file"
+   },
+   "cost_usd": "0.0000893",
+   "input_tokens": 458,
+   "output_tokens": 87,
+   "latency_ms": 1917.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:87",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:87",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "image"
+   },
+   "cost_usd": "0.0000917",
+   "input_tokens": 457,
+   "output_tokens": 92,
+   "latency_ms": 1726.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:88",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 156.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:88",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "data_analysis",
+    "difficulty": 3,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000807",
+   "input_tokens": 462,
+   "output_tokens": 69,
+   "latency_ms": 1158.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:89",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 179.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:89",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000074",
+   "input_tokens": 455,
+   "output_tokens": 57,
+   "latency_ms": 1228.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:90",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 154.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:90",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000772",
+   "input_tokens": 487,
+   "output_tokens": 57,
+   "latency_ms": 1353.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:91",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:91",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "document_analysis",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0001185",
+   "input_tokens": 470,
+   "output_tokens": 143,
+   "latency_ms": 1545.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:92",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:92",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "coding",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.000057",
+   "input_tokens": 445,
+   "output_tokens": 25,
+   "latency_ms": 687.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:93",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 152.8,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:93",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "transform",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000725",
+   "input_tokens": 475,
+   "output_tokens": 50,
+   "latency_ms": 1092.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:94",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 155.6,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:94",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 1,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000785",
+   "input_tokens": 435,
+   "output_tokens": 70,
+   "latency_ms": 1050.3,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:95",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 159.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:95",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "math_reasoning",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000876",
+   "input_tokens": 461,
+   "output_tokens": 83,
+   "latency_ms": 1052.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:96",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 179.0,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:96",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "conversation",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000571",
+   "input_tokens": 446,
+   "output_tokens": 25,
+   "latency_ms": 755.7,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:97",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.4,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:97",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 1,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000668",
+   "input_tokens": 448,
+   "output_tokens": 44,
+   "latency_ms": 884.8,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:98",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 163.1,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:98",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "writing",
+    "difficulty": 3,
+    "search": "optional",
+    "output": "text"
+   },
+   "cost_usd": "0.0000572",
+   "input_tokens": 447,
+   "output_tokens": 25,
+   "latency_ms": 916.6,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:99",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 305.2,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:99",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "support",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000576",
+   "input_tokens": 451,
+   "output_tokens": 25,
+   "latency_ms": 715.2,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:100",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 220.5,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:100",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "research",
+    "difficulty": 3,
+    "search": "required",
+    "output": "text"
+   },
+   "cost_usd": "0.0000851",
+   "input_tokens": 436,
+   "output_tokens": 83,
+   "latency_ms": 1175.9,
+   "http_status": 200
+  },
+  {
+   "id": "validation-2:101",
+   "model": "anthropic/claude-haiku-5.5",
+   "status": "http_error",
+   "labels": null,
+   "cost_usd": null,
+   "input_tokens": null,
+   "output_tokens": null,
+   "latency_ms": 161.3,
+   "http_status": 401,
+   "error": "authentication_error"
+  },
+  {
+   "id": "validation-2:101",
+   "model": "openai/gpt-6-luna",
+   "status": "ok",
+   "labels": {
+    "task": "creative",
+    "difficulty": 2,
+    "search": "none",
+    "output": "text"
+   },
+   "cost_usd": "0.0000809",
+   "input_tokens": 449,
+   "output_tokens": 72,
+   "latency_ms": 1256.1,
+   "http_status": 200
+  }
+ ]
+}

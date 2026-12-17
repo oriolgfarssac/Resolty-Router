@@ -1,12 +1,15 @@
-# Auto routing datasets (auto-data-1)
+# Auto routing datasets (auto-data-2)
 
-These datasets were written by hand for Resolty Auto mode routing. They contain no customer data, and no model generated them.
+These datasets are synthetic. Claude (an AI model) wrote and labelled every example in Claude Code sessions with the founders, following the label rules below. They contain no customer data and are not real traffic.
 
-| File | Use | Rule |
-|---|---|---|
-| `train.txt` | Training the CPU classifier | Only file the trainer may fit on |
-| `validation.txt` | Calibration and thresholds | Used to tune temperature, escalation thresholds and risk quantiles. Never trained on. |
-| `evaluation.txt` | Held-out reporting | Never used for training or tuning, and not used to tune ranking parameters. Report only. |
+A split is `{split}.txt` plus any `{split}-N.txt` files, read in numeric order; example ids carry the file stem (`train-2:5`).
+
+| Split | Size | Use | Rule |
+|---|---|---|---|
+| `train` | 1,105 | Training the CPU classifier | The only split the trainer may fit on. |
+| `validation` | 200 | Calibration and thresholds | Temperature, escalation thresholds, the error detector's calibration, and the paid classifier comparison. Never trained on. |
+| `evaluation` | 100 | Phase 1 report; regression only since | It was inspected while building Phase 1, so it is no longer a clean held-out set. |
+| `holdout` | 200 | Phase 1.5 final verification | Written before any Phase 1.5 tuning, not inspected since, and evaluated once with everything frozen. |
 
 Translations and paraphrases of the same request share a `group` and always sit in the same file. `tools/auto_dataset_check.py` checks this, so evaluation cannot leak through a translated twin.
 
@@ -74,6 +77,7 @@ A request with difficulty `d` accepts models whose quality level for the task is
 
 ## Limitations
 
-- One author wrote and labelled every example. Labels were not independently reviewed, so Phase 3 needs a second labeller.
+- One author (Claude) wrote and labelled every example. Labels were not independently reviewed, so Phase 3 needs a human labeller and real, consented traffic.
+- The same author wrote the examples and the classifier rules, so the examples may be easier for this classifier than real traffic.
 - Difficulty is a judgement. Neighbouring levels (2 and 3) are the least reliable labels.
 - The examples are realistic in style, typos and informality included, but they are not real traffic.

@@ -109,7 +109,9 @@ class Model:
         self.meta = meta or {}
 
     def predict(self, vector):
-        return {name: dict(zip(head.classes, head.probabilities(vector))) for name, head in self.heads.items()}
+        # The error detector reads a different input (meta_vector), so it is scored separately.
+        return {name: dict(zip(head.classes, head.probabilities(vector))) for name, head in self.heads.items()
+                if name != "error"}
 
     def save(self, path):
         data = {"meta": self.meta, "heads": {name: head.to_json() for name, head in self.heads.items()}}

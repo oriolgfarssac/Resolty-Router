@@ -1,0 +1,135 @@
+# auto-data-2 training batch 2 (Phase 1.5): data analysis, finance, KPIs, Excel, accounting. Train only.
+# Excel and spreadsheet formulas
+xd001|es|biz|data|1|n|t|-|¿Cómo sumo una columna en Excel?
+xd002|ca|biz|data|1|n|t|-|com sumo totes les cel·les de la columna B?
+xd003|es|biz|data|1|n|t|-|fórmula para sacar la media de A2 a A50
+xd004|ca|biz|data|1|n|t|-|Com arrodoneixo un número a dos decimals a l'Excel?
+xd005|en|biz|data|1|n|t|-|excel formula to count non-empty cells
+xd006|es|acc|data|2|n|t|-|Necesito una fórmula que me diga cuántos días han pasado desde la fecha de la factura (columna D) hasta hoy y que marque "vencida" si son más de 60.
+xd007|ca|acc|data|2|n|t|-|Quina fórmula faig servir per buscar el NIF d'un client en una altra pestanya i portar-ne el nom? BUSCARV o XLOOKUP?
+xd008|es|biz|data|2|n|t|-|¿Cómo hago un SUMAR.SI.CONJUNTO que sume las ventas de un comercial concreto solo en el mes de marzo?
+xd009|en|biz|data|2|n|t|-|How do I highlight duplicate invoice numbers in Google Sheets?
+xd010|ca|biz|data|2|n|t|-|Tinc una llista de 3.000 clients amb el codi postal. Com els agrupo per província a l'Excel sense fer-ho a mà?
+xd011|es|adm|data|2|n|t|-|En una hoja tengo entradas y salidas de fichaje. ¿Cómo calculo las horas trabajadas por día, incluyendo turnos que pasan de medianoche?
+xd012|ca|acc|data|2|n|t|-|Com separo en dues columnes el nom i els cognoms que tinc junts en una sola cel·la?
+xd013|es|biz|data|1|n|t|-|¿cómo congelo la primera fila en excel?
+xd014|mix|biz|data|2|n|t|-|com puc fer un gràfic de barres a Excel amb les vendes per mes, and compare with last year?
+xd015|es|acc|data|2|n|t|-|Quiero que una celda se ponga en rojo si el saldo es negativo. ¿Cómo lo hago?
+xd016|en|biz|data|2|n|t|-|What's the difference between VLOOKUP and INDEX MATCH, and when should I use each?
+xd017|ca|biz|data|3|n|t|-|Tinc tres fulls amb les vendes de tres botigues amb columnes diferents. Explica'm com unificar-ho amb Power Query i fer un informe mensual que s'actualitzi sol.
+xd018|es|biz|data|3|n|t|-|Quiero un panel en Excel que muestre ventas, margen y clientes nuevos por mes, con segmentación por comercial. ¿Cómo lo monto paso a paso con tablas dinámicas?
+xd019|es|acc|data|2|n|t|-|Dame la fórmula para calcular el IVA (21%) y el total a partir de la base imponible.
+xd020|ca|acc|data|1|n|t|-|com calculo el 21% d'IVA d'una quantitat a l'Excel?
+# Business arithmetic and KPIs
+xd021|es|biz|data|1|n|t|-|si vendo algo a 50 € y me cuesta 30 €, ¿qué margen tengo?
+xd022|ca|biz|data|1|n|t|-|Quin percentatge és 45 de 180?
+xd023|en|biz|data|1|n|t|-|revenue went from 40k to 46k, what's the growth %?
+xd024|es|mk|data|2|n|t|-|¿Qué diferencia hay entre ROAS y ROI y cómo calculo cada uno para una campaña?
+xd025|ca|mk|data|2|n|t|-|Si una campanya de Google Ads ha costat 1.200 € i ha portat 48 vendes, quin és el cost per adquisició? És bo per a un producte de 90 € amb un 30% de marge?
+xd026|es|biz|data|2|n|t|-|Explícame cómo calcular la rotación de inventario con un ejemplo de una tienda de ropa.
+xd027|en|biz|data|2|n|t|-|How do I calculate monthly recurring revenue and churn rate for my subscription box business?
+xd028|ca|biz|data|2|n|t|-|Quins KPI hauria de seguir cada mes en una botiga online petita i com es calcula cadascun?
+xd029|es|mk|data|2|n|t|-|Calcula el CTR y el CPC: 85.000 impresiones, 1.700 clics y 640 € de gasto.
+xd030|ca|biz|data|2|n|t|-|El mes passat vam tenir 2.300 visites al web i 46 comandes. Quina és la taxa de conversió? I si pugem a 2,5%, quantes comandes més serien?
+xd031|en|mk|data|2|n|t|-|Our newsletter has 8,400 subscribers, 2,600 opened and 310 clicked. What are the open rate and click-to-open rate?
+xd032|es|biz|data|2|n|t|-|¿Cómo calculo el periodo medio de cobro de mis clientes?
+xd033|mix|biz|data|1|n|t|-|com es calcula el margin percentage?
+xd034|es|acc|data|1|n|t|-|¿cuánto es 1.500 € menos el 15% de retención?
+# Multi-step financial analysis
+xd035|es|biz|data|3|n|t|-|Tengo un restaurante que factura 38.000 € al mes. Coste de materia prima 31%, personal 12.500 €, alquiler 3.800 €, suministros 1.400 €, otros 1.100 €. ¿Cuál es mi beneficio y qué pasa si subo precios un 6% y pierdo un 3% de clientes?
+xd036|ca|biz|data|3|n|t|-|Volem contractar una persona més a la botiga per 1.900 € bruts al mes. Amb un marge del 40%, quant hem de vendre de més cada mes per cobrir el cost total de l'empresa, incloent la Seguretat Social?
+xd037|en|biz|data|3|n|t|-|I run a cleaning company with 14 staff. Average contract is £1,150/month, staff cost is 68% of revenue, overhead £9,000/month. Should I take a contract at £900/month that needs 1.5 staff? Show the numbers.
+xd038|es|acc|data|3|n|t|-|Un cliente quiere comprar una furgoneta de 32.000 €. Compara pagarla al contado, con préstamo al 7% a 5 años o con renting de 520 €/mes, teniendo en cuenta la amortización fiscal.
+xd039|ca|acc|data|3|n|t|-|Una societat té un benefici abans d'impostos de 180.000 €. Calcula l'impost de societats amb el tipus general i compara-ho amb el que pagaria si fos empresa de nova creació.
+xd040|es|biz|data|3|n|t|-|Tenemos 3 productos: A vende 1.200 uds a 15 € con coste 9 €, B 400 uds a 45 € con coste 30 €, C 90 uds a 120 € con coste 70 €. ¿Cuál aporta más margen? ¿Qué pasa si eliminamos C y su espacio lo ocupa A?
+xd041|en|biz|data|3|n|t|-|We have £60k to spend: hire a salesperson at £42k plus commission, or spend it on ads at a current CAC of £180 and LTV of £640. Model both options for 12 months.
+xd042|ca|biz|data|3|n|t|-|Calcula el punt d'equilibri d'un gimnàs amb 9.500 € de costos fixos mensuals, quota mitjana de 42 € i un cost variable per soci de 6 €. Quants socis necessito i quants per guanyar 3.000 € al mes?
+xd043|es|mk|data|3|n|t|-|Una agencia gestiona 12 clientes con fees de 1.500 a 4.000 €. Las horas reales superan las presupuestadas en 5 de ellos. ¿Cómo analizo la rentabilidad por cliente y qué haría con los que pierden dinero?
+xd044|en|acc|data|3|n|t|-|Prepare a simple 3-year P&L forecast for a new dental clinic: year 1 revenue £420k growing 15% then 10%, staff 45% of revenue, rent £60k, equipment lease £24k, other costs 12%. Show EBITDA each year.
+xd045|ca|biz|data|3|n|t|-|Tenim una botiga online amb un ticket mitjà de 38 € i enviaments a 4,90 €. Si posem enviament gratuït a partir de 50 €, què hauria de passar amb el ticket mitjà perquè ens surti a compte?
+xd046|es|biz|data|3|n|t|-|Proyecta la tesorería de los próximos 6 meses: saldo inicial 14.000 €, cobros mensuales 26.000 € con 60 días de demora, pagos fijos 18.500 €, IVA trimestral de unos 7.000 € en abril y julio. ¿En qué mes nos quedamos cortos?
+xd047|ca|acc|data|3|n|t|-|Ajuda'm a calcular la quota de lloguer amb opció de compra d'un local: preu 240.000 €, 10 anys, 4% d'interès i un valor residual del 20%.
+xd048|en|biz|data|3|n|t|-|Our SaaS has 410 customers, ARPU £85, gross margin 82%, monthly churn 3.2%, CAC £950. Calculate LTV, LTV:CAC and payback period, and tell me which number to fix first.
+xd049|es|biz|data|3|n|t|-|Analiza si nos conviene abrir los domingos: ventas medias de domingo estimadas 2.400 €, margen del 38%, coste extra de personal 520 € y 90 € de suministros. ¿Y si solo abrimos en temporada alta?
+xd050|mix|biz|data|3|n|t|-|Tinc dos ofertes de proveïdor: one at 4,20 €/unit with 60 days payment, the other 3,95 € paying upfront. Comprem 5.000 unitats al mes. Quina surt millor amb un cost financer del 6%?
+# Data with attachments
+xd051|es|biz|data|3|n|t|att=office|Te paso el Excel de ventas del último año por tienda y producto. Detecta tendencias, estacionalidad y los productos que deberíamos dejar de vender.
+xd052|ca|acc|data|3|n|t|att=office|Aquí tens el balanç de sumes i saldos. Revisa si hi ha comptes amb saldos estranys o que no quadren abans de tancar l'exercici.
+xd053|en|mk|data|3|n|t|att=office|Attached is our CRM export with deal stages and dates. Where are deals getting stuck and what's our average time to close by source?
+xd054|es|adm|data|2|n|t|att=office|En este Excel están las ausencias del equipo. Dime quién ha faltado más días este trimestre.
+xd055|ca|biz|data|2|n|t|att=office|Resumeix aquest full: total de vendes per mes i el millor client.
+xd056|en|biz|data|2|n|t|att=text_file|This CSV has our website orders. How many orders per country and what's the average order value?
+xd057|es|acc|data|3|n|t|att=pdf|Te adjunto las cuentas anuales de un posible cliente. Calcula ratios de liquidez, endeudamiento y rentabilidad y dime si ves riesgo de impago.
+xd058|ca|mk|data|3|n|t|att=office|T'adjunto l'informe de Meta Ads per conjunt d'anuncis. Quins públics funcionen millor i què pausaries?
+xd059|en|acc|data|3|n|t|att=office|Here's the aged debtors report. Who should we chase first, what's our exposure over 90 days and what does it say about our credit control?
+xd060|es|biz|data|2|n|t|att=image|Esta es una foto de una tabla de precios de un proveedor. ¿Cuál es el producto más barato por kilo?
+# Advanced and expert data work
+xd061|en|biz|data|4|n|t|-|Build a demand forecasting approach for a regional bakery chain with 25 shops: daily seasonality, weather effects, holidays, and waste minimisation. Explain features, model choice, validation and how to set production quantities from forecast uncertainty.
+xd062|es|acc|data|4|n|t|-|Diseña un modelo financiero completo para la adquisición de una empresa de distribución: estructura de deuda, sinergias, fondo de comercio, flujos a 5 años, TIR para el inversor y escenarios de estrés.
+xd063|ca|biz|data|4|n|t|-|Necessito dissenyar un model d'atribució multicanal per a un ecommerce que inverteix en Google, Meta, TikTok i email, amb dades incompletes per culpa del consentiment de cookies. Explica alternatives, supòsits i com validar-ho.
+xd064|en|mk|data|4|n|t|-|Design a marketing mix model for a DTC brand spending £2m a year across eight channels: data needed, adstock and saturation, priors, validation with geo experiments, and how to turn it into a budget allocation.
+xd065|es|biz|data|4|n|t|-|Quiero optimizar el inventario de 1.800 referencias en 3 almacenes con demanda intermitente y plazos de proveedor variables. Explica el método para calcular stock de seguridad y puntos de pedido, y cómo medir el nivel de servicio.
+xd066|en|acc|data|4|n|t|-|Model the tax and cash impact of moving a UK company's IP to an Irish subsidiary, including transfer pricing, withholding taxes, substance requirements and the anti-avoidance rules that could apply.
+# Spanish and Catalan accounting firm work
+xd067|es|acc|write|2|n|t|-|Escribe un correo a un cliente recordándole que el plazo del modelo 303 termina el día 20 y que nos falta su libro de facturas.
+xd068|ca|acc|write|2|n|t|-|Redacta un avís per als clients autònoms sobre els nous terminis de les declaracions trimestrals.
+xd069|es|acc|conv|1|n|t|-|¿Qué es el modelo 390?
+xd070|ca|acc|conv|1|n|t|-|Què és una factura rectificativa?
+xd071|es|acc|conv|2|n|t|-|¿Qué diferencia hay entre gasto deducible y gasto amortizable? Pon ejemplos.
+xd072|ca|acc|conv|2|n|t|-|Explica'm la diferència entre el règim d'estimació directa simplificada i el de mòduls.
+xd073|es|acc|research|2|r|t|-|¿Cuál es el plazo de presentación del impuesto de sociedades este año?
+xd074|ca|acc|research|2|r|t|-|Quins són els tipus de retenció d'IRPF vigents per a professionals aquest any?
+xd075|es|acc|research|3|r|t|-|Resume los cambios del reglamento de facturación electrónica (Verifactu) y las fechas en que es obligatorio para sociedades y autónomos.
+xd076|ca|acc|write|3|n|t|-|Prepara un informe per a un client explicant per què li ha sortit a pagar l'IRPF aquest any, amb els motius més probables i què pot fer l'any vinent.
+xd077|es|acc|doc|3|n|t|att=pdf|Revisa esta notificación de la Agencia Tributaria, explícame qué reclaman, si tiene sentido y qué plazos tenemos para alegar.
+xd078|ca|acc|doc|2|n|t|att=image|Aquesta factura té tots els requisits legals? Què li falta?
+xd079|es|acc|data|2|n|t|-|Un cliente ha emitido facturas por 18.400 € de base este trimestre y tiene gastos con IVA soportado de 6.200 €. ¿Cuánto le sale a pagar de IVA al 21%?
+xd080|ca|acc|data|3|n|t|-|Calcula l'amortització anual d'un vehicle comercial de 28.000 € amb un valor residual de 4.000 € a 6 anys, pel mètode lineal i pel de dígits, i digues quin convé fiscalment.
+xd081|es|acc|write|3|n|t|-|Redacta un procedimiento interno para la gestoría sobre cómo recibir, revisar y archivar la documentación mensual de los clientes, con responsables y plazos.
+xd082|ca|acc|support|2|n|t|-|Un client de la gestoria es queixa perquè li hem cobrat la declaració de renda i pensava que estava inclosa a la quota. Respon-li amb tacte explicant què inclou el servei.
+xd083|es|acc|support|2|n|t|-|Responde a un cliente que pregunta por qué le hemos aplicado un recargo por presentar la declaración fuera de plazo, si él nos envió los papeles tarde.
+xd084|en|acc|write|2|n|t|-|Write a reminder to small business clients that year-end is approaching and list the documents we need from them.
+# Marketing agency work
+xd085|es|mk|write|2|n|t|-|Escribe el texto de un anuncio de Google para una clínica de fisioterapia en Zaragoza: 3 títulos y 2 descripciones.
+xd086|ca|mk|write|2|n|t|-|Proposa 10 idees de posts per a Instagram per a una pastisseria artesana durant el mes de desembre.
+xd087|es|mk|write|3|n|t|-|Prepara una propuesta de estrategia de redes sociales para un hotel boutique en Sevilla: objetivos, públicos, pilares de contenido, frecuencia, presupuesto orientativo y KPIs.
+xd088|ca|mk|write|3|n|t|-|Escriu un informe mensual per a un client de l'agència amb els resultats de SEO: posicions, trànsit orgànic, accions fetes i properes passes. Inventa'm l'estructura i deixa forats per a les dades.
+xd089|es|mk|data|3|n|t|-|Un cliente de la agencia dice que la campaña "no funciona": 14.000 € invertidos, 320 leads, 41 ventas, ticket medio 690 €. ¿Funciona o no? Prepárame los argumentos con números.
+xd090|en|mk|write|2|n|t|-|Write three LinkedIn ad variations for a payroll software aimed at HR managers at mid-sized companies.
+xd091|ca|mk|conv|1|n|t|-|què és el CPM?
+xd092|es|mk|conv|2|n|t|-|¿Qué es el SEO local y por qué le importa a una peluquería?
+xd093|mix|mk|write|2|n|t|-|Fes-me el copy d'un email for a webinar sobre facturació electrònica, en català, short
+xd094|es|mk|research|2|r|t|-|¿Cuáles son las especificaciones actuales de tamaño para los anuncios de historias de Instagram?
+xd095|ca|mk|write|3|n|t|-|Necessito un briefing creatiu per a una campanya de nadal d'una cadena de botigues de joguines: objectiu, públic, missatge, to, peces necessàries i calendari.
+# SME productivity
+xd096|es|biz|write|2|n|t|-|Escribe un correo a un proveedor pidiendo un descuento por volumen porque vamos a duplicar el pedido.
+xd097|ca|biz|write|2|n|t|-|Fes-me un missatge per als treballadors explicant que a partir del mes que ve fitxarem amb una app.
+xd098|es|biz|conv|2|n|t|-|¿Qué ventajas tiene hacerse sociedad limitada frente a seguir como autónomo cuando facturas unos 70.000 € al año?
+xd099|ca|biz|write|3|n|t|-|Redacta el pla de benvinguda per a nous treballadors d'una botiga de bicicletes: primer dia, primera setmana, formació, documents i qui fa què.
+xd100|es|biz|research|2|o|t|-|¿Qué programas de facturación sencillos hay para una pyme de 5 personas?
+# Translations of the same request (same group)
+xd101|es|biz|data|3|n|t|-|Mi negocio de catering factura 25.000 € al mes con un coste de comida del 34% y 9.000 € de personal. Si contrato un cocinero más por 2.300 € y puedo hacer un 20% más de eventos, ¿me compensa?
+xd101|ca|biz|data|3|n|t|-|El meu negoci de càtering factura 25.000 € al mes amb un cost de menjar del 34% i 9.000 € de personal. Si contracto un cuiner més per 2.300 € i puc fer un 20% més d'esdeveniments, em compensa?
+xd101|en|biz|data|3|n|t|-|My catering business bills €25,000 a month with food cost at 34% and €9,000 staff. If I hire another cook for €2,300 and can do 20% more events, is it worth it?
+xd102|es|acc|data|2|n|t|-|¿Cómo calculo el beneficio neto si tengo ingresos de 90.000 €, gastos de 61.000 € y pago un 25% de impuesto?
+xd102|ca|acc|data|2|n|t|-|Com calculo el benefici net si tinc ingressos de 90.000 €, despeses de 61.000 € i pago un 25% d'impost?
+xd103|es|biz|data|2|n|t|-|¿Qué fórmula uso para calcular el porcentaje de variación entre dos meses?
+xd103|ca|biz|data|2|n|t|-|Quina fórmula faig servir per calcular el percentatge de variació entre dos mesos?
+# Data analysis vs writing contrasts (similar words, different task)
+xd104|es|biz|write|2|n|t|-|Escribe un correo al banco pidiendo una ampliación de la póliza de crédito de 30.000 a 50.000 €.
+xd105|es|biz|data|3|n|t|-|¿Me conviene ampliar la póliza de crédito de 30.000 a 50.000 € si pago un 5,5% sobre lo dispuesto y un 0,5% de comisión de apertura? Uso de media unos 38.000 € durante 4 meses al año.
+xd106|ca|biz|write|2|n|t|-|Escriu un correu als clients explicant que pugem els preus un 5% a partir de gener.
+xd107|ca|biz|data|3|n|t|-|Si pugem els preus un 5% i perdem un 4% dels clients, guanyem o perdem diners? Tenim 800 clients amb una quota de 60 € i un cost per client de 22 €.
+xd108|en|biz|write|2|n|t|-|Write a note to staff explaining the new commission structure.
+xd109|en|biz|data|3|n|t|-|Compare two commission structures for 6 salespeople: 5% flat on all sales versus 3% up to £20k and 8% above. Monthly sales are 12k, 18k, 22k, 25k, 31k and 40k. Which costs more and which motivates top sellers?
+xd110|es|mk|write|2|n|t|-|Redacta un informe breve para el cliente explicando que este mes hemos cambiado la segmentación de la campaña.
+xd111|es|mk|data|3|n|t|-|Compara estos dos meses de campaña y dime qué ha cambiado: septiembre 2.100 € gasto, 150 leads, 18 ventas; octubre 2.600 € gasto, 140 leads, 27 ventas.
+xd112|ca|acc|write|2|n|t|-|Redacta un correu al client explicant que el seu marge brut ha baixat aquest trimestre.
+xd113|ca|acc|data|3|n|t|-|El marge brut del client ha passat del 42% al 35% en un trimestre amb les mateixes vendes. Quines causes pot tenir i quines dades he de mirar per saber-ho?
+xd114|en|biz|data|3|n|t|-|why did our profit drop when sales went up 12%? costs: materials up 18%, wages up 6%, rent flat
+xd115|es|biz|data|3|n|t|-|vendemos más que el año pasado pero tenemos menos dinero en el banco, ¿por qué puede ser? facturamos 1,1M y antes 950k
+xd116|ca|biz|data|2|n|t|-|Quants diners necessito estalviar cada mes per tenir 15.000 € en dos anys?
+xd117|es|biz|data|2|n|t|-|Si pago 650 € de alquiler y me lo suben según el IPC del 3,1%, ¿cuánto pagaré?
+xd118|en|acc|data|2|n|t|-|Calculate the depreciation per year on a £12,000 van over 4 years straight line with no residual value.
+xd119|es|biz|data|3|n|t|-|Tengo una academia: 140 alumnos, cuota media 85 €, 6 profesores a 1.650 € brutos, alquiler 2.200 €, otros 900 €. ¿Cuál es mi margen y cuántos alumnos necesito para pagarme 3.000 € netos?
+xd120|ca|biz|data|3|n|t|-|Una perruqueria té 3 cadires, obre 50 hores la setmana i fa un servei mitjà de 28 € de 45 minuts. Quina és la facturació màxima i quina ocupació necessita per cobrir 11.000 € de costos mensuals?

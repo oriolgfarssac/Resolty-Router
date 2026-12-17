@@ -262,7 +262,8 @@ class Settings:
         # Auto routing: the LLM classifier's spending guard and deadline, and whether founders may test provisional profiles.
         self.auto_classifier_daily_usd = money(os.getenv("AUTO_CLASSIFIER_DAILY_USD", "1.00"))
         self.auto_classifier_rpm = int(os.getenv("AUTO_CLASSIFIER_RPM", "120"))
-        self.auto_classifier_timeout = float(os.getenv("AUTO_CLASSIFIER_TIMEOUT_SECONDS", "1.2"))
+        # The cap on any classifier's deadline; each classifier model sets its own in the registry.
+        self.auto_classifier_timeout = float(os.getenv("AUTO_CLASSIFIER_TIMEOUT_SECONDS", "2.5"))
         provisional = os.getenv("AUTO_ALLOW_PROVISIONAL_PROFILES", "false" if self.production else "true")
         if provisional not in {"true", "false"} or self.auto_classifier_rpm < 0 or not 0 < self.auto_classifier_timeout <= 5:
             raise ValueError("Invalid Auto routing settings")

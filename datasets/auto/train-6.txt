@@ -1,0 +1,96 @@
+# auto-data-2 training batch 6 (Phase 1.5): more Spanish and Catalan business across tasks and levels. Train only.
+# Administration and HR
+yb001|es|adm|write|2|n|t|-|Escribe una carta de despido por fin de contrato temporal, respetuosa y con la fecha de finalización.
+yb002|ca|adm|conv|2|n|t|-|Quants dies de permís té un treballador per matrimoni segons l'Estatut dels Treballadors?
+yb003|es|adm|conv|1|n|t|-|¿Qué es una nómina?
+yb004|ca|adm|write|3|n|t|-|Redacta el protocol per a la prevenció de l'assetjament laboral d'una empresa de 60 persones: definicions, canal de denúncia, investigació, confidencialitat i mesures.
+yb005|es|adm|research|2|r|t|-|¿Cuál es el calendario laboral de festivos en Madrid este año?
+yb006|ca|adm|write|2|n|t|-|Escriu un recordatori per a l'equip que divendres hi ha simulacre d'incendi a les 11.
+yb007|es|adm|data|2|n|t|-|¿Cómo calculo el coste total de un trabajador para la empresa si cobra 24.000 € brutos al año?
+yb008|ca|adm|write|2|n|t|-|Fes una oferta de feina per a un comptable júnior a Sabadell, jornada completa.
+yb009|es|adm|write|1|n|t|-|Una frase para avisar de que el lunes no hay servicio de comedor.
+yb010|ca|adm|conv|1|n|t|-|què és un conveni col·lectiu?
+yb011|es|adm|doc|2|n|t|att=pdf|Léete este convenio y dime cuántas horas anuales son y cuántos días de vacaciones.
+yb012|ca|adm|xform|2|n|t|-|Passa a llista aquests punts de la reunió: horaris d'estiu del juny al setembre, torns de vacances per departaments, la Marta coordina, revisar al juliol.
+# Shops, restaurants and services
+yb013|es|biz|write|2|n|t|-|Escribe la carta de postres de un restaurante con descripciones cortas y apetecibles para 6 postres.
+yb014|ca|biz|write|2|n|t|-|Redacta un cartell per al bar explicant que no acceptem bitllets de 200 i 500 €.
+yb015|es|biz|conv|2|n|t|-|¿Cómo consigo más reseñas en Google para mi peluquería sin ser pesado?
+yb016|ca|biz|conv|2|n|t|-|Com puc fidelitzar els clients d'una botiga de queviures de barri?
+yb017|es|biz|data|3|n|t|-|Mi bar vende 180 cafés al día a 1,50 €, 60 bocadillos a 4,50 € y 90 cañas a 2 €. Si subo cada producto 10 céntimos, ¿cuánto gano más al mes? ¿Y si pierdo un 5% de ventas?
+yb018|ca|biz|data|2|n|t|-|Si un menú costa 13,50 € i el cost de matèria primera és de 4,20 €, quin percentatge de food cost tinc?
+yb019|es|biz|write|3|n|t|-|Redacta el manual de bienvenida para los camareros de un restaurante: horarios, uniformidad, protocolo de servicio, alérgenos, caja y cierre.
+yb020|ca|biz|research|2|r|t|-|Quina normativa d'al·lèrgens s'ha de complir actualment en un restaurant i com s'ha d'informar els clients?
+# Accounting and tax, more variety
+yb021|es|acc|conv|2|n|t|-|¿Qué gastos puede deducirse un autónomo que trabaja desde casa?
+yb022|ca|acc|conv|1|n|t|-|què és el model 130?
+yb023|es|acc|data|3|n|t|-|Un autónomo factura 4.000 € al mes y tiene 900 € de gastos. Calcula el pago fraccionado trimestral del modelo 130 y explica cómo se regulariza en la renta.
+yb024|ca|acc|data|3|n|t|-|Calcula la nòmina d'un treballador amb un sou brut de 2.100 € mensuals, 14 pagues prorratejades, IRPF del 14% i explica cada deducció.
+yb025|es|acc|doc|3|n|t|att=office|Revisa este libro mayor de la cuenta 572 y dime si hay movimientos duplicados o que no cuadran con el extracto.
+yb026|ca|acc|write|2|n|t|-|Escriu un correu al client demanant-li els rebuts de l'IBI i les factures de subministraments per a la renda.
+yb027|es|acc|research|3|r|t|-|¿Qué límites y requisitos tiene actualmente el régimen de módulos para un taxista? Indica la normativa vigente.
+yb028|ca|acc|data|2|n|t|-|Si una factura és de 1.210 € IVA inclòs al 21%, quina és la base imposable?
+yb029|es|acc|data|4|n|t|-|Planifica fiscalmente la venta de un negocio familiar valorado en 1,8 millones: venta de acciones frente a venta de activos, plusvalías, reducción por empresa familiar, impacto en el IRPF de los socios y riesgos de inspección.
+yb030|ca|acc|data|4|n|t|-|Analitza la reestructuració d'un grup de tres societats familiars per fusionar-les: règim fiscal de neutralitat, motiu econòmic vàlid, efectes comptables, bases negatives i calendari.
+yb031|es|acc|write|3|n|t|-|Redacta un escrito de alegaciones a una propuesta de liquidación del IVA en la que Hacienda no admite unos gastos de vehículo, con argumentos y referencias normativas generales.
+yb032|en|acc|conv|2|n|t|-|What's the difference between cash basis and accrual accounting for a small business?
+# Marketing agencies, more variety
+yb033|es|mk|write|2|n|t|-|Escribe el texto de 3 stories de Instagram para anunciar un sorteo de una tienda de bicis.
+yb034|ca|mk|write|2|n|t|-|Fes la descripció del canal de YouTube d'una acadèmia d'anglès.
+yb035|es|mk|research|3|r|t|-|¿Qué tendencias de contenido en TikTok están funcionando ahora mismo para marcas de moda pequeñas?
+yb036|ca|mk|data|3|n|t|-|El trànsit orgànic del web ha baixat un 30% des del mes passat. Quines causes pot tenir i com ho investigo pas a pas?
+yb037|es|mk|write|3|n|t|-|Redacta el plan de crisis en redes sociales para una cadena de restaurantes tras una intoxicación alimentaria: primeras 24 horas, mensajes, portavoces y qué no decir.
+yb038|ca|mk|creative|2|n|t|-|Escriu la lletra d'un jingle de 15 segons per a una botiga de mobles.
+yb039|es|mk|conv|1|n|t|-|¿qué es un lead?
+yb040|ca|mk|write|2|n|t|-|Escriu 5 preguntes per a una enquesta de satisfacció de clients d'una clínica dental.
+yb041|es|mk|data|2|n|t|-|Si tengo 12.000 seguidores y una publicación tiene 340 me gusta y 25 comentarios, ¿qué tasa de interacción es?
+yb042|mix|mk|write|2|n|t|-|Necessito tres headlines for a Facebook ad de una gestoria, en castellano y catalán
+# Developers in Spanish and Catalan
+yb043|es|dev|code|2|n|t|-|Haz un script en Python que lea un CSV de clientes y envíe un resumen por email con el total por provincia.
+yb044|ca|dev|code|1|n|t|-|com instal·lo node a windows?
+yb045|es|dev|code|3|n|t|-|Mi aplicación Laravel da timeouts al generar PDFs de facturas grandes. ¿Cómo lo paso a una cola y aviso al usuario cuando esté listo?
+yb046|ca|dev|code|3|n|t|-|Tinc dos serveis que es comuniquen per una cua RabbitMQ i de vegades es processen missatges duplicats. Com ho faig idempotent?
+yb047|es|dev|code|4|n|t|-|Diseña la estrategia de particionado y archivado para una tabla de eventos de 4.000 millones de filas en PostgreSQL con consultas por cliente y por fecha, sin parar el servicio.
+yb048|ca|dev|code|2|n|t|-|Explica'm què és un índex en una base de dades i quan cal posar-ne.
+yb049|es|dev|code|1|n|t|-|¿qué es un commit?
+yb050|ca|dev|code|3|n|t|-|Aquest test de Jest falla només a la CI però no en local: "Timeout - Async callback was not invoked". Quines causes pot tenir i com ho depuro?
+# Research and general knowledge
+yb051|es|res|research|1|n|t|-|¿Cuál es el río más largo de España?
+yb052|ca|res|research|1|n|t|-|Qui va escriure "Mirall trencat"?
+yb053|es|res|research|2|r|t|-|¿Qué tiempo hará este fin de semana en Valencia?
+yb054|ca|res|research|2|r|t|-|Quin és el preu mitjà del lloguer a Barcelona ara mateix?
+yb055|es|res|research|3|r|t|-|Haz un resumen de las últimas noticias sobre los aranceles entre la UE y Estados Unidos y cómo pueden afectar a las exportaciones de aceite.
+yb056|ca|res|research|2|n|t|-|Explica'm la història de la Fira de Sant Ponç en poques línies.
+yb057|es|res|research|2|o|t|-|¿Qué certificaciones de calidad son útiles para una empresa de limpieza que quiere trabajar con la administración?
+yb058|en|res|research|2|r|t|-|What time does the sun set in Edinburgh today?
+# Documents and transforms
+yb059|es|doc|xform|2|n|t|-|Reescribe este aviso para que suene menos agresivo: "Se recuerda que está PROHIBIDO dejar cajas en el pasillo. El que lo haga será sancionado."
+yb060|ca|doc|xform|2|n|t|-|Resumeix en tres frases:\n"La reunió va tractar el pressupost del segon semestre. Es va acordar reduir un 8% la despesa en publicitat i reforçar l'equip comercial amb una persona. També es va decidir posposar el canvi de programari de gestió fins al gener, perquè l'equip no té temps de formar-se abans de la campanya de nadal."
+yb061|es|doc|xform|1|n|t|-|Pon esto en mayúsculas iniciales: "informe de resultados del tercer trimestre"
+yb062|ca|doc|xform|3|n|t|att=pdf|Tradueix aquest manual tècnic de 20 pàgines a l'anglès mantenint la terminologia i fes-me un glossari dels termes clau.
+yb063|es|doc|doc|3|n|t|att=pdf|Analiza este informe pericial y explica en lenguaje sencillo qué concluye, en qué se basa y qué puntos débiles tiene.
+yb064|ca|doc|doc|2|n|t|att=image|Llegeix aquesta captura del correu i digues-me què em demanen.
+yb065|es|doc|doc|1|n|t|att=image|¿En qué idioma está escrito este cartel?
+yb066|en|doc|xform|2|n|t|-|Turn this into a polite email: "need the signed contract back by thursday or we lose the slot"
+# Support, more variety
+yb067|es|sup|support|2|n|t|-|Responde a un cliente que quiere cancelar su suscripción explicando cómo hacerlo y ofreciendo un mes gratis si se queda.
+yb068|ca|sup|support|2|n|t|-|Un client pregunta per què el seu paquet surt com a lliurat però no l'ha rebut. Respon amb els passos que farem.
+yb069|es|sup|support|1|n|t|-|Dile que sí, que aceptamos Bizum.
+yb070|ca|sup|support|3|n|t|-|Redacta la resposta a una reclamació a través de l'OMIC d'un client que diu que el producte no corresponia a la descripció del web, revisant els fets i oferint una solució.
+# Creative and maths
+yb071|es|gen|creative|2|n|t|-|Escribe un texto divertido para la tarjeta de despedida de un compañero que se jubila.
+yb072|ca|gen|creative|3|n|t|-|Escriu un monòleg humorístic de 3 minuts sobre treballar en una oficina on la impressora sempre s'encalla.
+yb073|es|gen|math|2|n|t|-|Explícame cómo calcular el área de un local en forma de L de 12x8 metros con un recorte de 4x3.
+yb074|ca|gen|math|3|n|t|-|Si llanço tres daus, quina probabilitat hi ha que la suma sigui 10? Explica el raonament.
+yb075|es|gen|math|1|n|t|-|¿cuántos minutos son 3 horas y cuarto?
+# English mixed coverage
+yb076|en|biz|write|3|n|t|-|Write a supplier code of conduct for a clothing brand covering labour standards, environment, audits and consequences.
+yb077|en|mk|research|2|r|t|-|What are the current character limits for Google responsive search ads?
+yb078|en|biz|conv|1|n|t|-|what does "net 30" mean on an invoice?
+yb079|en|dev|code|3|n|t|-|Explain how to set up zero-downtime deployments for a Rails app on two servers behind a load balancer, including database migrations.
+yb080|en|sup|support|2|n|t|-|Reply to a customer who wants to know why their discount code didn't work on sale items.
+yb081|en|doc|doc|2|n|t|att=pdf|What are the payment terms in this contract?
+yb082|en|acc|data|3|n|t|-|A client's gross margin is 48% but net margin is only 2%. Walk me through where to look and what questions to ask them.
+yb083|en|gen|conv|2|n|t|-|How do I tell my team about a mistake I made that cost us a client?
+yb084|en|mk|write|2|n|t|-|Suggest five blog post titles for an accounting firm targeting startups.
+yb085|en|biz|data|1|n|t|-|how many working days are in a 4-week month with no holidays?

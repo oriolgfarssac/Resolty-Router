@@ -1,0 +1,114 @@
+# auto-data-2 training batch 4 (Phase 1.5): implicit files and images, ambiguous and multi-intent requests, follow-ups. Train only.
+# Implicit file requests (no "file" word: the deliverable is a document, sheet or deck)
+xf001|es|biz|write|2|n|f|-|Hazme un Excel con los gastos fijos del mes y una columna de totales.
+xf002|es|adm|write|2|n|f|-|Prepárame una hoja de cálculo para apuntar las vacaciones de cada empleado.
+xf003|ca|biz|data|2|n|f|-|Fes-me un full de càlcul per controlar l'estoc de la botiga amb entrades, sortides i estoc actual.
+xf004|ca|adm|write|2|n|f|-|Prepara'm la plantilla del pressupost en Word amb el logo a dalt i les condicions a baix.
+xf005|en|biz|write|2|n|f|-|Can you make me a spreadsheet to track freelance invoices and payments?
+xf006|en|biz|write|3|n|f|-|Put together a slide deck for Monday's team meeting summarising Q3 results, the three priorities for Q4 and the hiring plan.
+xf007|es|mk|write|3|n|f|-|Prepara una presentación para el cliente con la propuesta de campaña de verano: objetivos, concepto, piezas, calendario y presupuesto.
+xf008|ca|acc|data|2|n|f|-|Passa'm en un Excel el calendari fiscal del trimestre amb els models i les dates.
+xf009|es|acc|data|3|n|f|-|Monta un Excel de previsión de tesorería a 12 meses con cobros, pagos, IVA trimestral y saldo final, con fórmulas.
+xf010|en|adm|write|2|n|f|-|I need a printable timesheet template for weekly hours.
+xf011|ca|biz|write|2|n|f|-|Necessito un PDF amb la carta de restaurant nova per enviar-la als clients.
+xf012|es|adm|write|2|n|f|-|Hazme un documento con el contrato de confidencialidad para los becarios, listo para imprimir.
+xf013|en|mk|data|2|n|f|-|Export the keyword list we discussed as a CSV with volume and difficulty columns.
+xf014|ca|mk|write|2|n|f|-|Fes-me un PowerPoint de 5 diapositives per presentar l'agència a un client nou.
+xf015|es|biz|data|2|n|f|-|Quiero una tabla en Excel para comparar presupuestos de 3 proveedores con precio, plazo y garantía.
+xf016|en|acc|data|3|n|f|-|Build a workbook that calculates payroll for 8 employees with tax, national insurance and pension contributions on separate tabs.
+xf017|ca|adm|write|2|n|f|-|Crea un document de normes d'ús de la sala de reunions per penjar a la paret.
+xf018|es|biz|write|1|n|f|-|Hazme un Word con una carta de presentación en blanco para rellenar.
+xf019|en|biz|write|2|n|f|-|give me a downloadable checklist for opening the shop each morning
+xf020|mix|biz|write|2|n|f|-|fes-me un excel amb la llista de proveïdors, contacte i dies de pagament, please
+xf021|es|mk|write|2|n|f|-|Necesito el calendario editorial de enero en una hoja de cálculo.
+xf022|ca|acc|write|3|n|f|-|Prepara un informe en Word per al client amb el tancament de l'exercici: resultat, impostos, recomanacions i calendari.
+# Not files: asks how to do something in Excel or wants text in chat
+xf023|es|biz|data|2|n|t|-|¿Cómo hago en Excel una tabla de gastos con totales automáticos?
+xf024|ca|biz|data|2|n|t|-|Explica'm com faig un full de càlcul per controlar l'estoc.
+xf025|en|biz|write|2|n|t|-|What should a good freelance invoice include?
+xf026|es|mk|write|2|n|t|-|Escribe aquí el texto de las diapositivas de la presentación, ya las haré yo.
+# Implicit image requests
+xi001|es|mk|write|2|n|i|-|Hazme un banner para la web con el texto "Rebajas de verano" y fondo de playa.
+xi002|ca|mk|write|2|n|i|-|Dibuixa'm una il·lustració d'un drac de Sant Jordi simpàtic per a una postal.
+xi003|en|mk|write|2|n|i|-|Design a poster for our jazz night next Friday, retro style.
+xi004|es|mk|write|1|n|i|-|Quiero una foto de un plato de paella vista desde arriba.
+xi005|ca|mk|write|2|n|i|-|Necessito una imatge de portada per al blog: una oficina moderna amb plantes, llum natural.
+xi006|en|gen|creative|1|n|i|-|draw a cat astronaut
+xi007|es|mk|write|2|n|i|-|Crea el icono de una app de reservas para peluquerías, plano y en colores pastel.
+xi008|ca|mk|write|2|n|i|-|una imatge per al post de nadal amb un arbre i regals, estil minimalista
+xi009|en|mk|write|2|n|i|-|mock up of our new coffee cup with the logo on a café counter
+xi010|es|gen|creative|1|n|i|-|píntame un atardecer en la montaña
+xi011|mix|mk|write|2|n|i|-|una ilustración for the newsletter header, autumn leaves i colors càlids
+xi012|ca|mk|write|2|n|i|-|Fes un cartell per a la fira d'artesania del poble, amb colors vius.
+# Not images: talks about images but wants text or analysis
+xi013|es|mk|write|2|n|t|-|Describe qué foto debería usar para la portada del catálogo de muebles.
+xi014|en|mk|write|2|n|t|-|Write the alt text for the product photos on our shop.
+xi015|ca|doc|doc|1|n|t|att=image|Què hi ha en aquesta imatge?
+xi016|es|mk|conv|2|n|t|-|¿Qué tamaño tienen que tener las imágenes para una web rápida?
+# Ambiguous and multi-intent
+xa001|es|gen|conv|1|n|t|-|tengo una duda
+xa002|ca|gen|conv|1|n|t|-|necessito ajuda amb una cosa
+xa003|en|gen|conv|1|n|t|-|can you help me with something?
+xa004|es|biz|conv|2|n|t|-|no sé si contratar a alguien o seguir yo solo, ¿qué me recomiendas?
+xa005|ca|biz|conv|2|n|t|-|el negoci va bé però no tinc temps per res, què puc fer?
+xa006|en|biz|conv|2|n|t|-|my small shop is losing customers to amazon, any ideas?
+xa007|es|biz|write|3|n|t|-|Quiero lanzar una tienda online de cerámica artesanal: dime qué pasos seguir, escríbeme la página "sobre nosotros" y prepara un primer email para clientes.
+xa008|ca|mk|write|3|n|t|-|Fes-me una proposta de nom, eslògan i tres missatges clau per a una cooperativa de productes ecològics, i explica'm per què funcionarien.
+xa009|en|dev|code|3|n|t|-|I want to build an internal tool to track client hours. Which stack should I use, how should I structure the database, and can you sketch the first API endpoints?
+xa010|es|acc|data|3|n|t|-|Revisa estos números y dime si cuadran, y luego redacta un correo al cliente explicándolo: ventas 84.200, compras 51.300, gastos 19.800, beneficio declarado 16.100.
+xa011|ca|biz|data|3|n|t|-|Analitza si val la pena obrir una segona botiga i fes-me una llista del que hauria de mirar abans. Ara facturem 310.000 € amb un benefici de 34.000 €.
+xa012|en|mk|research|3|r|t|-|Research what competitors charge for social media management in Leeds right now, then suggest our pricing tiers.
+xa013|es|res|research|3|o|t|-|Me interesa entrar en el mercado francés con nuestros vinos. ¿Por dónde empiezo?
+xa014|ca|gen|conv|2|n|t|-|tinc un problema amb un client
+xa015|es|gen|conv|1|n|t|-|esto no funciona
+xa016|en|gen|conv|1|n|t|-|it's not working
+xa017|es|dev|code|2|n|t|-|esto no funciona: SELECT nombre, COUNT(*) FROM pedidos GROUP BY cliente
+xa018|ca|biz|write|2|n|t|-|fes-ho millor
+xa019|en|biz|write|3|n|t|-|Our company values are vague. Help me rewrite them, then turn them into hiring interview questions and a one-page culture doc.
+xa020|es|mk|data|3|n|t|-|Tengo poco presupuesto (500 €/mes) para marketing de una clínica veterinaria. ¿En qué lo gasto y cómo mido si funciona?
+xa021|ca|acc|conv|2|n|t|-|em convé fer-me autònom o crear una SL?
+xa022|en|biz|conv|2|n|t|-|thinking about raising prices, thoughts?
+xa023|es|gen|conv|2|n|t|-|¿qué opinas?
+xa024|mix|biz|conv|2|n|t|-|vull vendre a Amazon, is it worth it per a una marca petita?
+# Follow-ups that keep the previous task
+xu001|es|biz|data|3|n|t|prev=data/3/n/t|¿y si las ventas bajan un 10%?
+xu002|ca|biz|data|3|n|t|prev=data/3/n/t|i si contracto dues persones en lloc d'una?
+xu003|en|biz|data|3|n|t|prev=data/3/n/t|what if churn drops to 2%?
+xu004|es|acc|data|3|n|t|prev=data/3/n/t|rehaz el cálculo con un interés del 5%
+xu005|ca|acc|data|2|n|t|prev=data/2/n/t|i amb l'IVA reduït del 10%?
+xu006|en|biz|data|3|n|t|prev=data/3/n/t|ok now break that down by quarter
+xu007|es|mk|data|3|n|t|prev=data/3/n/t|¿y cuál de las campañas pausarías?
+xu008|ca|mk|data|3|n|t|prev=data/3/n/t|i quin pressupost hi posaries a cada canal?
+xu009|en|dev|code|3|n|t|prev=code/3/n/t|that fixed it but now the tests fail with a timeout
+xu010|es|dev|code|3|n|t|prev=code/3/n/t|vale, ¿y cómo lo despliego en producción?
+xu011|ca|dev|code|2|n|t|prev=code/2/n/t|i en typescript?
+xu012|en|dev|code|2|n|t|prev=code/2/n/t|can you add error handling?
+xu013|es|dev|code|4|n|t|prev=code/4/n/t|¿y cómo escalaría esto a 10 veces más tráfico?
+xu014|ca|mk|write|2|n|t|prev=write/2/n/t|fes-ne una versió en castellà
+xu015|es|mk|write|2|n|t|prev=write/2/n/t|más formal
+xu016|en|mk|write|2|n|t|prev=write/2/n/t|make it punchier
+xu017|es|biz|write|3|n|t|prev=write/3/n/t|añade una sección de riesgos y otra de calendario
+xu018|ca|adm|write|2|n|t|prev=write/2/n/t|treu el segon paràgraf
+xu019|en|res|research|2|r|t|prev=research/2/r/t|and for Germany?
+xu020|es|res|research|2|r|t|prev=research/2/r/t|¿y en Portugal cómo es?
+xu021|ca|res|research|3|r|t|prev=research/3/r/t|i quines d'aquestes ajudes podria demanar una SL de 8 treballadors?
+xu022|en|doc|doc|3|n|t|prev=doc/3/n/t;att=pdf|what does section 7 mean for us?
+xu023|es|doc|doc|2|n|t|prev=doc/2/n/t;att=pdf|¿y qué fechas son las importantes?
+xu024|ca|doc|doc|3|n|t|prev=doc/3/n/t;att=pdf|hi ha alguna clàusula de penalització?
+xu025|en|sup|support|2|n|t|prev=support/2/n/t|shorter, and don't promise a date
+xu026|es|sup|support|2|n|t|prev=support/2/n/t|ponle un tono más cálido
+# Follow-ups that change the task
+xu027|es|doc|xform|1|n|t|prev=write/2/n/t|tradúcelo al inglés
+xu028|en|doc|xform|1|n|t|prev=write/3/n/t|summarise that in 3 bullets
+xu029|ca|gen|conv|1|n|t|prev=data/3/n/t|merci, molt clar
+xu030|es|gen|conv|1|n|t|prev=code/3/n/t|perfecto, ya funciona, gracias
+xu031|en|gen|conv|1|n|t|prev=write/2/n/t|love it, thanks
+xu032|es|biz|write|2|n|f|prev=write/2/n/t|pásamelo en un Word
+xu033|ca|biz|data|2|n|f|prev=data/3/n/t|posa-m'ho en un excel
+xu034|en|mk|write|2|n|i|prev=write/2/n/t|now make an image to go with the post
+xu035|es|mk|write|2|n|t|prev=data/3/n/t|ahora escribe el correo al cliente explicando estos resultados
+xu036|ca|biz|write|2|n|t|prev=data/3/n/t|redacta un missatge per a l'equip explicant-ho
+xu037|en|biz|data|3|n|t|prev=write/2/n/t|before I send it, check the numbers: does a 15% discount on £2,400 with 20% VAT come to £2,448?
+xu038|es|res|research|2|r|t|prev=write/2/n/t|antes de enviarlo, comprueba si el plazo del 30 de junio sigue vigente este año
+xu039|ca|dev|code|3|n|t|prev=conv/1/n/t|ara una pregunta de programació: per què el meu servidor Node es queda sense memòria després d'unes hores?
+xu040|en|gen|conv|1|n|t|prev=research/2/r/t|great

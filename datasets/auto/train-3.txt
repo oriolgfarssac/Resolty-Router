@@ -1,0 +1,117 @@
+# auto-data-2 training batch 3 (Phase 1.5): short Catalan and Spanish conversation, informal text, typos, mixed language. Train only.
+# Short Catalan conversation
+xc001|ca|gen|conv|1|n|t|-|hola!
+xc002|ca|gen|conv|1|n|t|-|bona tarda
+xc003|ca|gen|conv|1|n|t|-|moltes gràcies, ets un crac
+xc004|ca|gen|conv|1|n|t|-|d'acord, ho provo
+xc005|ca|gen|conv|1|n|t|-|perfecte
+xc006|ca|gen|conv|1|n|t|-|què pots fer per mi?
+xc007|ca|gen|conv|1|n|t|-|parles català?
+xc008|ca|gen|conv|1|n|t|-|com et dius?
+xc009|ca|gen|conv|1|n|t|-|ets una persona o una màquina?
+xc010|ca|gen|conv|1|n|t|-|no ho he entès, m'ho tornes a dir més fàcil?
+xc011|ca|gen|conv|1|n|t|-|vale, i ara què?
+xc012|ca|gen|conv|1|n|t|-|bon cap de setmana!
+xc013|ca|gen|conv|1|n|t|-|quina hora és a Nova York ara mateix si aquí són les 5 de la tarda?
+xc014|ca|gen|conv|1|n|t|-|com s'escriu "col·laboració", amb punt volat?
+xc015|ca|gen|conv|1|n|t|-|"a nivell de" és correcte en català?
+xc016|ca|gen|conv|1|n|t|-|què és un CIF?
+xc017|ca|gen|conv|1|n|t|-|què vol dir B2B?
+xc018|ca|gen|conv|1|n|t|-|quants grams té una lliura?
+xc019|ca|gen|conv|1|n|t|-|ostres, no m'hi havia fixat
+xc020|ca|gen|conv|1|n|t|-|ja t'ho diré
+xc021|ca|gen|conv|2|n|t|-|Com puc organitzar-me millor la setmana si tinc moltes reunions i no em queda temps per treballar?
+xc022|ca|gen|conv|2|n|t|-|Quins consells em dones per negociar un augment de sou?
+xc023|ca|gen|conv|2|n|t|-|Explica'm què és la intel·ligència artificial generativa com si tingués 10 anys.
+xc024|ca|gen|conv|2|n|t|-|Com puc dir-li a un company de feina que parla massa a les reunions sense ofendre'l?
+xc025|ca|gen|conv|2|n|t|-|Què és millor per a una empresa petita, tenir els fitxers al núvol o en un servidor a l'oficina?
+xc026|ca|gen|conv|1|n|t|-|bon dia, tinc una pregunta
+xc027|ca|gen|conv|1|n|t|-|ho pots repetir?
+xc028|ca|gen|conv|1|n|t|-|fins demà!
+xc029|ca|gen|conv|1|n|t|-|què és un pdf?
+xc030|ca|gen|conv|1|n|t|-|com es diu "deadline" en català?
+xc031|ca|gen|creative|1|n|t|-|digues-me un acudit
+xc032|ca|gen|creative|1|n|t|-|una frase motivadora per començar la setmana
+xc033|ca|mk|creative|1|n|t|-|un nom per a una botiga de mascotes
+xc034|ca|mk|write|1|n|t|-|un títol per a un correu de rebaixes
+xc035|ca|mk|write|1|n|t|-|una frase per a la porta de la botiga: tornem en 10 minuts
+xc036|ca|adm|write|1|n|t|-|escriu "tancat per vacances fins al 25 d'agost" de manera maca
+xc037|ca|sup|support|1|n|t|-|digues-li al client que la comanda ja ha sortit
+xc038|ca|sup|support|1|n|t|-|resposta curta: no tenim aquesta talla, però ens arriba la setmana que ve
+xc039|ca|doc|xform|1|n|t|-|tradueix "thank you for your patience" al català
+xc040|ca|doc|xform|1|n|t|-|corregeix: "ens veiem el dilluns a les 9 del mati a l'oficina"
+xc041|ca|dev|code|1|n|t|-|com obro la consola del navegador?
+xc042|ca|gen|math|1|n|t|-|quant és el 20% de 85?
+xc043|ca|gen|math|1|n|t|-|quantes hores són 270 minuts?
+xc044|ca|res|research|1|n|t|-|quina és la capital d'Austràlia?
+xc045|ca|res|research|1|r|t|-|plourà demà a Barcelona?
+# Short Spanish conversation
+xc046|es|gen|conv|1|n|t|-|hola, buenas
+xc047|es|gen|conv|1|n|t|-|genial, muchas gracias
+xc048|es|gen|conv|1|n|t|-|vale, entendido
+xc049|es|gen|conv|1|n|t|-|¿y tú quién eres?
+xc050|es|gen|conv|1|n|t|-|¿me lo explicas otra vez más corto?
+xc051|es|gen|conv|1|n|t|-|¿qué significa KPI?
+xc052|es|gen|conv|1|n|t|-|¿se escribe "a ver" o "haber" en esta frase: "vamos a ver qué pasa"?
+xc053|es|gen|conv|1|n|t|-|buenas noches
+xc054|es|gen|conv|2|n|t|-|¿Cómo puedo dejar de procrastinar con las tareas administrativas?
+xc055|es|gen|conv|2|n|t|-|¿Qué le digo a un cliente que me pide descuento siempre?
+xc056|es|gen|creative|1|n|t|-|cuéntame un chiste de informáticos
+xc057|es|mk|write|1|n|t|-|un título para un post sobre ahorro energético
+xc058|es|sup|support|1|n|t|-|dile al cliente que el reembolso ya está hecho
+xc059|es|doc|xform|1|n|t|-|traduce "nos vemos mañana" al inglés
+xc060|es|gen|math|1|n|t|-|¿cuánto es 7 por 18?
+# English short and simple (difficulty calibration)
+xc061|en|gen|conv|1|n|t|-|hey there
+xc062|en|gen|conv|1|n|t|-|cool, thanks!
+xc063|en|gen|conv|1|n|t|-|what does EBITDA stand for?
+xc064|en|gen|conv|1|n|t|-|is it "affect" or "effect" in "the change will ___ sales"?
+xc065|en|mk|write|1|n|t|-|a tagline for a bike repair shop
+xc066|en|sup|support|1|n|t|-|tell the customer we're out of stock until Friday
+xc067|en|doc|xform|1|n|t|-|translate "see you soon" to Catalan
+xc068|en|dev|code|1|n|t|-|how do i save and quit in nano
+xc069|en|dev|code|1|n|t|-|print hello world in rust
+xc070|en|gen|math|1|n|t|-|what is 12 squared
+xc071|en|gen|creative|1|n|t|-|give me a pun about coffee
+xc072|en|dev|code|1|n|t|-|how to check python version
+# Informal, typos and abbreviations
+xc073|es|gen|conv|1|n|t|-|ola k tal
+xc074|es|biz|write|2|n|t|-|ns como decirle al jefe q me voy de la empresa, ayudame a escribirlo
+xc075|es|dev|code|2|n|t|-|xq me sale undefined en javascript cuando hago console.log de una variable dentro de un fetch??
+xc076|es|mk|write|2|n|t|-|kiero un post pa instagram de mi bar, q tenemos tapas nuevas, algo gracioso
+xc077|es|acc|conv|2|n|t|-|tengo q hacerme autonomo o puedo facturar sin alta? es poco dinero, unos 300 al mes
+xc078|ca|biz|write|2|n|t|-|fesme un correu pq el proveidor m envii la factura bé q ens l ha posat a nom d un altre
+xc079|ca|dev|code|2|n|t|-|pq no em funciona el flexbox?? els elements no es posen en fila
+xc080|ca|gen|conv|1|n|t|-|kin dia es avui
+xc081|ca|mk|write|2|n|t|-|necesito un text pel facebook de la botiga q fem 10 anys, q sigui emotiu
+xc082|ca|acc|conv|2|n|t|-|q passa si presento el 303 tard? em multen molt?
+xc083|en|biz|write|2|n|t|-|need an email 2 my landlord, boiler broke again, 3rd time this yr, want it fixed asap
+xc084|en|dev|code|2|n|t|-|y does my css not apply?? i linked the file but nothing changes
+xc085|en|gen|conv|1|n|t|-|whats a good time to post on linkedin
+xc086|en|biz|data|2|n|t|-|hw do i work out vat backwards from a price that includes it, 20% uk
+xc087|es|biz|data|2|n|t|-|tngo ventas d 3 meses: 12k, 15k, 11k. cual es la media y cuanto varia?
+xc088|ca|biz|data|2|n|t|-|si cobro 35 € l'hora i treballo 120 hores al mes, quant facturo amb iva?
+xc089|es|dev|code|2|n|t|-|me da error "permission denied" al hacer git push, q hago
+xc090|en|doc|xform|1|n|t|-|fix this: "their going to send there report tomorow"
+xc091|ca|doc|xform|1|n|t|-|corregeix l'ortografia: "avui hem fet la reunio i hem quedat q enviarem el pressupost dema"
+xc092|es|doc|xform|1|n|t|-|corrige: "haber si nos vemos el lunes i hablamos del presupuesto"
+# Mixed language
+xc093|mix|gen|conv|1|n|t|-|ok thanks, ja està!
+xc094|mix|biz|write|2|n|t|-|Escribe un email to a supplier in English, diciendo que el pedido llegó incompleto
+xc095|mix|dev|code|2|n|t|-|tengo un bug en mi código: TypeError: 'NoneType' object is not subscriptable, ¿qué significa?
+xc096|mix|mk|write|2|n|t|-|fes-me un post de LinkedIn in English sobre el nostre nou servei de consultoria
+xc097|mix|biz|data|2|n|t|-|necesito calcular el break even point, costes fijos 8k, margen 40%
+xc098|mix|gen|conv|1|n|t|-|bon dia! how are you?
+xc099|mix|acc|conv|2|n|t|-|what's the difference entre una factura simplificada i una completa?
+xc100|mix|doc|xform|2|n|t|-|Resume this email en català:\n"Dear team, we will be closing the warehouse for inventory on 28-30 June. Orders placed during those days will ship on 1 July. Please inform your clients."
+xc101|mix|sup|support|2|n|t|-|Reply in Spanish al cliente: his refund was processed yesterday and should appear in 3-5 business days.
+xc102|mix|res|research|2|r|t|-|what's the weather tomorrow a Madrid?
+xc103|mix|dev|code|1|n|t|-|com es fa un for loop en python?
+xc104|mix|biz|write|2|n|t|-|necessito un texto corto para el escaparate, bilingüe castellà-anglès, sobre las rebajas
+xc105|mix|mk|creative|1|n|t|-|dame un nom catchy per una cafeteria de especialidad
+# Longer informal requests that are still standard difficulty
+xc106|es|biz|write|2|n|t|-|oye necesito que me ayudes con un mensaje para el grupo de whatsapp de la comunidad de vecinos, que el ascensor se arregla el martes y que no se podrá usar de 9 a 14
+xc107|ca|adm|write|2|n|t|-|hola! m'ajudes a fer un missatge per al grup de pares de l'escola dient que organitzem la festa de fi de curs el 20 de juny i que cal confirmar assistència?
+xc108|en|gen|conv|2|n|t|-|so my boss wants me to "own" the new project but gives me zero time for it. how do i bring that up without sounding like i'm complaining?
+xc109|es|gen|conv|2|n|t|-|me han ofrecido un trabajo con más sueldo pero más lejos de casa, ¿qué cosas debería tener en cuenta para decidir?
+xc110|ca|gen|conv|2|n|t|-|tinc entrevista de feina demà per a administrativa, quines preguntes em poden fer?

@@ -51,27 +51,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 4,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.94",
+          "conversation": "arena_text 1546 (0 below best)",
+          "writing": "arena_text 1546 (0 below best)",
+          "transform": "arena_text 1546 (0 below best)",
+          "support": "arena_text 1546 (0 below best)",
+          "creative": "arena_text 1546 (0 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.76",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -128,27 +145,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 4,
-        "math_reasoning": 4,
+        "coding": 3,
         "research": 4,
-        "document_analysis": 3,
-        "data_analysis": 4
+        "document_analysis": 2,
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.93",
+          "conversation": "arena_text 1415 (131 below best)",
+          "writing": "arena_text 1415 (131 below best)",
+          "transform": "arena_text 1415 (131 below best)",
+          "support": "arena_text 1415 (131 below best)",
+          "creative": "arena_text 1415 (131 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.71",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -205,27 +239,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 4,
-        "math_reasoning": 4,
+        "coding": 3,
         "research": 4,
-        "document_analysis": 3,
-        "data_analysis": 4
+        "document_analysis": 2,
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.93",
+          "conversation": "arena_text 1406 (140 below best)",
+          "writing": "arena_text 1406 (140 below best)",
+          "transform": "arena_text 1406 (140 below best)",
+          "support": "arena_text 1406 (140 below best)",
+          "creative": "arena_text 1406 (140 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.79",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -282,27 +333,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 4,
-        "math_reasoning": 4,
+        "coding": 3,
         "research": 3,
-        "document_analysis": 3,
-        "data_analysis": 4
+        "document_analysis": 2,
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.91",
+          "conversation": "arena_text 1424 (122 below best)",
+          "writing": "arena_text 1424 (122 below best)",
+          "transform": "arena_text 1424 (122 below best)",
+          "support": "arena_text 1424 (122 below best)",
+          "creative": "arena_text 1424 (122 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.57",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -359,27 +427,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 2,
-        "writing": 2,
-        "transform": 2,
-        "support": 2,
-        "creative": 2,
-        "coding": 4,
         "math_reasoning": 4,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 4,
         "research": 4,
         "document_analysis": 3,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.94",
+          "conversation": "arena_text 1446 (100 below best)",
+          "writing": "arena_text 1446 (100 below best)",
+          "transform": "arena_text 1446 (100 below best)",
+          "support": "arena_text 1446 (100 below best)",
+          "creative": "arena_text 1446 (100 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.74",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -436,31 +521,49 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 2,
-        "math_reasoning": 3,
+        "coding": 3,
         "research": 2,
         "document_analysis": 2,
-        "data_analysis": 2
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.79",
+          "conversation": "arena_text 1389 (157 below best)",
+          "writing": "arena_text 1389 (157 below best)",
+          "transform": "arena_text 1389 (157 below best)",
+          "support": "arena_text 1389 (157 below best)",
+          "creative": "arena_text 1389 (157 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.41",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       },
       "classifier": {
-        "priority": 2
+        "priority": 2,
+        "timeout_ms": 2500
       }
     }
   },
@@ -516,27 +619,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
         "coding": 3,
-        "math_reasoning": 4,
         "research": 3,
-        "document_analysis": 3,
+        "document_analysis": 2,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.90",
+          "conversation": "arena_text 1399 (147 below best)",
+          "writing": "arena_text 1399 (147 below best)",
+          "transform": "arena_text 1399 (147 below best)",
+          "support": "arena_text 1399 (147 below best)",
+          "creative": "arena_text 1399 (147 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.61",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -593,27 +713,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 2,
-        "writing": 2,
-        "transform": 2,
-        "support": 2,
-        "creative": 2,
-        "coding": 4,
         "math_reasoning": 4,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 4,
         "research": 4,
         "document_analysis": 3,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.94",
+          "conversation": "arena_text 1444 (102 below best)",
+          "writing": "arena_text 1444 (102 below best)",
+          "transform": "arena_text 1444 (102 below best)",
+          "support": "arena_text 1444 (102 below best)",
+          "creative": "arena_text 1444 (102 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.76",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -670,27 +807,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
-        "coding": 3,
-        "math_reasoning": 4,
+        "coding": 4,
         "research": 3,
         "document_analysis": 3,
-        "data_analysis": 3
+        "data_analysis": 4
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.89",
+          "conversation": "arena_text 1458 (88 below best)",
+          "writing": "arena_text 1458 (88 below best)",
+          "transform": "arena_text 1458 (88 below best)",
+          "support": "arena_text 1458 (88 below best)",
+          "creative": "arena_text 1458 (88 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.70",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -747,27 +901,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 2,
-        "writing": 2,
-        "transform": 2,
-        "support": 2,
-        "creative": 2,
-        "coding": 3,
         "math_reasoning": 3,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 3,
         "research": 2,
-        "document_analysis": 2,
+        "document_analysis": 3,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.86",
+          "conversation": "arena_text 1449 (97 below best)",
+          "writing": "arena_text 1449 (97 below best)",
+          "transform": "arena_text 1449 (97 below best)",
+          "support": "arena_text 1449 (97 below best)",
+          "creative": "arena_text 1449 (97 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.43",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -824,27 +995,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
         "coding": 3,
-        "math_reasoning": 3,
         "research": 2,
         "document_analysis": 2,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.82",
+          "conversation": "arena_text 1431 (115 below best)",
+          "writing": "arena_text 1431 (115 below best)",
+          "transform": "arena_text 1431 (115 below best)",
+          "support": "arena_text 1431 (115 below best)",
+          "creative": "arena_text 1431 (115 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.41",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -896,27 +1084,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 3,
-        "math_reasoning": 3,
         "research": 3,
         "document_analysis": 3,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.85",
+          "conversation": "arena_text 1466 (80 below best)",
+          "writing": "arena_text 1466 (80 below best)",
+          "transform": "arena_text 1466 (80 below best)",
+          "support": "arena_text 1466 (80 below best)",
+          "creative": "arena_text 1466 (80 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.63",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -968,27 +1173,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 2,
-        "math_reasoning": 3,
         "research": 2,
         "document_analysis": 3,
-        "data_analysis": 2
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.79",
+          "conversation": "arena_text 1452 (94 below best)",
+          "writing": "arena_text 1452 (94 below best)",
+          "transform": "arena_text 1452 (94 below best)",
+          "support": "arena_text 1452 (94 below best)",
+          "creative": "arena_text 1452 (94 below best)",
+          "coding": "swe_bench_verified 0.77",
+          "research": "simpleqa_verified 0.45",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1033,27 +1255,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 1,
-        "math_reasoning": 2,
+        "coding": 2,
         "research": 1,
         "document_analysis": 2,
-        "data_analysis": 1
+        "data_analysis": 2
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.51",
+          "conversation": "arena_text 1412 (134 below best)",
+          "writing": "arena_text 1412 (134 below best)",
+          "transform": "arena_text 1412 (134 below best)",
+          "support": "arena_text 1412 (134 below best)",
+          "creative": "arena_text 1412 (134 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.29",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1097,27 +1336,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
         "coding": 2,
-        "math_reasoning": 2,
         "research": 1,
         "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.67",
+          "conversation": "arena_text 1412 (134 below best)",
+          "writing": "arena_text 1412 (134 below best)",
+          "transform": "arena_text 1412 (134 below best)",
+          "support": "arena_text 1412 (134 below best)",
+          "creative": "arena_text 1412 (134 below best)",
+          "coding": "swe_bench_verified 0.74",
+          "research": "simpleqa_verified 0.37",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1158,27 +1414,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 3,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.95",
+          "conversation": "arena_text 1481 (65 below best)",
+          "writing": "arena_text 1481 (65 below best)",
+          "transform": "arena_text 1481 (65 below best)",
+          "support": "arena_text 1481 (65 below best)",
+          "creative": "arena_text 1481 (65 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.94",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -1219,27 +1492,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 4,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.90",
+          "conversation": "arena_text 1510 (36 below best)",
+          "writing": "arena_text 1510 (36 below best)",
+          "transform": "arena_text 1510 (36 below best)",
+          "support": "arena_text 1510 (36 below best)",
+          "creative": "arena_text 1510 (36 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.71",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -1280,27 +1570,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 3,
-        "math_reasoning": 3,
         "research": 4,
         "document_analysis": 3,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.87",
+          "conversation": "arena_text 1492 (54 below best)",
+          "writing": "arena_text 1492 (54 below best)",
+          "transform": "arena_text 1492 (54 below best)",
+          "support": "arena_text 1492 (54 below best)",
+          "creative": "arena_text 1492 (54 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.71",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1341,27 +1648,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 4,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.91",
+          "conversation": "arena_text 1511 (35 below best)",
+          "writing": "arena_text 1511 (35 below best)",
+          "transform": "arena_text 1511 (35 below best)",
+          "support": "arena_text 1511 (35 below best)",
+          "creative": "arena_text 1511 (35 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.72",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -1402,27 +1726,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 3,
-        "math_reasoning": 3,
         "research": 3,
         "document_analysis": 3,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.86",
+          "conversation": "arena_text 1502 (44 below best)",
+          "writing": "arena_text 1502 (44 below best)",
+          "transform": "arena_text 1502 (44 below best)",
+          "support": "arena_text 1502 (44 below best)",
+          "creative": "arena_text 1502 (44 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.60",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1463,27 +1804,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 3,
-        "math_reasoning": 3,
         "research": 2,
         "document_analysis": 3,
         "data_analysis": 3
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.80",
+          "conversation": "arena_text 1453 (93 below best)",
+          "writing": "arena_text 1453 (93 below best)",
+          "transform": "arena_text 1453 (93 below best)",
+          "support": "arena_text 1453 (93 below best)",
+          "creative": "arena_text 1453 (93 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.53",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1524,27 +1882,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 3,
-        "math_reasoning": 2,
         "research": 2,
         "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.70",
+          "conversation": "arena_text 1483 (63 below best)",
+          "writing": "arena_text 1483 (63 below best)",
+          "transform": "arena_text 1483 (63 below best)",
+          "support": "arena_text 1483 (63 below best)",
+          "creative": "arena_text 1483 (63 below best)",
+          "coding": "swe_bench_verified 0.83",
+          "research": "simpleqa_verified 0.52",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1585,27 +1960,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 4,
-        "writing": 4,
-        "transform": 4,
-        "support": 4,
-        "creative": 4,
-        "coding": 2,
         "math_reasoning": 2,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
         "research": 2,
-        "document_analysis": 3,
+        "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.66",
+          "conversation": "arena_text 1497 (49 below best)",
+          "writing": "arena_text 1497 (49 below best)",
+          "transform": "arena_text 1497 (49 below best)",
+          "support": "arena_text 1497 (49 below best)",
+          "creative": "arena_text 1497 (49 below best)",
+          "coding": "swe_bench_verified 0.76",
+          "research": "simpleqa_verified 0.47",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1646,27 +2038,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
-        "coding": 3,
-        "math_reasoning": 4,
+        "coding": 4,
         "research": 2,
         "document_analysis": 3,
-        "data_analysis": 3
+        "data_analysis": 4
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.89",
+          "conversation": "arena_text 1469 (77 below best)",
+          "writing": "arena_text 1469 (77 below best)",
+          "transform": "arena_text 1469 (77 below best)",
+          "support": "arena_text 1469 (77 below best)",
+          "creative": "arena_text 1469 (77 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.47",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -1707,27 +2116,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 2,
-        "writing": 2,
-        "transform": 2,
-        "support": 2,
-        "creative": 2,
-        "coding": 2,
         "math_reasoning": 2,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
         "research": 1,
         "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.66",
+          "conversation": "arena_text 1442 (104 below best)",
+          "writing": "arena_text 1442 (104 below best)",
+          "transform": "arena_text 1442 (104 below best)",
+          "support": "arena_text 1442 (104 below best)",
+          "creative": "arena_text 1442 (104 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.34",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1768,27 +2194,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 1,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 2,
-        "math_reasoning": 1,
         "research": 1,
-        "document_analysis": 2,
+        "document_analysis": 1,
         "data_analysis": 1
       },
+      "confidence": {
+        "math_reasoning": "medium",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "gpqa_diamond 0.79 (capped at 3)",
+          "conversation": "arena_text 1458 (88 below best)",
+          "writing": "arena_text 1458 (88 below best)",
+          "transform": "arena_text 1458 (88 below best)",
+          "support": "arena_text 1458 (88 below best)",
+          "creative": "arena_text 1458 (88 below best)",
+          "coding": "swe_bench_verified 0.75",
+          "research": "simpleqa_verified 0.33",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1839,31 +2282,49 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 3,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
-        "coding": 2,
-        "math_reasoning": 3,
+        "coding": 3,
         "research": 1,
         "document_analysis": 2,
-        "data_analysis": 2
+        "data_analysis": 3
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.75",
+          "conversation": "arena_text 1399 (147 below best)",
+          "writing": "arena_text 1399 (147 below best)",
+          "transform": "arena_text 1399 (147 below best)",
+          "support": "arena_text 1399 (147 below best)",
+          "creative": "arena_text 1399 (147 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.24",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       },
       "classifier": {
-        "priority": 1
+        "priority": 1,
+        "timeout_ms": 1500
       }
     }
   },
@@ -1903,27 +2364,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 1,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
         "coding": 1,
-        "math_reasoning": 1,
-        "research": 1,
+        "research": 0,
         "document_analysis": 1,
         "data_analysis": 1
       },
+      "confidence": {
+        "math_reasoning": "medium",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "none",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "reasoning proxy \u2192 research (capped at 2)",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "gpqa_diamond 0.60 (capped at 3)",
+          "conversation": "arena_text 1396 (150 below best)",
+          "writing": "arena_text 1396 (150 below best)",
+          "transform": "arena_text 1396 (150 below best)",
+          "support": "arena_text 1396 (150 below best)",
+          "creative": "arena_text 1396 (150 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -1967,27 +2445,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 4,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.91",
+          "conversation": "arena_text 1538 (8 below best)",
+          "writing": "arena_text 1538 (8 below best)",
+          "transform": "arena_text 1538 (8 below best)",
+          "support": "arena_text 1538 (8 below best)",
+          "creative": "arena_text 1538 (8 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.78",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -2031,27 +2526,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
         "coding": 4,
-        "math_reasoning": 4,
         "research": 4,
         "document_analysis": 4,
         "data_analysis": 4
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.91",
+          "conversation": "arena_text 1521 (25 below best)",
+          "writing": "arena_text 1521 (25 below best)",
+          "transform": "arena_text 1521 (25 below best)",
+          "support": "arena_text 1521 (25 below best)",
+          "creative": "arena_text 1521 (25 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.75",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -2095,27 +2607,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 4,
         "conversation": 4,
         "writing": 4,
         "transform": 4,
         "support": 4,
         "creative": 4,
-        "coding": 3,
-        "math_reasoning": 4,
+        "coding": 4,
         "research": 4,
         "document_analysis": 4,
-        "data_analysis": 3
+        "data_analysis": 4
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.88",
+          "conversation": "arena_text 1507 (39 below best)",
+          "writing": "arena_text 1507 (39 below best)",
+          "transform": "arena_text 1507 (39 below best)",
+          "support": "arena_text 1507 (39 below best)",
+          "creative": "arena_text 1507 (39 below best)",
+          "coding": "reasoning proxy, capped at 4 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.71",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 4"
+        },
         "evaluation": null
       }
     }
@@ -2166,27 +2695,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
-        "conversation": 4,
-        "writing": 4,
-        "transform": 4,
-        "support": 4,
-        "creative": 4,
-        "coding": 2,
         "math_reasoning": 2,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 2,
         "research": 3,
-        "document_analysis": 3,
+        "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.68",
+          "conversation": "arena_text 1499 (47 below best)",
+          "writing": "arena_text 1499 (47 below best)",
+          "transform": "arena_text 1499 (47 below best)",
+          "support": "arena_text 1499 (47 below best)",
+          "creative": "arena_text 1499 (47 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.70",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2237,27 +2783,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
-        "coding": 1,
-        "math_reasoning": 2,
+        "coding": 2,
         "research": 3,
         "document_analysis": 2,
-        "data_analysis": 1
+        "data_analysis": 2
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.59",
+          "conversation": "arena_text 1479 (67 below best)",
+          "writing": "arena_text 1479 (67 below best)",
+          "transform": "arena_text 1479 (67 below best)",
+          "support": "arena_text 1479 (67 below best)",
+          "creative": "arena_text 1479 (67 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.66",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2300,27 +2863,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 1,
         "conversation": 2,
         "writing": 2,
         "transform": 2,
         "support": 2,
         "creative": 2,
         "coding": 1,
-        "math_reasoning": 1,
-        "research": 1,
+        "research": 0,
         "document_analysis": 1,
         "data_analysis": 1
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "none",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "reasoning proxy \u2192 research (capped at 2)",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.26",
+          "conversation": "arena_text 1435 (111 below best)",
+          "writing": "arena_text 1435 (111 below best)",
+          "transform": "arena_text 1435 (111 below best)",
+          "support": "arena_text 1435 (111 below best)",
+          "creative": "arena_text 1435 (111 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2359,7 +2939,51 @@
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite",
     "updated": "2026-12-13",
     "version": "2026-12-13",
-    "thinking_bound": 65536
+    "thinking_bound": 65536,
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "math_reasoning": 1,
+        "conversation": 0,
+        "writing": 0,
+        "transform": 0,
+        "support": 0,
+        "creative": 0,
+        "coding": 1,
+        "research": 0,
+        "document_analysis": 0,
+        "data_analysis": 1
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "none",
+        "writing": "none",
+        "transform": "none",
+        "support": "none",
+        "creative": "none",
+        "coding": "low",
+        "research": "none",
+        "document_analysis": "none",
+        "data_analysis": "low"
+      },
+      "basis": {
+        "rules": "auto-profiles-2",
+        "snapshot": "2026-12-15",
+        "tasks": {
+          "math_reasoning": "frontiermath 0.28",
+          "conversation": "no arena_text score",
+          "writing": "no arena_text score",
+          "transform": "no arena_text score",
+          "support": "no arena_text score",
+          "creative": "no arena_text score",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "needs language and reasoning evidence",
+          "data_analysis": "reasoning, capped at 3"
+        },
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "deepseek/deepseek-v4.1-flash",
@@ -2434,27 +3058,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 1,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 2,
-        "math_reasoning": 1,
         "research": 2,
-        "document_analysis": 2,
+        "document_analysis": 1,
         "data_analysis": 1
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "high",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "swe_bench_verified \u2192 coding",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.45",
+          "conversation": "arena_text 1452 (94 below best)",
+          "writing": "arena_text 1452 (94 below best)",
+          "transform": "arena_text 1452 (94 below best)",
+          "support": "arena_text 1452 (94 below best)",
+          "creative": "arena_text 1452 (94 below best)",
+          "coding": "swe_bench_verified 0.78",
+          "research": "simpleqa_verified 0.47",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2557,27 +3198,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 2,
-        "math_reasoning": 2,
         "research": 2,
         "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.75",
+          "conversation": "arena_text 1486 (60 below best)",
+          "writing": "arena_text 1486 (60 below best)",
+          "transform": "arena_text 1486 (60 below best)",
+          "support": "arena_text 1486 (60 below best)",
+          "creative": "arena_text 1486 (60 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.46",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2615,27 +3273,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
-        "coding": 1,
-        "math_reasoning": 2,
-        "research": 2,
+        "coding": 2,
+        "research": 0,
         "document_analysis": 2,
-        "data_analysis": 1
+        "data_analysis": 2
+      },
+      "confidence": {
+        "math_reasoning": "medium",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "none",
+        "document_analysis": "low",
+        "data_analysis": "low"
       },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "gpqa_diamond (capped at 3) \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "reasoning proxy \u2192 research (capped at 2)",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "gpqa_diamond 0.88 (capped at 3)",
+          "conversation": "arena_text 1454 (92 below best)",
+          "writing": "arena_text 1454 (92 below best)",
+          "transform": "arena_text 1454 (92 below best)",
+          "support": "arena_text 1454 (92 below best)",
+          "creative": "arena_text 1454 (92 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2670,7 +3345,51 @@
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/kimi-k3-1-pro",
     "description": "Moonshot AI's flagship reasoning model with images, served by Alibaba Cloud.",
-    "reasoning_effort": "high"
+    "reasoning_effort": "high",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "math_reasoning": 0,
+        "conversation": 3,
+        "writing": 3,
+        "transform": 3,
+        "support": 3,
+        "creative": 3,
+        "coding": 0,
+        "research": 0,
+        "document_analysis": 0,
+        "data_analysis": 0
+      },
+      "confidence": {
+        "math_reasoning": "none",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "none",
+        "research": "none",
+        "document_analysis": "none",
+        "data_analysis": "none"
+      },
+      "basis": {
+        "rules": "auto-profiles-2",
+        "snapshot": "2026-12-15",
+        "tasks": {
+          "math_reasoning": "no reasoning benchmark",
+          "conversation": "arena_text 1460 (86 below best)",
+          "writing": "arena_text 1460 (86 below best)",
+          "transform": "arena_text 1460 (86 below best)",
+          "support": "arena_text 1460 (86 below best)",
+          "creative": "arena_text 1460 (86 below best)",
+          "coding": "no coding or reasoning benchmark",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "needs language and reasoning evidence",
+          "data_analysis": "no reasoning benchmark"
+        },
+        "evaluation": null
+      }
+    }
   },
   {
     "tier": "paid",
@@ -2706,27 +3425,44 @@
     "auto": {
       "status": "benchmark_prior",
       "levels": {
+        "math_reasoning": 2,
         "conversation": 3,
         "writing": 3,
         "transform": 3,
         "support": 3,
         "creative": 3,
         "coding": 2,
-        "math_reasoning": 2,
         "research": 2,
         "document_analysis": 2,
         "data_analysis": 2
       },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
       "basis": {
+        "rules": "auto-profiles-2",
         "snapshot": "2026-12-15",
-        "method": [
-          "arena_text \u2192 conversation, writing, transform, support, creative",
-          "frontiermath \u2192 math_reasoning",
-          "frontiermath proxy \u2192 coding (no current SWE-bench score)",
-          "simpleqa_verified \u2192 research",
-          "mean of writing and reasoning \u2192 document_analysis",
-          "mean of reasoning and coding \u2192 data_analysis"
-        ],
+        "tasks": {
+          "math_reasoning": "frontiermath 0.72",
+          "conversation": "arena_text 1475 (71 below best)",
+          "writing": "arena_text 1475 (71 below best)",
+          "transform": "arena_text 1475 (71 below best)",
+          "support": "arena_text 1475 (71 below best)",
+          "creative": "arena_text 1475 (71 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.51",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
         "evaluation": null
       }
     }
@@ -2758,6 +3494,50 @@
       }
     },
     "source": "https://www.alibabacloud.com/help/en/model-studio/glm-5-4",
-    "description": "Z.ai's reasoning model with images, served by Alibaba Cloud."
+    "description": "Z.ai's reasoning model with images, served by Alibaba Cloud.",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "math_reasoning": 2,
+        "conversation": 0,
+        "writing": 0,
+        "transform": 0,
+        "support": 0,
+        "creative": 0,
+        "coding": 2,
+        "research": 1,
+        "document_analysis": 0,
+        "data_analysis": 2
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "none",
+        "writing": "none",
+        "transform": "none",
+        "support": "none",
+        "creative": "none",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "none",
+        "data_analysis": "low"
+      },
+      "basis": {
+        "rules": "auto-profiles-2",
+        "snapshot": "2026-12-15",
+        "tasks": {
+          "math_reasoning": "frontiermath 0.67",
+          "conversation": "no arena_text score",
+          "writing": "no arena_text score",
+          "transform": "no arena_text score",
+          "support": "no arena_text score",
+          "creative": "no arena_text score",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.37",
+          "document_analysis": "needs language and reasoning evidence",
+          "data_analysis": "reasoning, capped at 3"
+        },
+        "evaluation": null
+      }
+    }
   }
 ]

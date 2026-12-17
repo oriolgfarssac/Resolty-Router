@@ -5,7 +5,9 @@ from pathlib import Path
 from auto.taxonomy import ATTACHMENTS, OUTPUT_CODES, SEARCH_CODES, TASK_CODES
 
 ROOT = Path(__file__).resolve().parent.parent / "datasets" / "auto"
-SPLITS = ("train", "validation", "evaluation")
+# "evaluation" is the Phase 1 held-out set, kept for regression comparison; it was inspected in Phase 1.
+# "holdout" is the fresh Phase 1.5 set for final verification only.
+SPLITS = ("train", "validation", "evaluation", "holdout")
 
 
 @dataclass
@@ -62,9 +64,15 @@ def parse_line(line, number, split):
 def load(split, root=ROOT):
     if split not in SPLITS:
         raise ValueError(split)
-    lines = (root / f"{split}.txt").read_text(encoding="utf-8").splitlines()
-    return [parse_line(line, number, split) for number, line in enumerate(lines, 1)
-            if line.strip() and not line.lstrip().startswith("#")]
+    # A split may span several files: train.txt, then train-2.txt, train-3.txt… in order.
+    files = [root / f"{split}.txt"] + sorted(root.glob(f"{split}-*.txt"), key=lambda path: int(path.stem.split("-")[-1]))
+    examples = []
+    for path in files:
+        tag = split if path.stem == split else path.stem
+        lines = path.read_text(encoding="utf-8").splitlines()
+        examples += [parse_line(line, number, tag) for number, line in enumerate(lines, 1)
+                     if line.strip() and not line.lstrip().startswith("#")]
+    return examples
 
 
 def check_splits(root=ROOT):

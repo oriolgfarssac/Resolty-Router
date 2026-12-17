@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from auto import dataset, features, profiles
+from auto import dataset, decision, features, profiles
 from auto.classifier import CpuClassifier, Requirements
 from auto.cost import cache_hit, expected_cost, minimum_hold
 from auto.rank import PRICE_KEYS, dominates, prune, rank
@@ -54,7 +54,7 @@ def ranked(settings, requirements, **changes):
 def test_dataset_splits_never_share_groups_or_texts():
     assert dataset.check_splits() == []
     sizes = {split: len(dataset.load(split)) for split in dataset.SPLITS}
-    assert sizes["train"] >= 500 and sizes["validation"] == 100 and sizes["evaluation"] == 100
+    assert sizes["train"] >= 1000 and sizes["validation"] >= 200 and sizes["evaluation"] == 100 and sizes["holdout"] == 200
     languages = {example.lang for example in dataset.load("evaluation")}
     assert {"en", "es", "ca"} <= languages
 
@@ -127,6 +127,12 @@ def test_dominance_never_removes_a_model_with_a_unique_capability_or_more_contex
     assert not dominates(small, haiku, "en", cheap)
     assert dominates(twin, haiku, "en", cheap)
     assert haiku in prune([haiku, no_image, small], "en", cheap)
+    assert prune([haiku, twin], "en", cheap) == [twin]
+    assert prune([haiku, twin], "en", cheap, "off") == [haiku, twin]
+    assert prune([haiku, twin], "en", cheap, protected={HAIKU}) == [haiku, twin]
+    other = replace(haiku, id="openai/test-twin", provider="openai")
+    assert prune([haiku, other], "en", cheap) == [haiku, other]
+    assert prune([haiku, other], "en", cheap, "any") == [other]
 
 
 def test_cheapest_qualifying_model_wins_and_levels_are_respected(settings):
@@ -240,6 +246,8 @@ def test_same_key_replays_the_same_decision_and_different_inputs_conflict(settin
         assert first.status_code == 200, first.text
         again = route(api, body(settings))
         assert again.json()["decision_id"] == first.json()["decision_id"] and again.json()["replayed"]
+        moved = route(api, body(settings, budget_usd="4.98"))
+        assert moved.status_code == 200 and moved.json()["decision_id"] == first.json()["decision_id"]
         changed = route(api, body(settings, prompt="Something else entirely"))
         assert changed.status_code == 409 and changed.json()["error"]["type"] == "route_conflict"
         decision = first.json()
@@ -371,3 +379,68 @@ def test_rebind_only_to_a_routed_candidate_before_admission():
         await ledger.seal("another")
         assert await ledger.route_rebind("another", "openai") == "sealed"
     asyncio.run(scenario())
+
+
+# Phase 1.5 decision logic
+
+def probabilities(task="writing", difficulty=None, search=None, output=None, error=0.0):
+    return {"task": task if isinstance(task, dict) else {task: 1.0},
+            "difficulty": difficulty or {1: 0.0, 2: 1.0, 3: 0.0, 4: 0.0},
+            "search": search or {"none": 1.0, "optional": 0.0, "required": 0.0},
+            "output": output or {"text": 1.0, "image": 0.0}, "error": error}
+
+
+DATA = {"prompt": "Write a short note", "attachments": [], "history": {}}
+
+
+def test_expected_loss_level_prefers_the_safe_side_when_unsure():
+    certain = {1: 0.0, 2: 1.0, 3: 0.0, 4: 0.0}
+    split = {1: 0.0, 2: 0.55, 3: 0.45, 4: 0.0}
+    assert decision.expected_loss_level(certain, 3.0, 0.05) == 2
+    assert decision.expected_loss_level(split, 3.0, 0.05) == 3
+    rare_hard = {1: 0.9, 2: 0.0, 3: 0.1, 4: 0.0}
+    assert decision.expected_loss_level(rare_hard, 1.0, 0.05) == 1
+    assert decision.expected_loss_level(rare_hard, 20.0, 0.05) == 3
+
+
+def test_conservative_fallback_has_its_own_search_threshold():
+    limits = {**decision.DEFAULTS, "search_required": 0.5, "conservative_search": 0.3}
+    p = probabilities(search={"none": 0.6, "optional": 0.05, "required": 0.35})
+    found = decision.decide(p, DATA, "en", limits)
+    assert found.search != "required"
+    assert decision.conservative(found, p, limits).search == "required"
+    assert decision.conservative(found, p, {**limits, "conservative_search": 0.4}).search != "required"
+
+
+def test_likely_error_escalates_and_a_confident_request_does_not():
+    limits = {**decision.DEFAULTS, "error": 0.5}
+    assert decision.decide(probabilities(), DATA, "en", limits, 0.1).escalation == []
+    assert "likely_error" in decision.decide(probabilities(), DATA, "en", limits, 0.8).escalation
+
+
+def test_safe_merge_never_goes_below_the_cpu_level_or_drops_required_search():
+    cpu = needs(difficulty=3, search="required")
+    llm = needs(task="coding", difficulty=1, search="none")
+    trusting = decision.merge_llm(cpu, llm, {**decision.DEFAULTS, "llm_merge": "llm"}, 3)
+    assert (trusting.task, trusting.difficulty, trusting.search) == ("coding", 1, "none")
+    safe = decision.merge_llm(cpu, llm, {**decision.DEFAULTS, "llm_merge": "safe"}, 3)
+    assert (safe.task, safe.difficulty, safe.search) == ("coding", 3, "required")
+
+
+def test_short_followups_lean_on_the_previous_turn():
+    p = probabilities(task={"conversation": 0.6, "coding": 0.4}, difficulty={1: 0.7, 2: 0.0, 3: 0.3, 4: 0.0})
+    data = {**DATA, "prompt": "and now in python?", "history": {"previous": {"task": "coding", "difficulty": 3}}}
+    blended = decision.blend_followup(p, data, {**decision.DEFAULTS, "follow_alpha": 0.6})
+    assert max(blended["task"], key=blended["task"].get) == "coding"
+    assert blended["difficulty"][3] > p["difficulty"][3]
+    assert decision.blend_followup(p, data, {**decision.DEFAULTS, "follow_alpha": 0.0}) == p
+
+
+def test_profile_confidence_and_classifier_deadline_are_validated():
+    levels = {task: 2 for task in profiles.TASKS}
+    profiles.validate("x/ok", {"status": "benchmark_prior", "levels": levels, "confidence": {"coding": "low"},
+                               "classifier": {"priority": 1, "timeout_ms": 1500}})
+    with pytest.raises(ValueError):
+        profiles.validate("x/bad", {"status": "benchmark_prior", "levels": levels, "confidence": {"coding": "sure"}})
+    with pytest.raises(ValueError):
+        profiles.validate("x/slow", {"classifier": {"priority": 1, "timeout_ms": 60000}})

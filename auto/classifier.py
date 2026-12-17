@@ -12,6 +12,8 @@ from typing import Protocol
 
 import httpx
 
+from auto import decision
+from auto.decision import at_least  # noqa: F401  (re-exported for callers)
 from auto.features import extract, vectorize
 from auto.linear import Model
 from auto.taxonomy import CATEGORY, DIFFICULTIES, OUTPUTS, SEARCH, TASKS, reasoning_for
@@ -57,16 +59,6 @@ class Classifier(Protocol):
     async def classify(self, profile: dict, deadline: float) -> "Requirements | None": ...
 
 
-def at_least(distribution, risk):
-    """The smallest level whose chance of the request needing more stays within `risk`."""
-    above = 1.0
-    for level in DIFFICULTIES:
-        above -= distribution[level]
-        if above <= risk:
-            return level
-    return DIFFICULTIES[-1]
-
-
 class CpuClassifier:
     """Hashed n-gram logistic regression; deterministic and free. It also decides when it is unsure."""
     name = "cpu"
@@ -74,59 +66,29 @@ class CpuClassifier:
     def __init__(self, path=WEIGHTS):
         self.model = Model.load(path)
         self.meta = self.model.meta
-        self.thresholds = self.meta.get("thresholds", {})
+        self.thresholds = decision.limits_from(self.meta.get("thresholds"))
 
     def probabilities(self, profile):
-        raw = self.model.predict(vectorize(extract(profile)))
+        base = extract(profile)
+        raw = self.model.predict(vectorize(base))
         raw["difficulty"] = {int(level): value for level, value in raw["difficulty"].items()}
+        error = self.model.heads.get("error")
+        if error is not None:
+            vector = decision.meta_vector(raw, profile, base)
+            raw["error"] = dict(zip(error.classes, error.probabilities(vector)))["error"]
         return raw
 
     def decide(self, profile, language):
         probabilities = self.probabilities(profile)
-        limits = self.thresholds
-        task = max(probabilities["task"], key=probabilities["task"].get)
-        levels = probabilities["difficulty"]
-        likely = max(levels, key=levels.get)
-        level = at_least(levels, limits.get("risk", 0.15))
-        search = probabilities["search"]
-        output = probabilities["output"]
-        required = search["required"] >= limits.get("search_required", 0.5)
-        chosen_search = "required" if required else max(("none", "optional"), key=search.get)
-        chosen_output = max(output, key=output.get)
-        if chosen_output != "text" and output[chosen_output] < limits.get("output", 0.6):
-            chosen_output = "text"
-        # Escalate on any uncertain signal, not only difficulty: each one can change which models qualify.
-        escalation = []
-        if probabilities["task"][task] < limits.get("task", 0.5):
-            escalation.append("task")
-        if sum(value for key, value in levels.items() if key > likely) > limits.get("under", 0.3) or level - likely >= 2:
-            escalation.append("difficulty")
-        if limits.get("search_low", 0.25) <= search["required"] < limits.get("search_high", 0.6):
-            escalation.append("search")
-        non_text = 1 - output["text"]
-        if limits.get("output_low", 0.25) <= non_text < limits.get("output_high", 0.7):
-            escalation.append("output")
-        alternative = limits.get("task_alternative", 0.2)
-        others = [name for name, value in sorted(probabilities["task"].items(), key=lambda item: -item[1])
-                  if name != task and value >= alternative]
-        requirements = Requirements(
-            task=task, difficulty=level, search=chosen_search, output=chosen_output, language=language, source="cpu",
-            tasks=others,
-            confidence={"task": round(probabilities["task"][task], 3), "difficulty": round(levels[likely], 3),
-                        "search": round(max(search.values()), 3), "output": round(max(output.values()), 3)},
-            escalation=escalation,
-        )
+        requirements = decision.decide(probabilities, profile, language, self.thresholds, probabilities.get("error"))
         return requirements, probabilities
 
     def conservative(self, requirements, probabilities):
-        """Without an LLM, an unsure request is treated as harder rather than easier."""
+        return decision.conservative(requirements, probabilities, self.thresholds)
+
+    def merge(self, cpu, llm, probabilities):
         levels = probabilities["difficulty"]
-        limits = self.thresholds
-        safer = max(requirements.difficulty, at_least(levels, limits.get("conservative_risk", 0.05)))
-        search = "required" if probabilities["search"]["required"] >= limits.get("search_low", 0.25) else requirements.search
-        return Requirements(task=requirements.task, difficulty=safer, search=search, output=requirements.output,
-                            language=requirements.language, source="fallback", confidence=requirements.confidence,
-                            escalation=requirements.escalation, tasks=requirements.tasks)
+        return decision.merge_llm(cpu, llm, self.thresholds, max(levels, key=levels.get))
 
     async def classify(self, profile, deadline):
         return self.decide(profile, profile.get("language") or "other")[0]

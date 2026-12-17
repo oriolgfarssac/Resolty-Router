@@ -98,8 +98,8 @@ def profile_for(example, settings, eligible, budget):
     return data
 
 
-def classify(method, cpu, example, profile):
-    """Returns (requirements, escalated)."""
+def classify(method, cpu, example, profile, llm=None):
+    """Returns (requirements, escalated). `llm` maps example id → measured LLM labels (within the deadline)."""
     if method == "rules":
         found = rules(example)
         found.language = profile["language"]
@@ -114,17 +114,22 @@ def classify(method, cpu, example, profile):
         levels = probabilities["difficulty"]
         requirements.difficulty = max(levels, key=levels.get)
         return requirements, False
-    if method == "cpu_risk":
+    if method == "cpu_only":
         return requirements, False
     escalated = bool(requirements.escalation)
     if not escalated:
         return requirements, False
-    if method == "hybrid_conservative":
+    if method == "degraded":
         return cpu.conservative(requirements, probabilities), True
     if method == "hybrid_oracle":
         found = truth(example)
         found.language = profile["language"]
         return found, True
+    if method == "hybrid_measured":
+        labels = (llm or {}).get(example.id)
+        if labels is None:
+            return cpu.conservative(requirements, probabilities), True
+        return cpu.merge(requirements, Requirements(**labels, language=profile["language"], source="llm"), probabilities), True
     raise ValueError(method)
 
 
@@ -168,17 +173,27 @@ def judge(example, model, models, profile, policy, settings, oracle_cost, budget
     return "acceptable"
 
 
-METHODS = ("hybrid_conservative", "hybrid_oracle", "cpu_risk", "cpu_argmax", "rules", "cheapest_capable",
+METHODS = ("hybrid_measured", "degraded", "cpu_only", "hybrid_oracle", "cpu_argmax", "rules", "cheapest_capable",
            "fixed_mid", "strongest", "random", "oracle")
 
 
-def evaluate(split="evaluation"):
+def load_llm(path, model, deadline_ms):
+    if not path:
+        return {}
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {row["id"]: row["labels"] for row in data["rows"]
+            if row["model"] == model and row["labels"] and row.get("latency_ms", 1e9) <= deadline_ms}
+
+
+def evaluate(split="evaluation", llm=None, weights=None, dominance=None):
     settings = Settings()
     models = settings.models
     policy = load_policy()
+    if dominance:
+        policy = {**policy, "dominance": dominance}
     usable = lambda model: model.enabled
     examples = dataset.load(split)
-    cpu = CpuClassifier()
+    cpu = CpuClassifier(weights) if weights else CpuClassifier()
     rng = random.Random(7)
     all_eligible = [model.id for model in models.values() if model.enabled]
     results = {"split": split, "examples": len(examples), "scenarios": {}}
@@ -203,7 +218,7 @@ def evaluate(split="evaluation"):
                 elif method == "oracle":
                     model, requirements = oracle_model, truth(example)
                 else:
-                    requirements, escalated = classify(method, cpu, example, profile)
+                    requirements, escalated = classify(method, cpu, example, profile, llm)
                     decision = rank(models, profile, requirements, policy, NOW, settings, usable)
                     model = models[decision["candidates"][0]["model"]] if decision["candidates"] else None
                 outcome = judge(example, model, models, profile, policy, settings, oracle_cost, setup["budget"])
@@ -216,7 +231,8 @@ def evaluate(split="evaluation"):
                                      "predicted": requirements.public() if requirements else None})
         results["scenarios"][scenario] = {method: summarize(rows[method]) | {"rows": rows[method]} for method in METHODS}
     results["classifier"] = classifier_metrics(cpu, examples, settings)
-    results["performance"] = performance(cpu, examples, settings, policy, all_eligible, usable)
+    results["performance"] = performance(cpu, examples, settings, policy, all_eligible, usable, weights)
+    results["llm_labels"] = len(llm or {})
     return results
 
 
@@ -277,14 +293,14 @@ def classifier_metrics(cpu, examples, settings):
     return out
 
 
-def performance(cpu, examples, settings, policy, eligible, usable):
-    weights = ROOT / "auto" / "weights.json"
+def performance(cpu, examples, settings, policy, eligible, usable, weights=None):
+    weights = Path(weights) if weights else ROOT / "auto" / "weights.json"
     started = time.perf_counter()
-    fresh = CpuClassifier()
+    fresh = CpuClassifier(weights)
     load_ms = (time.perf_counter() - started) * 1000
     # Memory is measured on a second load: tracemalloc slows Python down, so it can't time the first.
     tracemalloc.start()
-    CpuClassifier()
+    CpuClassifier(weights)
     _, load_peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     timings = []
@@ -315,21 +331,24 @@ def print_summary(results):
     print("\nclassifier", {key: value for key, value in results["classifier"].items() if key not in {"meta", "confusion_task"}})
     print("confusions", results["classifier"]["confusion_task"])
     print("performance", results["performance"])
-    hybrid = results["scenarios"]["full"]["hybrid_conservative"]
-    print("\nhybrid_conservative by language", {k: (v["acceptable"], v["under"], v["over"]) for k, v in hybrid["language"].items()})
-    print("hybrid_conservative by category", {k: (v["acceptable"], v["under"], v["over"]) for k, v in hybrid["category"].items()})
+    for method in ("hybrid_measured", "degraded", "cpu_only"):
+        data = results["scenarios"]["full"][method]
+        print(f"\n{method} by language", {k: (v["acceptable"], v["under"], v["over"], v["declined"]) for k, v in data["language"].items()})
+        print(f"{method} by category", {k: (v["acceptable"], v["under"], v["over"], v["declined"]) for k, v in data["category"].items()})
 
 
 def main():
     split = sys.argv[sys.argv.index("--split") + 1] if "--split" in sys.argv else "evaluation"
-    results = evaluate(split)
+    get = lambda name, default=None: sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
+    llm = load_llm(get("--llm"), get("--llm-model", "anthropic/claude-haiku-5.5"), float(get("--deadline-ms", "1500")))
+    results = evaluate(split, llm, get("--weights"), get("--dominance"))
     print_summary(results)
     if "--json" in sys.argv:
         path = Path(sys.argv[sys.argv.index("--json") + 1])
         # Per-example rows are kept only for the production path, to keep the file reviewable.
         for scenario, methods in results["scenarios"].items():
             for method, data in methods.items():
-                if not (scenario == "full" and method in {"hybrid_conservative", "hybrid_oracle"}):
+                if not (scenario == "full" and method in {"hybrid_measured", "degraded", "cpu_only", "hybrid_oracle"}):
                     data.pop("rows")
         path.write_text(json.dumps(results, indent=1, default=str) + "\n", encoding="utf-8")
 

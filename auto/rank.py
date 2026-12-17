@@ -99,10 +99,20 @@ def dominates(better, worse, language, price_of):
     return strictly
 
 
-def prune(models, language, price_of):
+def prune(models, language, price_of, mode="same_processor", protected=()):
+    """Drop models another model beats on every level and every price.
+
+    "same_processor" compares only models of one processor, so a pruned model never costs a fallback on
+    another provider; "any" compares across processors; "off" keeps everything. The conversation's
+    previous model is never pruned: its warm cache can make it cheaper than its list prices say.
+    """
+    if mode == "off":
+        return list(models)
     kept = []
     for model in models:
-        if not any(other is not model and dominates(other, model, language, price_of) for other in models):
+        rivals = [other for other in models if other is not model
+                  and (mode == "any" or other.provider == model.provider)]
+        if model.id in protected or not any(dominates(other, model, language, price_of) for other in rivals):
             kept.append(model)
     return kept
 
@@ -222,7 +232,8 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     able = [model for model in pool if meets(model, final)]
     if len(able) < len(pool):
         excluded["inferred_capability"] = len(pool) - len(able)
-    kept = prune(able, language, price_of)
+    previous = (profile.get("history") or {}).get("previous_model")
+    kept = prune(able, language, price_of, policy.get("dominance", "same_processor"), {previous})
     if len(kept) < len(able):
         excluded["dominated"] = len(able) - len(kept)
     items = [item for item in (priced(model) for model in kept) if item]
@@ -260,7 +271,6 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     ranked = sorted(qualifying, key=lambda item: (item["score"], item["model"].id))
     best = ranked[0]
     code = "lowest_cost"
-    previous = (profile.get("history") or {}).get("previous_model")
     tolerance = Decimal(str(policy["continuity_tolerance"]))
     keep = next((item for item in ranked if item["model"].id == previous), None)
     if keep is not None and keep["score"] <= best["score"] * (1 + tolerance):

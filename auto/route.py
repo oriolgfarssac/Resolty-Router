@@ -128,9 +128,17 @@ def read_profile(data, settings):
     }
 
 
+# Fields that change between an App retry and the first attempt without changing the request itself.
+VOLATILE = ("budget_usd", "model_stats")
+
+
 def fingerprint(profile):
-    canonical = json.dumps({**profile, "budget_usd": str(profile["budget_usd"]), "cost_ceiling_usd": str(profile["cost_ceiling_usd"])},
-                           sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    """Identifies the request for idempotency. A retry after the balance or live model stats moved is
+    the same request, so it gets the stored decision instead of a route_conflict."""
+    stable = {key: value for key, value in profile.items() if key not in VOLATILE}
+    stable["history"] = {key: value for key, value in (profile.get("history") or {}).items() if key != "idle_seconds"}
+    canonical = json.dumps({**stable, "cost_ceiling_usd": str(profile["cost_ceiling_usd"])},
+                           sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     return hashlib.sha256((ENGINE + "\n" + canonical).encode("utf-8")).hexdigest()
 
 
@@ -185,7 +193,6 @@ class Router:
             raise GatewayError(503, "ledger_unavailable", "The routing ledger returned an unexpected result.")
 
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + settings.auto_classifier_timeout
         now = self.clock()
         language = profile["language"] or features.language(profile["prompt"]).split("+")[0]
         profile["language"] = language
@@ -204,11 +211,13 @@ class Router:
                 except GatewayError:
                     outcome = "ledger_unavailable"
             if outcome == "allowed":
+                timeout = min(settings.auto_classifier_timeout, model.auto["classifier"].get("timeout_ms", 1500) / 1000)
+                deadline = loop.time() + timeout
                 labels, cost = await LlmClassifier(self.gateway.client, settings, model, self.clock).classify(profile, deadline)
                 classifier.update(model=model.id, cost_usd=cost)
                 if labels is not None:
                     labels.confidence, labels.escalation = requirements.confidence, requirements.escalation
-                    requirements = labels
+                    requirements = self.cpu.merge(requirements, labels, probabilities)
                     classifier["used"] = "llm"
                 else:
                     requirements = self.cpu.conservative(requirements, probabilities)
