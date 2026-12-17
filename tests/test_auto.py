@@ -523,3 +523,35 @@ def test_the_app_profile_shape_is_accepted(settings):
         "cost_ceiling_usd": None, "classifier_processors": ["anthropic", "openai"], "profile_mode": "evaluated",
     }, settings)
     assert profile["eligible"] and profile["history"]["previous"]["task"] == "writing"
+
+
+def test_a_provider_turned_off_for_auto_never_classifies_the_message(settings, escalate):
+    """Excluding Anthropic (maker or the Haiku model) moves classification to OpenAI; excluding both keeps it on CPU."""
+    def openai_only(request):
+        assert request.url.host == "api.openai.com", "Anthropic must not receive the message"
+        return httpx.Response(200, json={"status": "completed", "usage": {"input_tokens": 700, "output_tokens": 30},
+                                         "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(
+                                             {"task": "coding", "difficulty": 3, "search": "none", "output": "text"})}]}]})
+    keys = iter(["1f889069-4a46-43ee-8c37-08c279254f8e", "2f889069-4a46-43ee-8c37-08c279254f8e",
+                 "3f889069-4a46-43ee-8c37-08c279254f8e", "4f889069-4a46-43ee-8c37-08c279254f8e"])
+    processors = ["anthropic", "openai"]
+    with client(settings, openai_only) as api:
+        for changes in ({"excluded_creators": ["anthropic"]}, {"excluded_models": [HAIKU]}):
+            decision = route(api, body(settings, classifier_processors=processors, **changes), key=next(keys)).json()
+            assert decision["classifier"]["model"] == LUNA
+            assert all(item["model"].split("/")[0] != "anthropic" for item in decision["candidates"]) or "excluded_models" in changes
+    with client(settings, never) as api:
+        decision = route(api, body(settings, classifier_processors=processors, excluded_creators=["anthropic", "openai"]), key=next(keys)).json()
+        assert decision["classifier"]["used"] == "fallback" and decision["classifier"]["fallback"] == "no_classifier"
+        # A workspace that doesn't permit the classifier model (it isn't eligible) keeps classification on CPU too.
+        pool = [model for model in body(settings)["eligible"] if model not in (HAIKU, LUNA)]
+        decision = route(api, body(settings, classifier_processors=processors, eligible=pool), key=next(keys)).json()
+        assert decision["classifier"]["fallback"] == "no_classifier"
+
+
+def test_route_reports_its_own_timing_breakdown(settings):
+    with client(settings, never) as api:
+        decision = route(api, body(settings)).json()
+    timings = decision["timings"]
+    assert set(timings) == {"ledger_ms", "cpu_ms", "llm_ms", "total_ms"}
+    assert timings["llm_ms"] is None and 0 <= timings["cpu_ms"] <= timings["total_ms"]

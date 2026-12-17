@@ -138,10 +138,21 @@ def llm_content(profile):
     return "\n\n".join(parts)
 
 
-def classifier_model(settings, processors, now):
-    """The registry's classifier models, in priority order, limited to processors the workspace allows."""
+def classifier_model(settings, processors, now, profile=None):
+    """The registry's classifier models, in priority order, limited to processors the workspace allows.
+
+    With a profile, the classifier must also be a model this member's Auto may answer with: inside `eligible`
+    (workspace permissions and processor consent, as the App sent them) and not excluded by model or maker.
+    A member who turns a provider off for Auto never has a message classified by that provider."""
+    allowed = None
+    if profile is not None:
+        excluded = set(profile.get("excluded_models") or ())
+        creators = set(profile.get("excluded_creators") or ())
+        allowed = {model for model in profile.get("eligible") or () if model not in excluded
+                   and model.split("/", 1)[0] not in creators}
     ranked = sorted((model for model in settings.models.values()
-                     if (model.auto or {}).get("classifier") and model.provider in processors and settings.usable(model, now)),
+                     if (model.auto or {}).get("classifier") and model.provider in processors and settings.usable(model, now)
+                     and (allowed is None or (model.id in allowed and model.model_creator not in creators))),
                     key=lambda model: (model.auto["classifier"].get("priority", 99), model.id))
     return ranked[0] if ranked else None
 

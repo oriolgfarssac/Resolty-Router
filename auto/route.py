@@ -4,6 +4,7 @@ The flow is classify (CPU, then an LLM only when unsure and allowed), rank, stor
 no money and creates no hold; the App quotes and holds only the candidate it finally sends.
 """
 import asyncio
+import time
 import hashlib
 import json
 import re
@@ -180,14 +181,18 @@ class Router:
         if not REQUEST_KEY.fullmatch(key or ""):
             raise invalid("Send the App request UUID as Idempotency-Key.")
         settings, ledger = self.gateway.settings, self.gateway.ledger
+        started = time.perf_counter()
+        timings = {"ledger_ms": 0.0, "cpu_ms": 0.0, "llm_ms": None}
         profile = read_profile(data, settings)
         print_ = fingerprint(profile)
         durable = True
+        mark = time.perf_counter()
         try:
             began = await ledger.route_begin(key, print_, STALE_SECONDS)
         except GatewayError:
             # Without the routing ledger: no paid classification and no cross-processor fallback.
             durable, began = False, {"outcome": "owner"}
+        timings["ledger_ms"] += (time.perf_counter() - mark) * 1000
         if began.get("outcome") == "decided":
             return {**began["decision"], "replayed": True}
         if began.get("outcome") == "conflict":
@@ -206,22 +211,28 @@ class Router:
         profile["language"] = language
         profile["requested"] = features.requested_model(profile["prompt"], [
             settings.models[model] for model in profile["eligible"] if model in settings.models])
+        mark = time.perf_counter()
         requirements, probabilities = self.cpu.decide(profile, language)
+        timings["cpu_ms"] = (time.perf_counter() - mark) * 1000
         classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
         cost = None
         if requirements.escalation:
-            model = classifier_model(settings, profile["classifier_processors"], now) if durable else None
+            model = classifier_model(settings, profile["classifier_processors"], now, profile) if durable else None
             outcome = None
             if model is not None:
+                mark = time.perf_counter()
                 try:
                     outcome = (await ledger.route_reserve(key, ceiling_usd(model), settings.auto_classifier_daily_usd,
                                                           settings.auto_classifier_rpm)).get("outcome")
                 except GatewayError:
                     outcome = "ledger_unavailable"
+                timings["ledger_ms"] += (time.perf_counter() - mark) * 1000
             if outcome == "allowed":
                 timeout = min(settings.auto_classifier_timeout, model.auto["classifier"].get("timeout_ms", 1500) / 1000)
                 deadline = loop.time() + timeout
+                mark = time.perf_counter()
                 labels, cost = await LlmClassifier(self.gateway.client, settings, model, self.clock).classify(profile, deadline)
+                timings["llm_ms"] = (time.perf_counter() - mark) * 1000
                 classifier.update(model=model.id, cost_usd=cost)
                 if labels is not None:
                     labels.confidence, labels.escalation = requirements.confidence, requirements.escalation
@@ -238,10 +249,15 @@ class Router:
                         classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable,
                         category=decision["requirements"]["category"])
         if durable:
+            mark = time.perf_counter()
             try:
                 stored = await ledger.route_finish(key, print_, decision, cost)
                 if stored.get("outcome") == "stored" and stored.get("decision"):
                     decision = stored["decision"]
             except GatewayError:
                 decision["durable"] = False
+            timings["ledger_ms"] += (time.perf_counter() - mark) * 1000
+        # This call's own processing time. Replays return the stored decision without timings.
+        decision = {**decision, "timings": {key_: (round(value, 1) if value is not None else None) for key_, value in
+                                            {**timings, "total_ms": (time.perf_counter() - started) * 1000}.items()}}
         return decision
