@@ -90,6 +90,34 @@ def test_cpu_classifier_is_deterministic_and_labels_clear_cases():
     assert news.search == "required"
 
 
+def test_explicit_and_live_data_requests_always_require_search():
+    asked = ["Pues búscalo!", "look it up", "search it", "búscalo en internet", "cerca-ho", "Search the web for EU AI Act news",
+             "Me podrias decir que dia y hora es en barcelona hoy?", "¿Qué hora es en Tokio?", "What time is it in New York?",
+             "que tiempo hara mañana en Madrid", "precio del bitcoin hoy", "noticias de hoy sobre Apple", "quina hora és a Barcelona?"]
+    not_asked = ["Hola que tal?", "Busca un nombre para mi empresa de pasteles", "Write a search algorithm in Python",
+                 "Explain binary search", "What should I do today to be productive?", "Find the bug in this code",
+                 "check my grammar", "What is the time complexity of quicksort?", "Que hora es mejor para publicar en Instagram?",
+                 "gracias!", "the price of a product depends on demand", "Google Docs vs Word?"]
+    assert [text for text in asked if not features.search_request(text)] == []
+    assert [text for text in not_asked if features.search_request(text)] == []
+    cpu = CpuClassifier()
+    chat = {"task": "conversation", "difficulty": 1, "search": "none", "output": "text"}
+    follow_up, _ = cpu.decide({"prompt": "Pues búscalo!", "attachments": [], "history": {"previous": chat}}, "es")
+    assert follow_up.search == "required" and "search" not in follow_up.escalation
+
+
+def test_the_llm_classifier_cannot_drop_a_search_the_user_asked_for(settings, escalate):
+    def handler(request):
+        return httpx.Response(200, json=anthropic_labels({"task": "conversation", "difficulty": 1, "search": "none", "output": "text"}))
+
+    with client(settings, handler) as api:
+        decision = route(api, body(settings, prompt="Me podrias decir que dia y hora es en barcelona hoy?",
+                                   classifier_processors=["anthropic"])).json()
+        assert decision["classifier"]["used"] == "llm"
+        assert decision["requirements"]["search"] == "required"
+        assert all("search" in settings.models[candidate["model"]].capabilities for candidate in decision["candidates"])
+
+
 # Cost model
 
 def test_cache_savings_count_once_and_only_for_the_warm_previous_model(settings):

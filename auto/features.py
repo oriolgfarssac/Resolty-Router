@@ -84,6 +84,46 @@ def file_request(text):
     return any(pattern.search(opening) for pattern in FILE_REQUEST)
 
 
+# Asking to search, in the languages Resolty serves, and questions only live data can answer. Either one makes
+# web search required, whatever the learned model scores: missing a search the user asked for is the worse error.
+SEARCH_VERB = (r"(?:search|look\s+(?:it|this|that|them)?\s*up|google|find|check|busca|buscar|buscame|buscalo|buscala|"
+               r"buscalos|buscalas|busqueda|comprueba|consulta|mira|cerca|cercar|cerca-ho|cercam|busca-ho|comprova|"
+               r"recherche|cherche|verifie|such|suche|google|pesquisa|procura)")
+WEB = (r"(?:online|on\s+(?:the\s+)?(?:web|internet|google)|the\s+web|the\s+internet|en\s+(?:la\s+)?(?:web|internet|red|google)|"
+       r"a\s+(?:la\s+)?(?:web|internet)|al\s+web|sur\s+(?:le\s+)?(?:web|internet)|im\s+(?:web|internet)|na\s+(?:web|internet))")
+SEARCH_REQUEST = [
+    # "search the web for…", "búscalo en internet", "cerca-ho a internet"
+    re.compile(rf"\b{SEARCH_VERB}\b[^.?!\n]{{0,40}}?\b{WEB}\b"),
+    re.compile(rf"\b(?:web\s+search|search\s+the\s+web|search\s+online|busqueda\s+(?:web|en\s+internet)|cerca\s+web)\b"),
+    # A short command on its own, usually a follow-up: "pues búscalo!", "look it up", "search it", "cerca-ho"
+    re.compile(r"^(?:\W*(?:pues|vale|ok|okay|then|so|doncs|entonces|alors|please|por favor|si|yes|va)\W+)?"
+               r"(?:buscalo|buscala|buscalos|buscalas|buscamelo|buscamela|busca(?:lo)?\s+(?:tu|tú)|busca-ho|cerca-ho|cercaho|"
+               r"look\s+(?:it|this|that)\s+up|look\s+up|search\s+(?:it|for\s+it|that|this|for\s+that)|google\s+(?:it|that)|"
+               r"cherche(?:-le|-la)?|recherche(?:-le|-la)?|such\s+(?:es|das)|pesquisa)\W*(?:por favor|please)?\W*$"),
+]
+LIVE = [
+    # The time or date somewhere right now
+    re.compile(r"\b(?:que|quina|what|which)\s+(?:dia\s+y\s+)?(?:hora|time|dia\s+i\s+hora)\s+(?:es|is\s+it|son|fa|it\s+is)\b"
+               r"(?!\s+(?:mejor|best|better|millor|ideal|buena|good|bona|recomendable|optima|el\s+mejor|la\s+mejor))"),
+    re.compile(r"\b(?:hora\s+actual|current\s+time|time\s+(?:is\s+it\s+)?(?:right\s+)?now|local\s+time|heure\s+(?:actuelle|est-il)|uhrzeit)\b"),
+    # Weather, news, prices, scores and results that change from day to day
+    re.compile(r"\b(?:weather|forecast|el\s+tiempo\s+(?:en|hoy|manana|que\s+hara)|que\s+tiempo\s+(?:hace|hara)|el\s+temps\s+(?:a|avui|dema)|"
+               r"pronostico|previsio|clima\s+(?:en|hoy|de)|meteo)\b"),
+    re.compile(r"\b(?:news|noticias|noticies|actualites|nachrichten)\b[^.?!\n]{0,30}\b(?:today|hoy|avui|now|ahora|ara|latest|ultimas|darreres)\b"),
+    re.compile(r"\b(?:today|hoy|avui|right\s+now|ahora\s+mismo|ara\s+mateix|currently|actualmente|actualment)\b[^.?!\n]{0,40}"
+               r"\b(?:price|precio|preu|cotizacion|cotitzacio|stock|bitcoin|exchange\s+rate|tipo\s+de\s+cambio|score|resultado|marcador)\b"),
+    re.compile(r"\b(?:price|precio|preu|cotizacion|stock\s+price|exchange\s+rate|tipo\s+de\s+cambio|score|resultado|marcador)\b[^.?!\n]{0,40}"
+               r"\b(?:today|hoy|avui|right\s+now|ahora|ara|currently|actual|latest)\b"),
+]
+
+
+def search_request(text):
+    """The user asks for a web search, or asks something only live data answers (the time now, today's weather,
+    news, prices or scores)."""
+    opening = fold(text[:REQUEST_WINDOW * 2]).replace("’", "'").replace("¿", " ").replace("¡", " ").strip()
+    return any(pattern.search(opening) for pattern in SEARCH_REQUEST + LIVE)
+
+
 def language(text):
     lowered = text.lower()
     words = WORD.findall(lowered)

@@ -111,12 +111,15 @@ def decide(probabilities, profile, language, limits, error_probability=None):
         chosen_output = "text"
     if chosen_output == "text" and features.file_request(prompt):
         chosen_output = "file"
+    asked_search = features.search_request(prompt)
+    if asked_search:
+        chosen_search = "required"
     escalation = []
     if probabilities["task"][task] < limits["task"]:
         escalation.append("task")
     if sum(value for key, value in levels.items() if key > likely) > limits["under"] or level - likely >= 2:
         escalation.append("difficulty")
-    if limits["search_low"] <= search["required"] < limits["search_high"]:
+    if not asked_search and limits["search_low"] <= search["required"] < limits["search_high"]:
         escalation.append("search")
     if chosen_output == "text" and limits["output_low"] <= 1 - output["text"] < limits["output_high"]:
         escalation.append("output")

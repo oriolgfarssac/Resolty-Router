@@ -5,6 +5,7 @@ no money and creates no hold; the App quotes and holds only the candidate it fin
 """
 import asyncio
 import time
+from dataclasses import replace
 import hashlib
 import json
 import re
@@ -257,6 +258,9 @@ class Router:
             else:
                 requirements = self.fallback(requirements, probabilities)
                 classifier.update(used="fallback", fallback=outcome or ("no_classifier" if durable else "not_durable"))
+        if requirements.search != "required" and features.search_request(profile["prompt"]):
+            # An explicit or live-data request keeps its search whatever the LLM classifier or fallback decided.
+            requirements = replace(requirements, search="required")
         decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now), durable)
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
                         classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable,
