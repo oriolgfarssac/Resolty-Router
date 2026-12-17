@@ -159,6 +159,13 @@ class Router:
             return status.catalog_status(model, now).get("status") in USABLE_STATUSES
         return check
 
+    def fallback(self, requirements, probabilities):
+        """Labels when external classification is unavailable: the plain CPU labels (auto-policy-3), which the
+        Phase 1.5 evaluation found safer than the conservative adjustment; capability and budget checks still apply."""
+        if self.policy.get("degraded_labels") == "conservative":
+            return self.cpu.conservative(requirements, probabilities)
+        return requirements
+
     async def wait_for(self, key):
         loop = asyncio.get_running_loop()
         until = loop.time() + self.gateway.settings.auto_classifier_timeout + PENDING_MARGIN
@@ -221,10 +228,10 @@ class Router:
                     requirements = self.cpu.merge(requirements, labels, probabilities)
                     classifier["used"] = "llm"
                 else:
-                    requirements = self.cpu.conservative(requirements, probabilities)
+                    requirements = self.fallback(requirements, probabilities)
                     classifier.update(used="fallback", fallback="classifier_failed")
             else:
-                requirements = self.cpu.conservative(requirements, probabilities)
+                requirements = self.fallback(requirements, probabilities)
                 classifier.update(used="fallback", fallback=outcome or ("no_classifier" if durable else "not_durable"))
         decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now), durable)
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],

@@ -98,7 +98,14 @@ def profile_for(example, settings, eligible, budget):
     return data
 
 
-def classify(method, cpu, example, profile, llm=None):
+def degrade(cpu, requirements, probabilities, policy):
+    """The labels the Router uses when external classification is unavailable (policy degraded_labels)."""
+    if (policy or {}).get("degraded_labels") == "conservative":
+        return cpu.conservative(requirements, probabilities)
+    return requirements
+
+
+def classify(method, cpu, example, profile, llm=None, policy=None):
     """Returns (requirements, escalated). `llm` maps example id → measured LLM labels (within the deadline)."""
     if method == "rules":
         found = rules(example)
@@ -120,7 +127,7 @@ def classify(method, cpu, example, profile, llm=None):
     if not escalated:
         return requirements, False
     if method == "degraded":
-        return cpu.conservative(requirements, probabilities), True
+        return degrade(cpu, requirements, probabilities, policy), True
     if method == "hybrid_oracle":
         found = truth(example)
         found.language = profile["language"]
@@ -128,7 +135,7 @@ def classify(method, cpu, example, profile, llm=None):
     if method == "hybrid_measured":
         labels = (llm or {}).get(example.id)
         if labels is None:
-            return cpu.conservative(requirements, probabilities), True
+            return degrade(cpu, requirements, probabilities, policy), True
         return cpu.merge(requirements, Requirements(**labels, language=profile["language"], source="llm"), probabilities), True
     raise ValueError(method)
 
@@ -185,6 +192,17 @@ def load_llm(path, model, deadline_ms):
             if row["model"] == model and row["labels"] and row.get("latency_ms", 1e9) <= deadline_ms}
 
 
+def scenario_labels(llm, settings, dropped):
+    """Measured labels from the classifier the Router would use in this scenario: the highest-priority
+    classifier whose processor is allowed. `llm` maps classifier model id → {example id → labels}."""
+    ranked = sorted((model for model in settings.models.values() if (model.auto or {}).get("classifier")),
+                    key=lambda model: model.auto["classifier"]["priority"])
+    for model in ranked:
+        if model.provider not in dropped:
+            return llm.get(model.id, {}), model.id
+    return {}, None
+
+
 def evaluate(split="evaluation", llm=None, weights=None, dominance=None):
     settings = Settings()
     models = settings.models
@@ -200,6 +218,7 @@ def evaluate(split="evaluation", llm=None, weights=None, dominance=None):
     for scenario, setup in SCENARIOS.items():
         eligible = [model for model in all_eligible if models[model].provider not in setup["drop_providers"]]
         rows = {method: [] for method in METHODS}
+        labels, classifier_model = scenario_labels(llm or {}, settings, setup["drop_providers"])
         for example in examples:
             profile = profile_for(example, settings, eligible, setup["budget"])
             oracle = rank(models, profile, truth(example), policy, NOW, settings, usable)
@@ -218,7 +237,7 @@ def evaluate(split="evaluation", llm=None, weights=None, dominance=None):
                 elif method == "oracle":
                     model, requirements = oracle_model, truth(example)
                 else:
-                    requirements, escalated = classify(method, cpu, example, profile, llm)
+                    requirements, escalated = classify(method, cpu, example, profile, labels, policy)
                     decision = rank(models, profile, requirements, policy, NOW, settings, usable)
                     model = models[decision["candidates"][0]["model"]] if decision["candidates"] else None
                 outcome = judge(example, model, models, profile, policy, settings, oracle_cost, setup["budget"])
@@ -230,9 +249,10 @@ def evaluate(split="evaluation", llm=None, weights=None, dominance=None):
                                      "cost": str(cost) if cost is not None else None,
                                      "predicted": requirements.public() if requirements else None})
         results["scenarios"][scenario] = {method: summarize(rows[method]) | {"rows": rows[method]} for method in METHODS}
+        results["scenarios"][scenario]["hybrid_measured"]["classifier"] = {"model": classifier_model, "labels": len(labels)}
     results["classifier"] = classifier_metrics(cpu, examples, settings)
     results["performance"] = performance(cpu, examples, settings, policy, all_eligible, usable, weights)
-    results["llm_labels"] = len(llm or {})
+    results["llm_labels"] = {model: len(rows) for model, rows in (llm or {}).items()}
     return results
 
 
@@ -340,7 +360,13 @@ def print_summary(results):
 def main():
     split = sys.argv[sys.argv.index("--split") + 1] if "--split" in sys.argv else "evaluation"
     get = lambda name, default=None: sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
-    llm = load_llm(get("--llm"), get("--llm-model", "anthropic/claude-haiku-5.5"), float(get("--deadline-ms", "1500")))
+    # --llm path:model:deadline_ms, repeatable: one measured label file per classifier.
+    llm = {}
+    for index, value in enumerate(sys.argv):
+        if value == "--llm":
+            path, model, deadline = sys.argv[index + 1].rsplit(":", 2) if sys.argv[index + 1].count(":") >= 2 else (
+                sys.argv[index + 1], get("--llm-model", "anthropic/claude-haiku-5.5"), get("--deadline-ms", "1500"))
+            llm[model] = load_llm(path, model, float(deadline))
     results = evaluate(split, llm, get("--weights"), get("--dominance"))
     print_summary(results)
     if "--json" in sys.argv:

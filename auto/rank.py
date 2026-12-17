@@ -9,7 +9,7 @@ from decimal import Decimal
 import search as search_tool
 from auto import profiles
 from auto.classifier import Requirements
-from auto.cost import expected_cost, fits_context, minimum_hold
+from auto.cost import expected_cost, fits_context, minimum_hold, output_floor
 from auto.taxonomy import ATTACHMENT_CAPABILITY, DIFFICULTY_LABEL, TASK_LABEL, TASKS
 from pricing import rates_for
 
@@ -70,9 +70,14 @@ def revalidate(requirements, profile, capable, notes):
                         tasks=list(requirements.tasks))
 
 
-def floor_level(model, requirements, language):
-    """The model's level for the request: its weakest level across every plausible task."""
-    return min(profiles.level(model, task, language) for task in (requirements.task, *requirements.tasks))
+def floor_level(model, requirements, language, margin=None):
+    """The model's level for the request: its weakest level across every plausible task. A request that needs
+    live web search is also judged on research (at most `margin` levels below), since its answer rests on
+    finding and weighing sources; a model with no research evidence scores 0 there."""
+    level = min(profiles.level(model, task, language) for task in (requirements.task, *requirements.tasks))
+    if margin is not None and requirements.search == "required" and requirements.task != "research":
+        level = min(level, profiles.level(model, "research", language) + margin)
+    return level
 
 
 def prices(model, now, tokens, settings):
@@ -154,6 +159,7 @@ def entry(model, item, requirements, code):
             "profile_status": profiles.status(model),
             "expected_cost_usd": format(item["cost"]["usd"].quantize(Decimal("0.0000001")), "f"),
             "minimum_hold_usd": format(item["hold"].quantize(Decimal("0.0000001")), "f"),
+            "minimum_output_tokens": item["floor"],
             "cache_hit": item["cost"]["cache_hit"]}
 
 
@@ -177,7 +183,7 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     for model in permitted:
         if not hard_capable(model, profile, requirements):
             drop("capability")
-        elif not fits_context(model, profile, policy):
+        elif not fits_context(model, profile, policy, requirements):
             drop("context")
         else:
             capable.append(model)
@@ -199,6 +205,7 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
         if cost is None:
             return None
         return {"model": model, "cost": cost, "hold": minimum_hold(model, final, profile, policy),
+                "floor": output_floor(final, policy),
                 "score": score(model, cost["usd"], profile, policy)}
 
     budget = profile.get("budget_usd")
@@ -237,9 +244,10 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     if len(kept) < len(able):
         excluded["dominated"] = len(able) - len(kept)
     items = [item for item in (priced(model) for model in kept) if item]
-    qualifying = [item for item in items if floor_level(item["model"], final, language) >= final.difficulty]
+    margin = policy.get("search_research_margin")
+    qualifying = [item for item in items if floor_level(item["model"], final, language, margin) >= final.difficulty]
     below = sorted((item for item in items if item not in qualifying),
-                   key=lambda item: (-floor_level(item["model"], final, language), item["score"]))
+                   key=lambda item: (-floor_level(item["model"], final, language, margin), item["score"]))
 
     def alternatives(rows, code):
         return [entry(item["model"], item, final, code) | {"requires_confirmation": True} for item in rows[:3]]
@@ -262,7 +270,7 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
         affordable = [item for item in qualifying if item["hold"] <= budget]
         if not affordable:
             cheaper = sorted((item for item in below if item["hold"] <= budget),
-                             key=lambda item: (-floor_level(item["model"], final, language), item["score"]))
+                             key=lambda item: (-floor_level(item["model"], final, language, margin), item["score"]))
             return {"status": "insufficient_budget", "requirements": final.public(), "notes": notes, "excluded": excluded,
                     "candidates": [], "alternatives": alternatives(cheaper, "below_floor"),
                     "reason": {"code": "insufficient_budget",

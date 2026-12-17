@@ -42,6 +42,48 @@ def fold(text):
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
+# A message made only of thanks or confirmation words needs no capability, whatever the previous turn was.
+ACKNOWLEDGEMENT_WORDS = frozenset("""
+thanks thank you thx ty ok okay k perfect great cool nice awesome got it understood works it now all good fine
+sounds good done yes yep sure brilliant lovely cheers much so many a lot
+gracias muchas mil vale perfecto genial entendido ya funciona funciona todo bien de acuerdo si claro listo guay
+super estupendo hecho
+gracies moltes merci d'acord dacord perfecte entesos entes ara ja funciona tot be fet molt
+""".split())
+WORDS_ONLY = re.compile(r"[^\w' ]+")
+
+
+def acknowledgement(text):
+    """A short thank-you or confirmation ("gràcies!! ara funciona", "ok perfect"), never a question."""
+    folded = fold(text).strip()
+    if not folded or "?" in folded or len(folded) > 80:
+        return False
+    words = WORDS_ONLY.sub(" ", folded).split()
+    return 0 < len(words) <= 8 and all(word in ACKNOWLEDGEMENT_WORDS for word in words)
+
+
+FILE_NOUN = (r"(?:power ?points?|pptx|slides?|slide ?decks?|decks?|presentations?|presentacion(?:es)?|presentacions?|"
+             r"diapositiv(?:as|es|a)|excel|xlsx|spreadsheets?|hojas? de calculo|fulls? de calcul|word|docx|"
+             r"documento word|document word|pdf|csv)")
+FILE_VERB = (r"(?:create|make|generate|build|prepare|produce|export|put together|give me|send me|"
+             r"crea(?:r|me)?|haz(?:me)?|hacer|genera(?:r|me)?|prepara(?:r|me)?|elabora(?:r|me)?|exporta(?:r|me)?|dame|"
+             r"fes(?:-me| me)?|fer|prepara'?m|exporta'?m|dona'?m|elabora'?m)")
+FILE_REQUEST = [
+    re.compile(rf"(?:^|[\s,.;:!])(?:{FILE_VERB})\b(?:\s+\S+){{0,6}}?\s+(?:an?\s+|una?\s+|el\s+|la\s+|un\s+)?(?:\d+[- ]?)?{FILE_NOUN}\b"),
+    re.compile(rf"\b(?:as|in|into|en|com a|en formato|en format|a)\s+(?:an?\s+|una?\s+|un\s+)?(?:{FILE_NOUN})(?:\s+file|\s+archivo|\s+fitxer)?\s*(?:[.!]|$)"),
+    re.compile(r"\b\d+[- ]?(?:slides?|diapositiv(?:as|es))\b"),
+]
+FILE_QUESTION = re.compile(r"^(?:how|what|why|which|when|where|is|are|does|do|can i|como|que|por que|cual|com|per que|quin|quina)\b")
+
+
+def file_request(text):
+    """Asks for a downloadable document (deck, spreadsheet, Word, PDF, CSV), not a question about one."""
+    opening = fold(text[:REQUEST_WINDOW * 2]).replace("’", "'")
+    if FILE_QUESTION.match(opening.lstrip("¿ ")):
+        return False
+    return any(pattern.search(opening) for pattern in FILE_REQUEST)
+
+
 def language(text):
     lowered = text.lower()
     words = WORD.findall(lowered)

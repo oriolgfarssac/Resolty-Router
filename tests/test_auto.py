@@ -292,7 +292,7 @@ def test_llm_classifier_runs_only_on_allowed_processors(settings, escalate):
     with client(settings, never) as api:
         decision = route(api, body(settings, classifier_processors=[]), key="0f889069-4a46-43ee-8c37-08c279254f8e").json()
         assert decision["classifier"] == {**decision["classifier"], "used": "fallback", "fallback": "no_classifier"}
-        assert decision["requirements"]["source"] == "fallback"
+        assert decision["requirements"]["source"] == "cpu"
 
 
 def test_openai_classifier_when_anthropic_is_not_allowed(settings, escalate):
@@ -444,3 +444,67 @@ def test_profile_confidence_and_classifier_deadline_are_validated():
         profiles.validate("x/bad", {"status": "benchmark_prior", "levels": levels, "confidence": {"coding": "sure"}})
     with pytest.raises(ValueError):
         profiles.validate("x/slow", {"classifier": {"priority": 1, "timeout_ms": 60000}})
+
+
+# Phase 2 policy (auto-policy-3)
+
+def test_acknowledgements_never_inherit_the_previous_turn():
+    previous = {"task": "coding", "difficulty": 4, "search": "required", "output": "text"}
+    for text in ("gràcies!! ara funciona", "ok perfect, thanks", "Vale, gracias", "merci!"):
+        assert features.acknowledgement(text)
+        found = decision.decide(probabilities(task="coding", difficulty={1: 0.0, 2: 0.0, 3: 0.2, 4: 0.8}),
+                                {"prompt": text, "attachments": [], "history": {"previous": previous}}, "en", decision.DEFAULTS)
+        assert (found.task, found.difficulty, found.search, found.escalation) == ("conversation", 1, "none", [])
+    for text in ("thanks, but can you shorten it?", "thanks a lot for the report, now write the email"):
+        assert not features.acknowledgement(text)
+
+
+def test_implicit_file_requests_ask_for_a_file_but_questions_do_not():
+    for text in ("Make a 10-slide PowerPoint pitch deck for a bakery", "Fes-me un Excel amb les vendes del trimestre",
+                 "Prepara una presentación sobre IA para el comité", "Export it as a PDF."):
+        assert features.file_request(text), text
+        assert decision.decide(probabilities(), {**DATA, "prompt": text}, "en", decision.DEFAULTS).output == "file"
+    for text in ("How do I make a pivot table in Excel?", "Summarize this PDF", "¿Cómo creo una tabla en Excel?",
+                 "Write an email about the deck"):
+        assert not features.file_request(text), text
+
+
+def test_simple_text_requests_use_the_light_hold_floor(settings):
+    from auto.cost import output_floor
+    assert output_floor(needs(difficulty=1), POLICY) == output_floor(needs(difficulty=2), POLICY) == 1024
+    assert output_floor(needs(difficulty=3), POLICY) == 4096
+    assert output_floor(needs(difficulty=2, output="file"), POLICY) == 4096
+    assert output_floor(needs(difficulty=2, search="required"), POLICY) == 4096
+    light = ranked(settings, needs(difficulty=1), budget_usd=Decimal("0.02"))
+    heavy = ranked(settings, needs(difficulty=3), budget_usd=Decimal("0.02"))
+    assert light["candidates"][0]["minimum_output_tokens"] == 1024
+    assert heavy["status"] != "routed" or heavy["candidates"][0]["minimum_output_tokens"] == 4096
+
+
+def test_live_search_requests_need_research_evidence(settings):
+    found = ranked(settings, needs(task="writing", difficulty=3, search="required"))
+    for item in found["candidates"]:
+        assert profiles.level(settings.models[item["model"]], "research", "en") >= 2
+
+
+def test_every_routing_path_stays_inside_the_auto_candidate_pool(settings):
+    """Candidates and alternatives never include an ineligible, excluded or excluded-creator model,
+    whatever the status: routed, explicit request, continuity, no qualifying model, ceiling or budget."""
+    import random
+    rng = random.Random(3)
+    everyone = eligible(settings)
+    tasks = list(profiles.TASKS)
+    for _ in range(300):
+        allowed = rng.sample(everyone, rng.randint(1, len(everyone)))
+        excluded = rng.sample(allowed, rng.randint(0, min(5, len(allowed))))
+        creators = rng.sample(sorted({settings.models[m].model_creator for m in everyone}), rng.randint(0, 2))
+        changes = dict(eligible=allowed, excluded_models=excluded, excluded_creators=creators,
+                       budget_usd=Decimal(rng.choice(["0.001", "0.02", "0.5", "5"])),
+                       cost_ceiling_usd=rng.choice([None, Decimal("0.001"), Decimal("0.05")]),
+                       history={"previous_model": rng.choice(everyone)},
+                       requested={"model": rng.choice(everyone)} if rng.random() < 0.3 else None)
+        found = ranked(settings, needs(task=rng.choice(tasks), difficulty=rng.randint(1, 4),
+                                       search=rng.choice(["none", "optional", "required"])), **changes)
+        pool = {m for m in allowed if m not in excluded and settings.models[m].model_creator not in creators}
+        listed = [item["model"] for item in found["candidates"] + found.get("alternatives", [])]
+        assert set(listed) <= pool, (found["status"], listed)

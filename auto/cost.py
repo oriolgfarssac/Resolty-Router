@@ -75,13 +75,24 @@ def expected_cost(model, requirements, profile, policy, now, settings):
     return {"usd": sum(parts.values()), "parts": parts, "cache_hit": float(hit), "input_tokens": tokens["total"]}
 
 
+def output_floor(requirements, policy):
+    """The smallest output a quote may be re-quoted down to. Simple text replies (difficulty ≤ 2, no tools)
+    use the light floor; everything else keeps the standard one. The App applies the same floor."""
+    hold = policy["hold"]
+    light = hold.get("light_minimum_output_tokens")
+    if (light and requirements is not None and requirements.difficulty <= hold.get("light_max_difficulty", 0)
+            and requirements.output == "text" and requirements.search != "required"):
+        return light
+    return hold["minimum_output_tokens"]
+
+
 def minimum_hold(model, requirements, profile, policy):
     """The smallest hold a quote could settle on: the App's affordable-output re-quote goes down to this output."""
     tokens = input_tokens(profile, policy)
     limit = model.max_input or model.context
     counted = min(limit, int(tokens["total"] * policy["hold"]["input_margin"]))
     rates = bound_rates(model, counted)
-    output = policy["hold"]["minimum_output_tokens"] + model.thinking_bound
+    output = output_floor(requirements, policy) + model.thinking_bound
     hold = (dec(counted) * input_rate_bound(rates) + dec(output) * rates["output"]) / MILLION + rates["request"]
     if requirements.search == "required" and "search" in model.capabilities:
         hold += rates["search"]
@@ -93,6 +104,6 @@ def minimum_hold(model, requirements, profile, policy):
     return hold
 
 
-def fits_context(model, profile, policy):
+def fits_context(model, profile, policy, requirements=None):
     tokens = input_tokens(profile, policy)
-    return tokens["total"] + policy["hold"]["minimum_output_tokens"] <= (model.max_input or model.context)
+    return tokens["total"] + output_floor(requirements, policy) <= (model.max_input or model.context)

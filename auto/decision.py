@@ -88,6 +88,13 @@ def meta_vector(probabilities, profile, base_features):
 def decide(probabilities, profile, language, limits, error_probability=None):
     """Routing labels and the reasons the request should go to the LLM classifier (empty when sure)."""
     from auto.classifier import Requirements
+    from auto import features
+    prompt = profile.get("prompt") or ""
+    if features.acknowledgement(prompt) and not profile.get("attachments"):
+        # A thank-you never inherits the previous turn's task or level, and needs no LLM.
+        return Requirements(task="conversation", difficulty=1, search="none", output="text", language=language,
+                            source="cpu", confidence={"task": 1.0, "difficulty": 1.0, "search": 1.0, "output": 1.0},
+                            escalation=[])
     probabilities = blend_followup(probabilities, profile, limits)
     task = max(probabilities["task"], key=probabilities["task"].get)
     levels = probabilities["difficulty"]
@@ -102,6 +109,8 @@ def decide(probabilities, profile, language, limits, error_probability=None):
     chosen_output = max(output, key=output.get)
     if chosen_output != "text" and output[chosen_output] < limits["output"]:
         chosen_output = "text"
+    if chosen_output == "text" and features.file_request(prompt):
+        chosen_output = "file"
     escalation = []
     if probabilities["task"][task] < limits["task"]:
         escalation.append("task")
@@ -109,7 +118,7 @@ def decide(probabilities, profile, language, limits, error_probability=None):
         escalation.append("difficulty")
     if limits["search_low"] <= search["required"] < limits["search_high"]:
         escalation.append("search")
-    if limits["output_low"] <= 1 - output["text"] < limits["output_high"]:
+    if chosen_output == "text" and limits["output_low"] <= 1 - output["text"] < limits["output_high"]:
         escalation.append("output")
     if error_probability is not None and error_probability >= limits["error"]:
         escalation.append("likely_error")
