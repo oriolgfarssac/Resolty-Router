@@ -9,7 +9,8 @@ from uuid import uuid4
 import generated_files
 import generated_images
 import search
-from pricing import MILLION, bound_rates, input_rate_bound, rates_for
+from providers import deepseek_files
+from pricing import MILLION, ZERO, bound_rates, input_rate_bound, rates_for
 from protocol import GatewayError
 from validation import invalid
 
@@ -46,8 +47,14 @@ def uncounted_tokens(adapter, model, payload):
     return estimate if estimate is not None else model.max_input or model.context
 
 
-def quoted_price(model, tokens, output, now, settings, counted, searches=0, files=False, images=0, input_images=0):
-    """Return the reservation ceiling, its pricing revision, and the most input the provider may bill."""
+def quoted_price(model, tokens, output, now, settings, counted, searches=0, files=False, images=0, input_images=0,
+                 fees=ZERO):
+    """Return the exposure ceiling, its pricing revision, and the most input the provider may bill.
+
+    The ceiling bounds every billable operation of the reply: input at the highest rate any token can be billed
+    (uncached, cached or cache write), every search step re-reading earlier results and output, output plus
+    reasoning, per-search, sandbox and image fees, and `fees` the provider bills outside the reply (document parsing).
+    """
     if counted and (tokens > (model.max_input or model.context) or tokens + output > model.context):
         raise GatewayError(400, "model_context_limit", "The input and output exceed this model's context limit.")
     # Native search, the file sandbox and image calls add result tokens and fees. The bound covers every allowed step.
@@ -73,7 +80,7 @@ def quoted_price(model, tokens, output, now, settings, counted, searches=0, file
         else:
             ceiling = ((billed * input_rate + (output + model.thinking_bound) * rates["output"]) / MILLION
                        + rates["request"] + searches * rates["search"] + (rates["container"] if files else 0)
-                       + generated_images.cost_bound(rates, images, input_images) / MILLION)
+                       + generated_images.cost_bound(rates, images, input_images) / MILLION + fees)
     return ceiling, pricing_revision(model, rates, searches, files, images), billed
 
 
@@ -90,7 +97,8 @@ def signature(settings, key, claims, fingerprint, ceiling):
 
 
 async def issue_quote(client, settings, key, model, body, requested, clock, adapter, available=None,
-                      expected_output=None, on_provider_count=None, max_searches=None):
+                      expected_output=None, on_provider_count=None, max_searches=None, search_mode="detect",
+                      file_mode="detect", file_output=None):
     counter = getattr(adapter, "count_input", None)
     output = output_limit(model, body, requested, counter is not None)
     if expected_output is not None and not 1 <= expected_output <= output:
@@ -106,31 +114,44 @@ async def issue_quote(client, settings, key, model, body, requested, clock, adap
     tokens = await counter(client, url, headers, payload) if counter else uncounted_tokens(adapter, model, payload)
     now = clock()
     counted = counter is not None
-    # The model decides whether to create files or search. The caller's budget alone limits both:
-    # one sandbox session when it fits, then as many searches as the rest of the budget covers.
+    fees = deepseek_files.fee_bound(model, body)
+    text = search.prompt_text(body)
     searches = images = 0
     files = False
     if wants_images:
         # Image mode has only the image tool: as many images as the budget covers, at least one.
         inputs = generated_images.input_images(body)
-        image_price = lambda count: quoted_price(model, tokens, output, now, settings, counted, images=count, input_images=inputs)
+        image_price = lambda count: quoted_price(model, tokens, output, now, settings, counted, images=count,
+                                                 input_images=inputs, fees=fees)
         images = next((count for count in range(generated_images.MAX_IMAGES, 1, -1)
                        if available is not None and image_price(count)[0] <= available), 1)
         ceiling, revision, billed = image_price(images)
     else:
-        # The model decides whether to create files or search. The caller's budget alone limits both:
-        # one sandbox session when it fits, then as many searches as the rest of the budget covers.
-        files = (generated_files.supported(model) and available is not None
-                 and quoted_price(model, tokens, output, now, settings, counted, 0, True)[0] <= available)
-        price = lambda searches: quoted_price(model, tokens, output, now, settings, counted, searches, files)
-        searches = search.allowance(price, available) if search.supported(model) else 0
+        # Files and searches are offered only when the reply needs them, and only as far as the budget covers
+        # their whole exposure. A file reply may use the larger output the caller allows for files.
+        from auto import features  # Deterministic regular expressions only.
+
+        wants_files = file_mode == "required" or (file_mode == "detect" and features.file_request(text))
+        if wants_files and generated_files.supported(model) and available is not None:
+            larger = output
+            if file_output is not None and file_output > output:
+                larger = min(file_output, model.max_output, model.context - tokens if counted else file_output)
+            for candidate in dict.fromkeys((larger, output)):
+                if candidate >= output and quoted_price(model, tokens, candidate, now, settings, counted, 0, True,
+                                                        fees=fees)[0] <= available:
+                    files, output = True, candidate
+                    break
+        price = lambda count: quoted_price(model, tokens, output, now, settings, counted, count, files, fees=fees)
+        wanted = search.wanted(search_mode, text)
         # The caller can lower the allowance (a project's limit, or 0 to turn search off), never raise it.
         if max_searches is not None:
-            searches = min(searches, max_searches)
+            wanted = min(wanted, max_searches)
+        searches = search.allowance(model, price, available, wanted)
         ceiling, revision, billed = price(searches)
     if searches or files or images:
         options, extra = tool_options(searches, files, images)
         url, headers, payload = adapter.request_for(model, body, output, settings, *options, **extra)
+    requested = output
     expires = int(now.timestamp()) + QUOTE_TTL
     fingerprint = payload_fingerprint(settings, model, body, requested, url, payload)
     claims = f"{expires}.{tokens}.{searches}.{int(files)}.{images}.{revision}{quote_id}"
@@ -211,7 +232,8 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
     if not counted and tokens != uncounted_tokens(adapter, model, adapter.request_for(model, body, output, settings)[2]):
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     ceiling, revision, billed = quoted_price(model, tokens, output, now, settings, counted, searches, files, images,
-                                             generated_images.input_images(body) if images else 0)
+                                             generated_images.input_images(body) if images else 0,
+                                             deepseek_files.fee_bound(model, body))
     if match[6][:32] != revision:
         raise GatewayError(409, "quote_stale", "Model pricing or limits changed. Request a new quote.")
     options, extra = tool_options(searches, files, images)
@@ -222,4 +244,4 @@ def verify_quote(token, settings, key, model, body, requested, budget, now, adap
         raise GatewayError(409, "quote_mismatch", "Request a new quote for this payload.")
     if budget < ceiling:
         raise GatewayError(402, "budget_insufficient", "The authorized budget cannot cover this quote.")
-    return output, ceiling, billed, expires, match[6][32:], searches, files, images
+    return output, ceiling, billed, expires, match[6][32:], searches, files, images, tokens

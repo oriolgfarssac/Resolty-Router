@@ -94,8 +94,9 @@ def test_anthropic_native_search_streams_progress_citations_and_settles_the_fee(
         {"type": "message_stop"},
     ]
     quote, sent, frames, receipt = run(settings, monkeypatch, "anthropic/claude-sonnet-5.5", provider_frames)
-    assert quote["web_search"]["max_searches"] == search.MAX_SEARCHES
-    assert sent[0]["tools"][0] == {"type": "web_search_20250305", "name": "web_search", "max_uses": search.MAX_SEARCHES}
+    # "Will it rain…" needs live data: the default allowance, not one sized to the wallet.
+    assert quote["web_search"]["max_searches"] == search.DEFAULT_SEARCHES
+    assert sent[0]["tools"][0] == {"type": "web_search_20250305", "name": "web_search", "max_uses": search.DEFAULT_SEARCHES}
     research = check_reply(frames, quote, receipt, 1, "0.01")
     assert research["citations"][0]["published_date"] == "2026-12-07"
     # Unsafe source URLs never reach the App.
@@ -125,8 +126,9 @@ def test_openai_native_search_counts_calls_and_maps_annotations(settings, monkey
     ]
     quote, sent, frames, receipt = run(settings, monkeypatch, "openai/gpt-6.2-sol", provider_frames)
     assert sent[0]["tools"][0] == {"type": "web_search"} and sent[0]["tool_choice"] == "auto"
-    # Search and the file sandbox share OpenAI's per-response tool call limit.
-    assert sent[0]["max_tool_calls"] == quote["web_search"]["max_searches"] + 6
+    # A weather question asks for no file, so the sandbox is not offered and only searches count.
+    assert sent[0]["max_tool_calls"] == quote["web_search"]["max_searches"] == search.DEFAULT_SEARCHES
+    assert quote["file_creation"] is False
     # The failed call is not billed.
     check_reply(frames, quote, receipt, 1, "0.01")
 
@@ -175,15 +177,37 @@ def test_models_without_native_search_and_unaffordable_searches_stay_offline(set
     assert quote["web_search"] is None and "tools" not in sent[0]
 
 
-def test_wallet_alone_sizes_the_search_allowance(settings):
+def test_the_task_not_the_wallet_sizes_the_search_allowance(settings):
     model = settings.models["anthropic/claude-opus-5.5"]
     price = lambda searches: (search.input_bound(model, 1000, 2048, searches) * Decimal(4) / 1_000_000
                               + 2068 * Decimal(20) / 1_000_000 + searches * Decimal("0.01"), None, None)
-    assert search.allowance(price, None) == 0
-    assert search.allowance(price, Decimal("0.05")) == 0
-    small, large = search.allowance(price, Decimal("0.50")), search.allowance(price, Decimal("1000"))
-    assert 1 <= small < large == search.MAX_SEARCHES
-    assert price(small)[0] <= Decimal("0.50") < price(small + 1)[0]
+    assert search.allowance(model, price, None, 3) == 0
+    assert search.allowance(model, price, Decimal("0.05"), 3) == 0
+    # A large wallet no longer buys more searches: the reply gets what it needs.
+    assert search.allowance(model, price, Decimal("1000"), 0) == 0
+    assert search.allowance(model, price, Decimal("1000"), search.DEFAULT_SEARCHES) == 3
+    assert search.allowance(model, price, Decimal("1000"), search.DEEP_SEARCHES) == 6
+    # A small wallet lowers the allowance to what its whole exposure fits.
+    small = search.allowance(model, price, Decimal("0.30"), 3)
+    assert 1 <= small < 3 and price(small)[0] <= Decimal("0.30") < price(small + 1)[0]
+
+
+def test_providers_that_cannot_cap_searches_reserve_their_maximum_or_none(settings):
+    gemini = settings.models["google/gemini-3.8-flash"]
+    price = lambda searches: (Decimal("0.01") + searches * Decimal("0.014"), None, None)
+    assert search.allowance(gemini, price, Decimal("1"), 3) == search.MAX_SEARCHES
+    assert search.allowance(gemini, price, Decimal("0.1"), 3) == 0
+
+
+@pytest.mark.parametrize("text, mode, expected", [
+    ("Continue.", "detect", 0), ("Summarize this contract", "detect", 0), ("Write a poem about rain", "detect", 0),
+    ("What's the weather in Barcelona today?", "detect", 3), ("Busca en internet el precio del cobre", "detect", 3),
+    ("What are the latest EU AI Act changes?", "detect", 3),
+    ("Research the market in depth and cite sources: latest EV sales", "detect", 6),
+    ("Hello", "required", 3), ("Hello", "optional", 3), ("Hello", "deep", 6), ("What's the weather today?", "none", 0),
+])
+def test_searches_follow_what_the_reply_needs(text, mode, expected):
+    assert search.wanted(mode, text) == expected
 
 
 def test_search_quotes_cannot_be_replayed_with_another_allowance(settings, monkeypatch):
@@ -210,7 +234,7 @@ def test_search_bound_reserves_every_loop_step_and_caps_at_the_context(settings)
     assert search.input_bound(claude, claude.context, 0, 3) == 4 * claude.context
 
 
-@pytest.mark.parametrize("limit, expected", [("0", None), ("2", 2), ("10", 10)])
+@pytest.mark.parametrize("limit, expected", [("0", None), ("2", 2), ("10", 3)])
 def test_the_app_can_lower_the_search_allowance_or_turn_search_off(settings, monkeypatch, limit, expected):
     monkeypatch.setattr("main.utcnow", lambda: NOW)
     body = {"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "News?"}],
@@ -221,13 +245,13 @@ def test_the_app_can_lower_the_search_allowance_or_turn_search_off(settings, mon
         sent.append(json.loads(request.content))
         return httpx.Response(200, json={"input_tokens": 25})
 
-    headers = {**PAID, "X-Resolty-Budget-USD": "1000", "X-Resolty-Max-Searches": limit}
+    headers = {**PAID, "X-Resolty-Budget-USD": "1000", "X-Resolty-Max-Searches": limit, "X-Resolty-Search": "required"}
     with client(settings, endpoint) as api:
         quote = get_quote(api, body, headers)
     if expected is None:
         assert quote["web_search"] is None
     else:
-        # A large budget would allow the maximum; the limit binds instead, and the quote seals it.
+        # The limit lowers the task's allowance but never raises it, and the quote seals the result.
         assert quote["web_search"]["max_searches"] == expected
         assert quote["quote"].split(".")[2] == str(expected)
 

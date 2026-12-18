@@ -79,7 +79,7 @@ begin
         end if;
         if args->>'monthly_cap' is not null then
             select coalesce(sum(case data->'billing'->>'billing_status'
-                when 'actual' then (data->'billing'->>'cost')::numeric
+                when 'actual' then coalesce(data->'billing'->>'provider_cost', data->'billing'->>'cost')::numeric
                 when 'rejected' then 0
                 else (data->>'ceiling')::numeric end), 0)
             into amount from resolty_gateway.requests
@@ -154,7 +154,7 @@ begin
         select jsonb_object_agg(provider, stats) into result
         from (
             select provider, jsonb_build_object(
-                'spent', coalesce(sum((data->'billing'->>'cost')::numeric)
+                'spent', coalesce(sum(coalesce(data->'billing'->>'provider_cost', data->'billing'->>'cost')::numeric)
                     filter (where data->'billing'->>'billing_status' = 'actual'), 0)::text,
                 'held', coalesce(sum((data->>'ceiling')::numeric)
                     filter (where coalesce(data->'billing'->>'billing_status', '') not in ('actual', 'rejected')), 0)::text,

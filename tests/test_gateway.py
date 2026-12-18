@@ -1314,7 +1314,10 @@ def test_search_plugins_and_fallback_cannot_dispatch(settings, extra, headers):
 
 @pytest.mark.parametrize("model_id", tuple(id for id, model in load_models(Path(__file__).parents[1] / "models.json").items()
                                             if model.enabled))
-def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model_id):
+@pytest.mark.parametrize("needs", ["tools", "plain"])
+def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model_id, needs):
+    """Every model streams a reply. With "tools" the App says the reply needs search and a file, so each model gets
+    its native search and sandbox tools; a plain "Continue." gets none, even on models that could search."""
     model = settings.models[model_id]
     settings.require_processor = True
     monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 7, 12, tzinfo=timezone.utc))
@@ -1333,7 +1336,7 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
         assert "Previous answer." in request.content.decode()
         counting = request.url.path.endswith(("/input_tokens", ":countTokens", "/count_tokens"))
         # Prompts are counted without tools; search-capable models then receive their native search tool.
-        if counting or "search" not in model.capabilities:
+        if counting or "search" not in model.capabilities or needs == "plain":
             assert "tools" not in wire and "web_search" not in wire
         else:
             tools = [{key: value for key, value in tool.items() if key != "max_uses"} for tool in wire["tools"]]
@@ -1401,9 +1404,12 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
         return httpx.Response(200, text="".join(map(frame, frames)))
 
     with client(settings, endpoint) as api:
-        headers = {**PHASE1_HEADERS, "X-Resolty-Processor": model.provider, "X-Resolty-Budget-USD": "20"}
+        headers = {**PHASE1_HEADERS, "X-Resolty-Processor": model.provider, "X-Resolty-Budget-USD": "20",
+                   **({"X-Resolty-Search": "required", "X-Resolty-Files": "required"} if needs == "tools" else {})}
         body = {"model": model_id, "messages": messages, "stream": True, "max_tokens": 256}
         quote = get_quote(api, body, headers)
+        if needs == "plain":
+            assert quote["web_search"] is None and quote["file_creation"] is False
         response = api.post("/v1/chat/completions", headers=quote_headers(quote, headers), json=body)
         assert response.status_code == 200 and response.headers["X-Resolty-Admission"] == "admitted"
         frames = events(response)

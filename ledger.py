@@ -15,7 +15,9 @@ def held_amount(record):
     billing = record_result(record)
     if billing.get("billing_status") == "rejected":
         return Decimal(0)
-    return max(Decimal(billing["cost"]), Decimal(0)) if billing.get("billing_status") == "actual" else Decimal(record["ceiling"])
+    # Provider spend counts what the provider charged, even above the ceiling the customer paid.
+    spent = billing.get("provider_cost") or billing.get("cost")
+    return max(Decimal(spent), Decimal(0)) if billing.get("billing_status") == "actual" else Decimal(record["ceiling"])
 
 
 class MemoryLedger:

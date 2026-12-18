@@ -6,7 +6,7 @@ import time
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from uuid import uuid4
 
 import anyio
@@ -24,10 +24,12 @@ import memory
 import summary
 from ledger import MemoryLedger, SupabaseLedger
 from monitoring import AVAILABILITY_ERRORS, ProviderStatus
-from pricing import Usage, bound_rates, budgeted_output, image_cost, price_usage, rates_for, settlement_rates
+from pricing import (MILLION, Usage, bound_rates, budgeted_output, image_cost, input_rate_bound, price_usage, rates_for,
+                     settlement_rates)
 from protocol import GatewayError, encode, frame, read_json, upstream_error
 from providers import alibaba, anthropic, deepseek_files, google, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
+import search
 from search import Evidence
 from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 
@@ -235,13 +237,44 @@ class Inference:
         if request_id:
             await self.gateway.ledger.update(self.record["id"], {"provider_request_id": request_id})
 
+    def resume_fits(self, remaining, searches):
+        """Whether the usage so far plus the most a resumed call can bill stays within the reply's ceiling."""
+        prompt = self.record.get("quoted_prompt_tokens")
+        if prompt is None:
+            return False
+        rates = bound_rates(self.model)
+        rate = input_rate_bound(rates)
+        usage = self.usage
+        code_steps = generated_files.CODE_STEPS if self.files else 0
+        # The resumed request carries the prompt, the tools and the whole paused turn: its results and output.
+        carried = min(self.model.context, prompt + search.TOOL_TOKENS + usage.searches * search.RESULT_TOKENS.get(self.model.provider, 0)
+                      + code_steps * generated_files.CODE_RESULT_TOKENS + (usage.output or 0))
+        with localcontext() as context:
+            context.prec = 60
+            spent = (((usage.input or 0) * rate + (usage.output or 0) * rates["output"]) / MILLION + rates["request"]
+                     + usage.searches * rates["search"] + (rates["container"] if usage.containers else 0))
+            billed = search.input_bound(self.model, carried, remaining, searches, code_steps, generated_files.CODE_RESULT_TOKENS)
+            worst = ((billed * rate + (remaining + self.model.thinking_bound) * rates["output"]) / MILLION
+                     + rates["request"] + searches * rates["search"])
+        return spent + worst <= self.record["ceiling_decimal"]
+
     async def resume(self, paused):
         """Continue a turn the provider paused, within the quoted output and the request deadline."""
         remaining = self.output - (self.usage.output or 0)
         if (self.adapter is not anthropic or self.resumes >= MAX_RESUMES or not self.usage_final or remaining < MIN_RESUME_OUTPUT
                 or self.deadline - asyncio.get_running_loop().time() < MIN_RESUME_SECONDS):
             return False
-        searches = max(1, self.searches - self.usage.searches) if self.searches else 0
+        # A resumed turn may search only within the quoted allowance, and runs only when the rest of the
+        # ceiling covers its worst case, so the reply's exposure still bounds everything it can bill.
+        left = self.searches - self.usage.searches if self.searches else 0
+        if self.searches and left < 1:
+            return False
+        # The most remaining searches (at least one, which the paused tool call needs) whose worst case still fits.
+        searches = next((count for count in range(left, 0, -1) if self.resume_fits(remaining, count)), None) \
+            if self.searches else (0 if self.resume_fits(remaining, 0) else None)
+        if searches is None:
+            trace("provider_resume_skipped", self.record["key"], generation_id=self.record["id"], provider=self.model.provider)
+            return False
         url, headers, payload = anthropic.request_for(self.model, self.body, remaining, self.gateway.settings,
                                                       searches, self.files, paused)
         with suppress(httpx.HTTPError):
@@ -453,7 +486,11 @@ class Inference:
                    "cost_source": ("provider_reported" if self.usage.reported_cost is not None else "calculated")
                    if status == "actual" else None}
         if cost is not None and cost > self.record["ceiling_decimal"]:
-            billing.update(billing_status="pending_reconciliation", observed_cost=billing["cost"], cost=None, cost_source=None)
+            # The customer never pays more than the exposure they were admitted with: the charge is the ceiling and
+            # Resolty absorbs the rest. The real provider cost is kept for provider spend caps and founder review,
+            # so the request settles at once instead of waiting for a manual reconciliation.
+            billing.update(cost=self.record["ceiling"], cost_source="ceiling", observed_cost=str(cost),
+                           provider_cost=str(cost), ceiling_exceeded=True)
             trace("reservation_ceiling_exceeded", self.record["key"], generation_id=self.record["id"],
                   provider=self.model.provider, ceiling_usd=self.record["ceiling"], observed_cost_usd=str(cost))
         usage = {**self.usage.openai(billing["cost"]), **billing}
@@ -674,10 +711,11 @@ class Gateway:
         request_id = "gen-" + uuid4().hex
         quote_fields = {}
         if quoted:
-            output, ceiling, tokens, expires, quote_id, searches, files, images = verify_quote(
+            output, ceiling, tokens, expires, quote_id, searches, files, images, prompt_tokens = verify_quote(
                 quote_token, settings, key, model, body, requested, budget, utcnow(), adapter_for(model)
             )
-            quote_fields = {"quoted_input_tokens": tokens, "quote_expires_at": expires, "quote_id": quote_id,
+            quote_fields = {"quoted_input_tokens": tokens, "quoted_prompt_tokens": prompt_tokens,
+                            "quote_expires_at": expires, "quote_id": quote_id,
                             **({"searches": searches} if searches else {}), **({"files": True} if files else {}),
                             **({"images": images} if images else {})}
         else:
@@ -757,6 +795,7 @@ def generation_data(record):
         "total_tokens": usage.get("total_tokens"), "total_cost": usage.get("cost"), "currency": "USD",
         "calculated_cost": usage.get("calculated_cost"), "provider_reported_cost": usage.get("provider_reported_cost"),
         "observed_cost": usage.get("observed_cost"), "billing_status": status,
+        "ceiling_exceeded": bool(usage.get("ceiling_exceeded")),
         "cost_source": usage.get("cost_source"), "pricing_version": record["pricing"]["version"],
         "quote_id": record.get("quote_id"),
         "model_creator": record.get("model_creator") or record["pricing"].get("creator") or record["model"].split("/", 1)[0],
@@ -991,6 +1030,14 @@ def create_app(settings=None, *, transport=None, ledger=None):
         max_searches = request.headers.get("X-Resolty-Max-Searches")
         if max_searches is not None and not re.fullmatch(r"(?:[0-9]|10)", max_searches):
             raise invalid("Max searches must be a whole number from 0 to 10.")
+        # What the reply needs. Callers that send neither (earlier App versions) get detection from the prompt.
+        search_mode = request.headers.get("X-Resolty-Search", "detect")
+        file_mode = request.headers.get("X-Resolty-Files", "detect")
+        file_output = request.headers.get("X-Resolty-File-Output-Tokens")
+        if search_mode not in search.MODES or file_mode not in {"none", "detect", "required"}:
+            raise invalid("Search must be none, detect, optional, required or deep; files none, detect or required.")
+        if file_output is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", file_output):
+            raise invalid("File output tokens must be a positive integer.")
         if expected is not None and not re.fullmatch(r"[1-9][0-9]{0,6}", expected):
             raise invalid("Expected output tokens must be a positive integer.")
         await bind_processor(request, gateway.ledger, key, model.provider)
@@ -999,7 +1046,8 @@ def create_app(settings=None, *, transport=None, ledger=None):
 
         data = await issue_quote(gateway.client, settings, key, model, body, requested, utcnow, adapter_for(model),
                                  available, int(expected) if expected is not None else None, count_attempt,
-                                 int(max_searches) if max_searches is not None else None)
+                                 int(max_searches) if max_searches is not None else None, search_mode, file_mode,
+                                 int(file_output) if file_output is not None else None)
         data["processor"] = {"provider": model.provider, "content_forwarded": data["input_token_basis"] == "provider_count"}
         trace("quote_issued", key, quote_id=data["quote_id"], provider=model.provider, ceiling_usd=data["max_cost_usd"],
               estimated_cost_usd=data.get("estimated_cost_usd"), fits=data.get("budget_preflight", {}).get("fits"))

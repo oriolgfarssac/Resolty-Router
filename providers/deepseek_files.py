@@ -8,6 +8,8 @@ or file, so Resolty absorbs it. Excel and text uploads (purpose user_data) are n
 """
 import asyncio
 import base64
+import re
+from decimal import Decimal
 
 import httpx
 
@@ -22,6 +24,29 @@ PURPOSES = {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "text_recognition",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "user_data",
 }
+
+
+# DeepSeek's parsing fee per page, and a bound on pages: a PDF's own page objects, or for Word and PowerPoint one
+# page per 2 KB of the (compressed) file, far above what such files hold. Resolty absorbs the fee, but every
+# reply's exposure includes it, so it is never unprotected provider spending.
+PAGE_FEE_USD = Decimal("0.000225")
+BYTES_PER_PAGE = 2048
+PDF_PAGE = re.compile(rb"/Type\s*/Page(?![a-zA-Z])")
+
+
+def page_bound(part):
+    data = base64.b64decode(part["file"]["file_data"].split(",", 1)[1])
+    pages = len(PDF_PAGE.findall(data)) if mime_of(part) == "application/pdf" else 0
+    # A PDF without readable page objects (compressed object streams) falls back to the size bound.
+    return pages or len(data) // BYTES_PER_PAGE + 1
+
+
+def fee_bound(model, body):
+    """The most DeepSeek may bill for parsing this reply's documents (Excel is not billed)."""
+    if model.provider != "deepseek":
+        return Decimal(0)
+    parts = [part for part in uploads_needed(body) if PURPOSES[mime_of(part)] == "text_recognition"]
+    return sum((page_bound(part) * PAGE_FEE_USD for part in parts), Decimal(0))
 
 
 def headers(settings):

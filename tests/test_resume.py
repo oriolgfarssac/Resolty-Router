@@ -61,7 +61,7 @@ def run(settings, monkeypatch, calls, max_tokens=2048):
 
     body = {"model": MODEL, "messages": [{"role": "user", "content": "Research the rain."}], "stream": True,
             "max_tokens": max_tokens}
-    headers = {**PAID, "X-Resolty-Budget-USD": "20"}
+    headers = {**PAID, "X-Resolty-Budget-USD": "20", "X-Resolty-Search": "required", "X-Resolty-Files": "required"}
     with client(settings, endpoint) as api:
         quote = get_quote(api, body, headers)
         response = api.post("/v1/chat/completions", headers=quote_headers(quote, headers), json=body)

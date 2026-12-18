@@ -175,7 +175,7 @@ def test_models_without_a_provider_sandbox_or_budget_create_no_files(settings, m
               "candidates": [{"content": {"parts": [{"text": "No file."}]}, "finishReason": "STOP"}],
               "usageMetadata": {"promptTokenCount": 25, "candidatesTokenCount": 3, "totalTokenCount": 28}}]
     quote, sent, _, _, receipt = run(settings, monkeypatch, "google/gemini-3.8-flash", plain, {})
-    assert quote["file_creation"] is False and all("code_execution" not in json.dumps(tool) for tool in sent[0]["tools"])
+    assert quote["file_creation"] is False and all("code_execution" not in json.dumps(tool) for tool in sent[0].get("tools", []))
     assert "file_creation" not in receipt or receipt["file_creation"] is False
 
     # The budget covers the reply but not a sandbox session with its code steps.
@@ -185,7 +185,7 @@ def test_models_without_a_provider_sandbox_or_budget_create_no_files(settings, m
 
 def test_file_quotes_cannot_be_replayed_without_the_sandbox(settings, monkeypatch):
     monkeypatch.setattr("main.utcnow", lambda: NOW)
-    body = {"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "Deck?"}],
+    body = {"model": "anthropic/claude-haiku-5.5", "messages": [{"role": "user", "content": "Make a deck about rain"}],
             "stream": True, "max_tokens": 256}
     headers = {**PAID, "X-Resolty-Budget-USD": "5"}
     with client(settings, lambda request: httpx.Response(200, json={"input_tokens": 25})) as api:
@@ -302,3 +302,27 @@ def test_files_created_before_an_interrupted_reply_are_still_delivered(settings,
     assert any("error" in part for part in frames)
     assert [part["artifact"]["name"] for part in frames if "artifact" in part] == ["report.pdf"]
     assert deleted == ["/v1/files/file_1"]
+
+
+def test_a_file_reply_may_raise_its_output_when_the_budget_covers_it(settings, monkeypatch):
+    """Attached documents never double the output; asking for a file may, when the whole exposure still fits."""
+    monkeypatch.setattr("main.utcnow", lambda: NOW)
+    count = lambda request: httpx.Response(200, json={"input_tokens": 25})
+
+    def quote_for(text, budget, files="detect"):
+        body = {"model": "anthropic/claude-sonnet-5.5", "messages": [{"role": "user", "content": text}],
+                "stream": True, "max_tokens": 16384}
+        headers = {**PAID, "X-Resolty-Budget-USD": budget, "X-Resolty-Files": files,
+                   "X-Resolty-File-Output-Tokens": "32768"}
+        with client(settings, count) as api:
+            return get_quote(api, body, headers)
+
+    plain = quote_for("Summarize the attached contract", "20")
+    assert plain["file_creation"] is False and plain["max_output_tokens"] == 16384
+    deck = quote_for("Make a two-slide deck about rain", "20")
+    assert deck["file_creation"] is True and deck["max_output_tokens"] == 32768
+    assert Decimal(deck["max_cost_usd"]) > Decimal(plain["max_cost_usd"])
+    # A smaller budget keeps the file at the normal output instead of refusing it.
+    tight = quote_for("Make a two-slide deck about rain", str(Decimal(deck["max_cost_usd"]) - Decimal("0.01")))
+    assert tight["file_creation"] is True and tight["max_output_tokens"] == 16384
+    assert quote_for("Make a deck", "20", files="none")["file_creation"] is False

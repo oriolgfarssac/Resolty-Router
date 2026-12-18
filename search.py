@@ -1,8 +1,8 @@
-"""Provider-native web search: wallet-sized allowances and public citation evidence.
+"""Provider-native web search: task-sized allowances and public citation evidence.
 
-Each provider runs its own search tool. The Router only decides how many searches the
-caller's budget can reserve, bounds the extra input they bill, and normalizes the
-sources the provider returns.
+Each provider runs its own search tool. The Router decides how many searches a reply may run from what the
+request needs (never from the wallet alone, and never because a model merely can search), bounds the fees and
+the extra input they bill, and normalizes the sources the provider returns.
 """
 
 import hashlib
@@ -10,8 +10,16 @@ import re
 from urllib.parse import urlsplit
 
 # A provider's server-side search loop pauses or stops after this many searches in one reply
-# (Anthropic documents 10 sampling iterations before pause_turn). The wallet usually binds first.
+# (Anthropic documents 10 sampling iterations before pause_turn).
 MAX_SEARCHES = 10
+# Searches a reply that needs the web may run; research that asks for breadth may run more when the budget covers it.
+DEFAULT_SEARCHES = 3
+DEEP_SEARCHES = 6
+# Providers whose request caps the searches it runs (Anthropic max_uses, OpenAI max_tool_calls). The others
+# (Gemini grounding, DeepSeek and Alibaba search) take no limit, so their exposure assumes MAX_SEARCHES.
+CAPPED = {"openai", "anthropic"}
+# How the caller describes the reply's need: Auto passes its requirement, manual chats ask the Router to detect it.
+MODES = {"none", "detect", "optional", "required", "deep"}
 # Search results are billed as input tokens. This is the reserved size of one result set,
 # re-read by every later step of the provider's search loop.
 RESULT_TOKENS = {"openai": 16_000, "anthropic": 32_000, "google": 8_000, "deepseek": 32_000, "alibaba": 32_000}
@@ -44,18 +52,56 @@ def input_bound(model, tokens, output, searches, code_steps=0, code_tokens=0):
     return bound
 
 
-def allowance(price, available):
-    """The most searches whose reservation `price(searches)` fits the available budget."""
-    if available is None or not price(1)[0] <= available:
+RECENT = re.compile(
+    r"\b(?:latest|recent(?:ly)?|current(?:ly)?|this\s+(?:week|month|year)|right\s+now|breaking|up[- ]to[- ]date|"
+    r"(?:will\s+it|is\s+it\s+going\s+to)\s+(?:rain|snow)|ultim[oa]s?|recientes?|actual(?:es|ment|mente)?|esta\s+semana|"
+    r"aquesta\s+setmana|darrer(?:s|es)?|novetats|novedades|202[5-9])\b")
+DEEP = re.compile(
+    r"\b(?:research|investiga(?:r|cion|cio)?|in[- ]depth|thorough(?:ly)?|comprehensive|exhaustiv[oae]|a\s+fondo|"
+    r"a\s+fons|market\s+(?:research|analysis)|estudio\s+de\s+mercado|compare\s+(?:sources|prices|providers|options)|"
+    r"compara(?:r)?\s+(?:fuentes|precios|proveedores|opciones)|with\s+sources|con\s+fuentes|amb\s+fonts|cite\s+sources)\b")
+
+
+def prompt_text(body):
+    """The latest user message's text, which the need detectors read."""
+    for message in reversed(body.get("messages") or []):
+        if message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            return " ".join(part.get("text", "") for part in content if isinstance(part, dict) and part.get("type") == "text")
+    return ""
+
+
+def wanted(mode, text):
+    """Searches the reply needs: none unless it asks for the web, live data or recent facts, or Auto requires search."""
+    from auto import features  # Deterministic regular expressions only; no classifier weights.
+
+    if mode == "none":
         return 0
-    low, high = 1, MAX_SEARCHES
-    while low < high:
-        middle = (low + high + 1) // 2
-        if price(middle)[0] <= available:
-            low = middle
-        else:
-            high = middle - 1
-    return low
+    folded = features.fold(text[:features.REQUEST_WINDOW * 2])
+    deep = mode == "deep" or bool(DEEP.search(folded))
+    # Asking for research with sources is itself a request for the web.
+    if mode == "detect" and not (deep or features.search_request(text) or RECENT.search(folded)):
+        return 0
+    return DEEP_SEARCHES if deep else DEFAULT_SEARCHES
+
+
+def allowance(model, price, available, wanted):
+    """The searches to quote: the wanted count (or fewer) whose exposure `price(searches)` fits the budget.
+
+    A provider that cannot cap its searches gets its full possible exposure or none, so its bound always holds.
+    """
+    if not wanted or available is None or not supported(model):
+        return 0
+    if model.provider not in CAPPED:
+        return MAX_SEARCHES if price(MAX_SEARCHES)[0] <= available else 0
+    for count in range(min(wanted, MAX_SEARCHES), 0, -1):
+        if price(count)[0] <= available:
+            return count
+    return 0
 
 
 def public_url(value):

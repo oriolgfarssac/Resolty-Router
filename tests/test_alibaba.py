@@ -40,7 +40,7 @@ def test_qwen_runs_with_reasoning_and_settles_cached_and_reasoning_tokens(settin
     assert text == ANSWER
 
 
-def test_usage_beyond_the_quote_settles_exactly_within_the_hold_and_stays_pending_above_it(settings, monkeypatch):
+def test_usage_beyond_the_quote_settles_exactly_within_the_hold_and_at_the_ceiling_above_it(settings, monkeypatch):
     # More input than the byte bound allowed, but the exact cost still fits the hold: charged, not left pending.
     usage = {"prompt_tokens": 10_000, "completion_tokens": 10, "total_tokens": 10_010, "prompt_tokens_details": {"cached_tokens": 0}}
     quote, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
@@ -49,8 +49,11 @@ def test_usage_beyond_the_quote_settles_exactly_within_the_hold_and_stays_pendin
     assert Decimal(receipt["total_cost"]) <= Decimal(quote["max_cost_usd"])
     # Above the hold, the reply is never charged more than was reserved.
     usage = {"prompt_tokens": 500_000, "completion_tokens": 10, "total_tokens": 500_010, "prompt_tokens_details": {"cached_tokens": 0}}
-    _, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
-    assert receipt["billing_status"] == "pending_reconciliation" and receipt["total_cost"] is None
+    quote, _, _, receipt = run(settings, monkeypatch, MODEL, reply(usage), count=0, max_searches=0)
+    observed = (500_000 * Decimal("0.113") + 10 * Decimal("0.382")) / 1_000_000
+    # It settles at once at the ceiling; the provider's real cost is kept, and Resolty absorbs the difference.
+    assert receipt["billing_status"] == "actual" and receipt["cost_source"] == "ceiling" and receipt["ceiling_exceeded"]
+    assert Decimal(receipt["total_cost"]) == Decimal(quote["max_cost_usd"]) < Decimal(receipt["observed_cost"]) == observed
 
 
 def test_qwen_catalog_entry_advertises_only_verified_capabilities(settings):
