@@ -8,7 +8,7 @@ The Router owns the provider model, route, capabilities, USD pricing, authorized
 | --- | --- |
 | `GET /health` | Public liveness response `{"status":"ok"}`. |
 | `GET /v1/attachments/limits` | Authenticated Router chat JSON ceiling and the inline file allowance. |
-| `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `manual_chat`, `processor_authorization_required`, and `admission_seal`. Verify these fields during cutover. |
+| `GET /v1/contract` | Authenticated capability check. Returns `version: "resolty-router-v1"`, `manual_chat`, `processor_authorization_required`, `admission_seal` and `ledger_origin`: the canonical origin of `SUPABASE_URL`, or `null` without a ledger. The App refuses chat when `ledger_origin` is a different Supabase project. Verify these fields during cutover. |
 | `GET /v1/models` | Authenticated `{object:"list",data:[...],unavailable:[...]}`. Use exact `data[].id`, `tier`, `architecture.input_modalities`, `capabilities`, `top_provider.max_completion_tokens`, `pricing`, and `availability`. `unavailable` names paid image routes pending a compatible direct integration. |
 | `GET /internal/availability?refresh=true` | Backend-only operational diagnostics with bounded metadata probes, timestamps, and credential presence. `metadata_accessible` confirms a metadata request only. Free-route `free_price_status` is `unverified`, `verified_zero`, or `unavailable`. |
 | `POST /v1/chat/quote` | Authenticated, no billable inference. Takes the final paid chat body, `Idempotency-Key` and `X-Resolty-Processor`. Returns the signed ceiling and optional diagnostics. |

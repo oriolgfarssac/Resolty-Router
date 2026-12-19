@@ -1,9 +1,12 @@
+import base64
+import binascii
 import json
 import os
 import re
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from auto import profiles as auto_profiles
 
@@ -208,6 +211,61 @@ def load_models(path):
     return models
 
 
+LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+CLOUD_HOST = re.compile(r"^([a-z0-9]{20})\.supabase\.co$")
+
+
+def legacy_claims(key):
+    """The payload of a legacy Supabase JWT key, unverified: Supabase verifies every request."""
+    parts = key.split(".")
+    if len(parts) != 3 or not key.startswith("eyJ"):
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, binascii.Error):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def supabase_problem(url, key):
+    """Why the ledger project settings are unsafe, or None. Works for Supabase Cloud and self-hosted Supabase."""
+    if not url:
+        return None
+    link = urlsplit(url)
+    if link.scheme not in {"https", "http"} or not link.hostname or link.path or link.query or link.fragment or link.username:
+        return "SUPABASE_URL must be an origin such as https://api.example.com"
+    loopback = link.hostname in LOOPBACK_HOSTS
+    if link.scheme == "http" and not loopback:
+        return "SUPABASE_URL must use HTTPS unless it is a loopback address"
+    cloud = CLOUD_HOST.match(link.hostname)
+    ref = cloud.group(1) if cloud else None
+    if key.startswith("sb_publishable_"):
+        return "SUPABASE_SERVICE_ROLE_KEY is a publishable key, not a secret key"
+    if key.startswith("sb_secret_"):
+        return None
+    claims = legacy_claims(key)
+    if claims is None:
+        return "SUPABASE_SERVICE_ROLE_KEY is not a Supabase API key"
+    if claims.get("role") != "service_role":
+        return "SUPABASE_SERVICE_ROLE_KEY must be the service_role key"
+    if isinstance(claims.get("ref"), str) and claims["ref"] != ref:
+        return ("SUPABASE_SERVICE_ROLE_KEY belongs to a different Supabase Cloud project" if ref
+                else "SUPABASE_SERVICE_ROLE_KEY is a Supabase Cloud key, but SUPABASE_URL is not Supabase Cloud")
+    if claims.get("iss") == "supabase-demo" and (ref or not loopback):
+        return "SUPABASE_SERVICE_ROLE_KEY is the public self-hosted demo key"
+    return None
+
+
+def canonical_origin(url):
+    """The URL's origin as browsers and the App write it: lower-case host, no default port."""
+    link = urlsplit(url)
+    port = link.port
+    default = {"https": 443, "http": 80}.get(link.scheme)
+    host = link.hostname or ""
+    host = f"[{host}]" if ":" in host else host
+    return f"{link.scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
 def env_json(name, default):
     return json.loads(os.getenv(name, default))
 
@@ -228,6 +286,11 @@ class Settings:
         self.supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
         if bool(self.supabase_url) != bool(self.supabase_key):
             raise ValueError("Set both Supabase ledger variables")
+        problem = supabase_problem(self.supabase_url, self.supabase_key)
+        if problem:
+            raise ValueError(problem)
+        if self.supabase_url:
+            self.supabase_url = canonical_origin(self.supabase_url)
         if self.production and (len(self.token) < 32 or not self.supabase_url.startswith("https://")):
             raise ValueError("Production requires a strong gateway token and a durable HTTPS ledger")
         if self.production and len(self.signing_key) < 32:

@@ -874,7 +874,9 @@ def create_app(settings=None, *, transport=None, ledger=None):
         settings = request.app.state.gateway.settings
         return JSONResponse({"version": ADMISSION_CONTRACT, "manual_chat": True, "auto_route": True,
                              "processor_authorization_required": settings.require_processor,
-                             "admission_seal": True}, headers=HEADERS)
+                             "admission_seal": True,
+                             # The App refuses a Router whose wallet ledger is another Supabase project.
+                             "ledger_origin": settings.supabase_url or None}, headers=HEADERS)
 
     @app.get("/v1/attachments/limits", dependencies=[Depends(authorized)])
     async def attachment_limits(request: Request):
