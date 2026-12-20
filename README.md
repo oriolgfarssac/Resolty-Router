@@ -15,12 +15,17 @@ Use Python 3.11 or later. Python 3.13 was used for the automated checks. In Powe
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-$env:GATEWAY_API_TOKEN = "local-test-gateway-token"
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8001 --no-access-log
 ```
 
-Install `requirements.txt` in the runtime environment. Set variables through the shell or deployment secret manager. [`.env.example`](.env.example) lists the variables. The application reads the process environment. Without Supabase configuration, development uses a single-process memory ledger that disappears on restart. Tests use HTTPX's mock transport and need no provider credentials.
+Port 8001 keeps 8000 free for a self-hosted Supabase gateway.
+
+In development (`GATEWAY_ENV` unset or `development`), the Router reads `.env.development.local` and then `.env` from its own directory. The process environment wins over both, and `.env.development.local` wins over `.env`; an empty value there blanks one from `.env`. The files are never read in production, on Vercel, or with `GATEWAY_ENV_FILES=false`, and a file can't set `GATEWAY_ENV=production`. Both files are git-ignored. [`.env.example`](.env.example) lists the variables. Deployments set them in the secret manager.
+
+Endpoints that can reach a paid provider or open a wallet hold (`/v1/chat/quote`, `/v1/chat/completions`, `/v1/memory/extract`, `/v1/context/summarize`, `/v1/route`) answer `403 paid_inference_disabled` in development unless `GATEWAY_ALLOW_PAID_INFERENCE=true`. Production requires it to be `true`. The catalog, contract and attachment limits never call inference; with `GATEWAY_CATALOG_PROBE_SECONDS=0` the catalog doesn't contact providers at all. `/v1/contract` reports `paid_inference` and `ledger_origin`.
+
+Without Supabase configuration, development uses a single-process memory ledger that disappears on restart. Tests use HTTPX's mock transport and need no provider credentials; `tests/conftest.py` stops them reading local env files.
 
 The [Phase 1 release runbook](docs/phase-1-security.md) covers the migration, processor authorization, operations credentials, and staging checks. The [App integration contract](docs/app-integration.md) describes model authorization and the wallet reconciliation evidence.
 

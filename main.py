@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, StreamingResponse
 
-from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings
+from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings, load_env_files
 import attachments
 import generated_files
 import generated_images
@@ -845,6 +845,13 @@ def create_app(settings=None, *, transport=None, ledger=None):
     async def authorized(request: Request):
         check_token(request, request.app.state.gateway.settings.token)
 
+    async def paid_authorized(request: Request):
+        """For endpoints that can reach a paid provider or open a wallet hold."""
+        check_token(request, request.app.state.gateway.settings.token)
+        if not request.app.state.gateway.settings.allow_paid_inference:
+            raise GatewayError(403, "paid_inference_disabled",
+                               "Paid inference is disabled on this Router. Set GATEWAY_ALLOW_PAID_INFERENCE=true to allow it.")
+
     async def ops_authorized(request: Request):
         settings = request.app.state.gateway.settings
         legacy_token = "" if settings.require_processor else settings.token
@@ -876,7 +883,8 @@ def create_app(settings=None, *, transport=None, ledger=None):
                              "processor_authorization_required": settings.require_processor,
                              "admission_seal": True,
                              # The App refuses a Router whose wallet ledger is another Supabase project.
-                             "ledger_origin": settings.supabase_url or None}, headers=HEADERS)
+                             "ledger_origin": settings.supabase_url or None,
+                             "paid_inference": settings.allow_paid_inference}, headers=HEADERS)
 
     @app.get("/v1/attachments/limits", dependencies=[Depends(authorized)])
     async def attachment_limits(request: Request):
@@ -962,7 +970,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
         return JSONResponse({"data": await gateway.status.model_diagnostics(utcnow(), refresh),
                              "vercel_ai_gateway": "integration_not_implemented"}, headers=HEADERS)
 
-    @app.post("/v1/memory/extract", dependencies=[Depends(authorized)])
+    @app.post("/v1/memory/extract", dependencies=[Depends(paid_authorized)])
     async def memory_extract(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
@@ -978,7 +986,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
               cost_usd=result["usage"]["cost_usd"])
         return JSONResponse(result, headers=HEADERS)
 
-    @app.post("/v1/context/summarize", dependencies=[Depends(authorized)])
+    @app.post("/v1/context/summarize", dependencies=[Depends(paid_authorized)])
     async def context_summarize(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
@@ -993,7 +1001,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
               cost_usd=result["usage"]["cost_usd"])
         return JSONResponse(result, headers=HEADERS)
 
-    @app.post("/v1/route", dependencies=[Depends(authorized)])
+    @app.post("/v1/route", dependencies=[Depends(paid_authorized)])
     async def route(request: Request):
         from auto import route as auto_route  # Loaded on first use: manual chat never pays for it.
 
@@ -1007,7 +1015,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
               model=(decision["candidates"] or [{}])[0].get("model"), replayed=decision.get("replayed", False))
         return JSONResponse(decision, headers=HEADERS)
 
-    @app.post("/v1/chat/quote", dependencies=[Depends(authorized)])
+    @app.post("/v1/chat/quote", dependencies=[Depends(paid_authorized)])
     async def quote(request: Request):
         gateway = request.app.state.gateway
         settings = gateway.settings
@@ -1055,7 +1063,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
               estimated_cost_usd=data.get("estimated_cost_usd"), fits=data.get("budget_preflight", {}).get("fits"))
         return JSONResponse(data, headers=HEADERS)
 
-    @app.post("/v1/chat/completions", dependencies=[Depends(authorized)])
+    @app.post("/v1/chat/completions", dependencies=[Depends(paid_authorized)])
     async def chat(request: Request):
         gateway = request.app.state.gateway
         inputs = validate(await body_from(request, gateway.settings.max_body_bytes))
@@ -1092,4 +1100,6 @@ def create_app(settings=None, *, transport=None, ledger=None):
     return app
 
 
+# Local development reads .env.development.local and .env (see config.load_env_files).
+load_env_files()
 app = create_app()

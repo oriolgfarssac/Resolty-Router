@@ -212,6 +212,51 @@ def load_models(path):
 
 
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+ENV_FILES = (".env.development.local", ".env")
+
+
+def parse_env_file(text):
+    """KEY=VALUE lines as in dotenv files: comments, blank lines, `export` and surrounding quotes are allowed."""
+    values = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        name, sep, value = line.partition("=")
+        name, value = name.strip(), value.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[name] = value
+    return values
+
+
+def load_env_files(directory=None, environ=None):
+    """
+    Local development only: read .env.development.local, then .env, from the Router directory. The process
+    environment wins over both, and .env.development.local wins over .env (an empty value there blanks a
+    value from .env). Nothing is read in production, on Vercel, or with GATEWAY_ENV_FILES=false.
+    Returns the names of the files read.
+    """
+    environ = os.environ if environ is None else environ
+    if (environ.get("GATEWAY_ENV_FILES", "true") == "false" or environ.get("VERCEL")
+            or environ.get("GATEWAY_ENV", "development") != "development"):
+        return []
+    directory = Path(directory or Path(__file__).resolve().parent)
+    merged, read = {}, []
+    for name in reversed(ENV_FILES):
+        path = directory / name
+        if path.is_file():
+            merged.update(parse_env_file(path.read_text(encoding="utf-8-sig")))
+            read.append(name)
+    if merged.get("GATEWAY_ENV", "development") != "development":
+        raise ValueError("Environment files are for local development only; set GATEWAY_ENV=development in them")
+    for name, value in merged.items():
+        environ.setdefault(name, value)
+    return list(reversed(read))
 CLOUD_HOST = re.compile(r"^([a-z0-9]{20})\.supabase\.co$")
 
 
@@ -322,6 +367,13 @@ class Settings:
         self.max_body_bytes = int(os.getenv("GATEWAY_MAX_BODY_BYTES", "2097152"))
         # Seconds /v1/models may spend confirming account access per model. 0 disables the check.
         self.catalog_probe_seconds = float(os.getenv("GATEWAY_CATALOG_PROBE_SECONDS", "1.5"))
+        # Requests that can reach a paid provider. Always on in production; off in development unless enabled.
+        paid = os.getenv("GATEWAY_ALLOW_PAID_INFERENCE", "true" if self.production else "false")
+        if paid not in {"true", "false"}:
+            raise ValueError("Set GATEWAY_ALLOW_PAID_INFERENCE to true or false")
+        if self.production and paid != "true":
+            raise ValueError("Production requires GATEWAY_ALLOW_PAID_INFERENCE=true")
+        self.allow_paid_inference = paid == "true"
         # Auto routing: the LLM classifier's spending guard and deadline, and whether founders may test provisional profiles.
         self.auto_classifier_daily_usd = money(os.getenv("AUTO_CLASSIFIER_DAILY_USD", "1.00"))
         self.auto_classifier_rpm = int(os.getenv("AUTO_CLASSIFIER_RPM", "120"))
