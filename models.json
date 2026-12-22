@@ -3546,7 +3546,7 @@
     "native": "qwen3.5-9b",
     "name": "Qwen 3.5 9B",
     "context": 4096,
-    "max_output": 2048,
+    "max_output": 1024,
     "capabilities": [
       "text"
     ],

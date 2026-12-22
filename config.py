@@ -3,7 +3,7 @@ import binascii
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -379,6 +379,9 @@ class LocalSettings:
     timeout: float = 150.0
     # How long a health result is trusted.
     health_seconds: int = 15
+    # Tokens kept for each reply out of a slot's context window; the conversation gets the rest. With 4,096 tokens
+    # per slot, 1,024 leaves about 3,000 for the system text, history and message.
+    max_output: int = 1024
 
     @property
     def lease_seconds(self):
@@ -408,7 +411,15 @@ def load_local_settings():
         daily_requests=daily_requests or None, daily_tokens=daily_tokens or None,
         timeout=float(env_int("LOCAL_LLM_TIMEOUT_SECONDS", 150, 10, 600)),
         health_seconds=env_int("LOCAL_LLM_HEALTH_SECONDS", 15, 5, 300),
+        max_output=env_int("LOCAL_LLM_MAX_OUTPUT_TOKENS", 1024, 256, 3584),
     )
+
+
+def with_local_output(models, max_output):
+    """Resolty's own models reply with at most LOCAL_LLM_MAX_OUTPUT_TOKENS, always leaving 512 tokens of the context
+    for input. The catalog publishes this limit, so the App sizes its context with the same split, and Auto checks fit."""
+    return {model_id: replace(model, max_output=max(256, min(max_output, model.context - 512))) if model.local else model
+            for model_id, model in models.items()}
 
 
 class Settings:
@@ -457,7 +468,7 @@ class Settings:
         self.xai_team = os.getenv("XAI_TEAM_ID", "")
         self.deepseek_holidays = set(env_json("DEEPSEEK_UTC_HOLIDAYS", "[]"))
         self.deepseek_calendar_through = os.getenv("DEEPSEEK_CALENDAR_THROUGH")
-        self.models = load_models(os.getenv("GATEWAY_MODELS_FILE", ROOT / "models.json"))
+        self.models = with_local_output(load_models(os.getenv("GATEWAY_MODELS_FILE", ROOT / "models.json")), self.local.max_output)
         # Display names for models that are no longer served, so saved conversations keep their labels.
         self.retired_names = {**json.loads((ROOT / "retired_models.json").read_text(encoding="utf-8")),
                               **{model.id: model.name for model in self.models.values()}}

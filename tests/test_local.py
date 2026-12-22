@@ -84,7 +84,7 @@ def registry(tmp_path, **changes):
 def test_shipped_registry_serves_the_local_model_free_and_text_only():
     model = load_models("models.json")[LOCAL]
     assert model.tier == "free" and model.local and model.routing_allowed
-    assert model.capabilities == ["text"] and model.context == 4096 and model.max_output == 2048
+    assert model.capabilities == ["text"] and model.context == 4096 and model.max_output == 1024
     assert not any(model.pricing["base"].values())
     assert model.auto["status"] == "founder_provisional"
 
@@ -139,6 +139,7 @@ def test_catalog_lists_the_free_model_only_when_configured_and_healthy(local_set
         row = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == LOCAL)
         assert row["tier"] == "free" and row["provider"] == "resolty" and row["provider_name"] == "Resolty Local"
         assert row["availability"] == "operational" and row["context_length"] == 4096
+        assert row["top_provider"]["max_completion_tokens"] == local_settings.models[LOCAL].max_output == 1024
         assert row["pricing"]["prompt"] == "0" and row["pricing"]["completion"] == "0"
         assert row["architecture"]["input_modalities"] == ["text"]
         assert not any(row["capabilities"][key] for key in ("web_search", "document_generation", "image_generation", "multimodal_input"))
@@ -454,3 +455,20 @@ def test_route_leaves_out_the_free_model_when_its_health_check_fails(local_setti
     with app(local_settings, lambda request: httpx.Response(503, json={"error": {"message": "Loading model"}})) as api:
         decision = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings)).json()
         assert decision["status"] == "routed" and LOCAL not in {c["model"] for c in decision["candidates"]}
+
+
+@pytest.mark.parametrize("value, expected", [(None, 1024), ("2048", 2048), ("512", 512), ("3584", 3584)])
+def test_reply_reservation_is_configurable_and_always_leaves_room_for_input(monkeypatch, value, expected):
+    from config import Settings
+    if value is None:
+        monkeypatch.delenv("LOCAL_LLM_MAX_OUTPUT_TOKENS", raising=False)
+    else:
+        monkeypatch.setenv("LOCAL_LLM_MAX_OUTPUT_TOKENS", value)
+    settings = Settings()
+    assert settings.models[LOCAL].max_output == expected
+    # Paid models keep their own limits.
+    assert settings.models["openai/gpt-6.2-sol"].max_output > 4096
+    for bad in ("100", "4000", "lots"):
+        monkeypatch.setenv("LOCAL_LLM_MAX_OUTPUT_TOKENS", bad)
+        with pytest.raises(ValueError):
+            Settings()

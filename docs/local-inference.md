@@ -29,6 +29,7 @@ App (Vercel) ── X-Resolty-Subject, budget 0 ──▶ Router (Vercel) ──
 | `LOCAL_LLM_QUEUE_SECONDS` | no (20) | How long a request waits for a slot |
 | `LOCAL_LLM_DAILY_REQUESTS_PER_USER` | no (none) | Optional daily request quota per member; 0 or unset means none |
 | `LOCAL_LLM_DAILY_TOKENS_PER_USER` | no (none) | Optional daily token quota per member; 0 or unset means none |
+| `LOCAL_LLM_MAX_OUTPUT_TOKENS` | no (1024) | Tokens kept for each reply out of the 4,096-token slot (256 to 3584; at least 512 always stay for input). The catalog publishes it, so the App and Auto size the conversation to the rest. |
 | `LOCAL_LLM_TIMEOUT_SECONDS` | no (150) | Deadline for one reply |
 | `LOCAL_LLM_HEALTH_SECONDS` | no (15) | How long a health result is trusted |
 
