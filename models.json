@@ -3000,7 +3000,7 @@
       "search"
     ],
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "pricing": {
       "base": {
         "input": "0.283",
@@ -3041,7 +3041,7 @@
       "reasoning"
     ],
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "pricing": {
       "base": {
         "input": "1.65",
@@ -3148,7 +3148,7 @@
       "search"
     ],
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "pricing": {
       "base": {
         "input": "0.113",
@@ -3166,7 +3166,7 @@
   },
   {
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
@@ -3242,7 +3242,7 @@
   },
   {
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
@@ -3317,7 +3317,7 @@
   },
   {
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
@@ -3393,7 +3393,7 @@
   },
   {
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",
@@ -3469,7 +3469,7 @@
   },
   {
     "tier": "paid",
-    "enabled": true,
+    "enabled": false,
     "updated": "2026-12-16",
     "version": "2026-12-16",
     "provider": "alibaba",

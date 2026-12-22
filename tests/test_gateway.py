@@ -43,8 +43,8 @@ def settings(monkeypatch):
     active.cloudflare_account = "a" * 32
     active.dashscope_workspace = "llm-example"
     active.catalog_probe_seconds = 0
-    # The xAI and Qwen integrations stay tested even though they are disabled in the shipped registry.
-    active.enabled_models = {"x-ai/grok-4.7", "qwen/qwen3.8-flash"}
+    # The xAI and Alibaba integrations stay tested even though they are disabled in the shipped registry.
+    active.enabled_models = {"x-ai/grok-4.7"} | {model.id for model in active.models.values() if model.provider == "alibaba"}
     active.models[TEST_MODEL] = Model(
         id=TEST_MODEL, provider="alibaba", native="test-chat", name="Test chat", context=128000, max_output=16384,
         capabilities=["text", "image"], tier="paid", enabled=True,
