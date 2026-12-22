@@ -118,12 +118,17 @@ class ProviderStatus:
         return cached is None or cached[0] <= time.monotonic()
 
     async def probe_local(self, model):
-        """Resolty's own server: its health endpoint through the tunnel. No prompt is sent and nothing is billed."""
+        """Resolty's own server: its model list through the tunnel, with the Access token and the server key, so a
+        pass proves the whole path, the key and the loaded model. No prompt is sent and nothing is billed."""
         local = self.settings.local
+        key = self.settings.key_for(model)
         try:
             async with self.probes:
-                response = await self.client.get(local.url + "/health", headers=local.access_headers, timeout=3)
-            healthy = response.is_success and mapping(read_json(response.content)).get("status") == "ok"
+                response = await self.client.get(local.url + "/v1/models", timeout=3,
+                                                 headers={"Authorization": f"Bearer {key}", **local.access_headers})
+            listed = {mapping(item).get("id") for item in mapping(read_json(response.content)).get("data") or []
+                      if isinstance(item, dict)} if response.is_success else set()
+            healthy = model.native in listed
             self.observe_model(model, "operational" if healthy else "provider_temporarily_unavailable", "health",
                                authenticated=None if healthy else (False if response.status_code in {401, 403} else None))
         except (httpx.HTTPError, ValueError):

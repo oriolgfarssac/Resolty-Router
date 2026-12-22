@@ -342,8 +342,13 @@ def env_int(name, default, low, high):
 
 
 def local_origin(url):
-    """LOCAL_LLM_URL as an origin: HTTPS, or plain HTTP only on a loopback address (local development)."""
+    """LOCAL_LLM_URL as an origin: HTTPS, or plain HTTP only on a loopback address (local development).
+
+    The OpenAI-style base URL (https://inference.example.com/v1) is accepted too; its /v1 is dropped here and the
+    provider adds the endpoint paths itself."""
     url = (url or "").strip().rstrip("/")
+    if url.lower().endswith("/v1"):
+        url = url[:-3]
     if not url:
         return ""
     link = urlsplit(url)

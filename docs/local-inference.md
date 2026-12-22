@@ -1,0 +1,56 @@
+# Resolty's own free model
+
+`qwen/qwen3.5-9b:free` is Qwen 3.5 9B (Q6_K) served by llama.cpp on Resolty's GPU server. The Router reaches
+it through a Cloudflare Tunnel protected by Cloudflare Access (Service Auth). Members pay nothing. The Router
+still records every request and settles it at exactly zero.
+
+## Request path
+
+```
+App (Vercel) ── X-Resolty-Subject, budget 0 ──▶ Router (Vercel) ── CF-Access-Client-Id/Secret + Bearer key ──▶
+  https://inference.resolty.com (Cloudflare Access) ──tunnel──▶ llama.cpp on the server
+```
+
+- The App never calls the server and never holds its credentials.
+- Router → server calls: `GET /v1/models` (health; checks the model is loaded) and `POST /v1/chat/completions`.
+- A request without the Access token is refused by Cloudflare with 403, before reaching the server.
+
+## Environment variables (Router Vercel project only)
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `LOCAL_LLM_URL` | yes | `https://inference.resolty.com/v1` (the trailing `/v1` is optional) |
+| `LOCAL_LLM_API_KEY` | yes | llama.cpp's `--api-key`, sent as `Authorization: Bearer …` |
+| `LOCAL_LLM_ACCESS_CLIENT_ID` | yes in production | Cloudflare Access service token id (`CF-Access-Client-Id`) |
+| `LOCAL_LLM_ACCESS_CLIENT_SECRET` | yes in production | Cloudflare Access service token secret (`CF-Access-Client-Secret`) |
+| `LOCAL_LLM_MAX_CONCURRENT` | no (10) | Requests running on the server at once, across every Router instance. Match llama.cpp's `--parallel`. |
+| `LOCAL_LLM_MAX_PER_USER` | no (1) | Requests one member may run at once |
+| `LOCAL_LLM_QUEUE` | no (20) | Requests that may wait for a slot; beyond it the reply is "busy" (503 `local_capacity_full`) |
+| `LOCAL_LLM_QUEUE_SECONDS` | no (20) | How long a request waits for a slot |
+| `LOCAL_LLM_DAILY_REQUESTS_PER_USER` | no (none) | Optional daily request quota per member; 0 or unset means none |
+| `LOCAL_LLM_DAILY_TOKENS_PER_USER` | no (none) | Optional daily token quota per member; 0 or unset means none |
+| `LOCAL_LLM_TIMEOUT_SECONDS` | no (150) | Deadline for one reply |
+| `LOCAL_LLM_HEALTH_SECONDS` | no (15) | How long a health result is trusted |
+
+- Without `LOCAL_LLM_URL` the model is listed as not configured and cannot be chosen.
+- In production the Router refuses to start with a URL but no Access token.
+- The id and secret must be set together, or not at all.
+
+## Database
+
+Apply `sql/local_capacity.sql` once to the ledger database (the self-hosted Supabase). It creates the slot leases
+and daily usage tables and `public.resolty_gateway_local(...)`, which only `service_role` can call.
+
+## llama.cpp
+
+- Serve the model under the id `qwen3.5-9b`.
+- Set `--parallel` equal to `LOCAL_LLM_MAX_CONCURRENT`.
+- Set `--ctx-size` to 4096 × `--parallel`: llama.cpp divides the context across its slots, and each request
+  needs the full 4096.
+- Thinking is turned off per request (`chat_template_kwargs.enable_thinking=false`).
+
+## Logs
+
+- The Router logs timings and token counts: queue, time to first token, tokens per second.
+- It never logs prompts or replies.
+- `/internal/providers` reports slots in use and requests waiting.

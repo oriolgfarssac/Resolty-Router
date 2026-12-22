@@ -51,10 +51,10 @@ def healthy_server(calls, chat=None):
         assert request.url.host == "llm.example.test", "Only Resolty's own server may be called"
         assert request.headers["CF-Access-Client-Id"] == "access-id"
         assert request.headers["CF-Access-Client-Secret"] == "access-secret"
-        if request.url.path == "/health":
-            return httpx.Response(200, json={"status": "ok"})
-        assert request.url.path == "/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer resolty-server-key"
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"object": "list", "data": [{"id": "qwen3.5-9b", "object": "model"}]})
+        assert request.url.path == "/v1/chat/completions"
         return chat(request) if chat else httpx.Response(200, content=stream_chunks())
     return handler
 
@@ -106,7 +106,9 @@ def test_local_url_must_be_https_and_production_needs_an_access_token(monkeypatc
     from config import Settings, local_origin
     assert local_origin("https://LLM.example.com/") == "https://llm.example.com"
     assert local_origin("http://127.0.0.1:8080") == "http://127.0.0.1:8080"
-    for bad in ("http://llm.example.com", "https://llm.example.com/v1", "https://user:pass@llm.example.com"):
+    assert local_origin("https://inference.example.com/v1") == "https://inference.example.com"
+    assert local_origin("https://inference.example.com/v1/") == "https://inference.example.com"
+    for bad in ("http://llm.example.com", "https://llm.example.com/v1/chat", "https://user:pass@llm.example.com"):
         with pytest.raises(ValueError):
             local_origin(bad)
     monkeypatch.setenv("GATEWAY_ENV", "production")
@@ -140,10 +142,17 @@ def test_catalog_lists_the_free_model_only_when_configured_and_healthy(local_set
         assert row["pricing"]["prompt"] == "0" and row["pricing"]["completion"] == "0"
         assert row["architecture"]["input_modalities"] == ["text"]
         assert not any(row["capabilities"][key] for key in ("web_search", "document_generation", "image_generation", "multimodal_input"))
-        assert [call.url.path for call in calls] == ["/health"]
+        assert [call.url.path for call in calls] == ["/v1/models"]
 
     down = lambda request: httpx.Response(530 if request.url.host == "llm.example.test" else 404, text="unavailable")
     with app(local_settings, down) as api:
+        row = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == LOCAL)
+        assert row["availability"] == "provider_temporarily_unavailable"
+
+    # Reachable, but the model is not loaded (or another one is): still unavailable.
+    other = lambda request: (httpx.Response(200, json={"data": [{"id": "other-model"}]}) if request.url.host == "llm.example.test"
+                             else httpx.Response(404))
+    with app(local_settings, other) as api:
         row = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == LOCAL)
         assert row["availability"] == "provider_temporarily_unavailable"
 
@@ -170,6 +179,7 @@ def test_free_stream_needs_no_budget_and_settles_at_exactly_zero(local_settings)
         response = api.post("/v1/chat/completions", headers=HEADERS, json=BODY)
         assert response.status_code == 200, response.text
         frames = data_frames(response)
+        assert {f["model"] for f in frames} == {LOCAL}, "chunks carry the public id the App checks"
         assert "".join(f["choices"][0]["delta"].get("content", "") for f in frames if f.get("choices")) == "Hello there"
         usage = frames[-1]["usage"]
         assert usage["billing_status"] == "actual" and usage["cost"] == "0" and usage["cost_source"] == "free"
@@ -424,7 +434,7 @@ def test_route_skips_the_paid_classifier_when_only_free_models_are_affordable(lo
         decision = response.json()
         assert decision["classifier"]["used"] == "fallback" and decision["classifier"]["fallback"] == "free_only"
         assert decision["candidates"][0]["model"] == LOCAL
-        assert all(call.url.host == "llm.example.test" and call.url.path == "/health" for call in calls)
+        assert all(call.url.host == "llm.example.test" and call.url.path == "/v1/models" for call in calls)
 
 
 def test_route_steers_paying_members_away_from_a_saturated_server_but_lets_free_members_queue(local_settings):
