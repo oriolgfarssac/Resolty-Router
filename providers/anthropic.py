@@ -67,8 +67,23 @@ def request_for(model, body, output, settings, searches=0, files=False, paused=N
         payload["messages"].append({"role": "assistant", "content": paused["content"]})
         if paused.get("container") and "container" in payload:
             payload["container"] = {"id": paused["container"], **payload["container"]}
+    effort = None if paused else effort_for(model, body)
+    if effort:
+        # Per-message effort: an empty system message after the newest user message sets this reply's thinking.
+        # The top-level effort stays at the model's default and the cache marks stay where they were, so the
+        # cached prefix still matches whatever level the previous reply used.
+        payload["messages"].append({"role": "system", "content": [], "output_config": {"effort": effort}})
+        headers["anthropic-beta"] = EFFORT_BETA
     # Anthropic accepts either sampling control, with availability depending on the model.
     return "https://api.anthropic.com/v1/messages", headers, payload
+
+
+EFFORT_BETA = "mid-conversation-output-config-2026-07-01"
+
+
+def effort_for(model, body):
+    control = model.effort_control or {}
+    return model.native_effort(body.get("effort")) if control.get("via") == "anthropic_message" else None
 
 
 async def count_input(client, url, headers, payload):
@@ -76,7 +91,7 @@ async def count_input(client, url, headers, payload):
     # signed input bound still covers the billed prompt.
     try:
         response = await client.post(url + "/count_tokens", headers=headers,
-                                     json={key: uncached(payload[key]) for key in COUNT_FIELDS if key in payload}, timeout=10)
+                                     json=counted(payload), timeout=10)
         if not response.is_success:
             error = await upstream_error(response)
             if error.code in {"provider_authentication_failed", "provider_model_access_denied",
@@ -111,6 +126,14 @@ def cache_prefix(payload):
         if blocks and blocks[-1].get("type") in {"text", "image", "document"}:
             blocks[-1]["cache_control"] = CACHE
             messages[-2] = {**message, "content": blocks}
+
+
+def counted(payload):
+    """The token-count request: no cache marks and no per-message effort, neither of which holds tokens to count."""
+    data = {key: uncached(payload[key]) for key in COUNT_FIELDS if key in payload}
+    if "messages" in data:
+        data["messages"] = [message for message in data["messages"] if message.get("role") != "system"]
+    return data
 
 
 def uncached(value):

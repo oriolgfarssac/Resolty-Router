@@ -16,7 +16,7 @@ from auto import decision
 from auto.decision import at_least  # noqa: F401  (re-exported for callers)
 from auto.features import extract, vectorize
 from auto.linear import Model
-from auto.taxonomy import CATEGORY, DIFFICULTIES, OUTPUTS, SEARCH, TASKS, reasoning_for
+from auto.taxonomy import CATEGORY, DIFFICULTIES, OUTPUTS, SEARCH, TASKS, effort_for, reasoning_for
 from pricing import Usage, price_usage
 from providers import anthropic, openai_responses
 
@@ -49,10 +49,14 @@ class Requirements:
     def reasoning(self):
         return reasoning_for(self.task, self.difficulty)
 
+    @property
+    def effort(self):
+        return effort_for(self.task, self.difficulty)
+
     def public(self):
         data = asdict(self)
         data.pop("model_request", None)
-        data.update(category=self.category, reasoning=self.reasoning)
+        data.update(category=self.category, reasoning=self.reasoning, effort=self.effort)
         return data
 
 

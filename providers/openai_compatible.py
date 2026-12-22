@@ -19,6 +19,8 @@ def request_for(model, body, output, settings, searches=0, files=False):
     payload = dict(body)
     # Compatible providers cache prefixes automatically; the flag is Resolty's, not theirs.
     payload.pop("prompt_cache", None)
+    # Resolty's thinking level is not a field these providers know; their effort comes from the registry.
+    payload.pop("effort", None)
     if model.provider == "deepseek":
         payload["messages"] = [deepseek_message(message) for message in body["messages"]]
     if model.provider == "alibaba":

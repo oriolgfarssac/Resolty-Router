@@ -105,6 +105,16 @@ class Model:
     description: str = ""
     # Auto mode quality profile and classifier role (auto/profiles.py); None keeps the model out of Auto.
     auto: dict | None = None
+    # Thinking set for each reply without losing the prompt cache: {"via": ..., "levels": {Resolty effort: native}}.
+    # "anthropic_message" adds a per-message effort (Claude models with per-message effort); "openai_update" adds a
+    # configuration_update item (GPT-6 and later). Only values the provider's model page lists belong in "levels".
+    # None keeps the provider's default for every reply.
+    effort_control: dict | None = None
+
+    def native_effort(self, effort):
+        """The provider's value for a Resolty effort level, or None when this model keeps its default."""
+        control = self.effort_control or {}
+        return (control.get("levels") or {}).get(effort) if effort else None
 
     @property
     def model_creator(self):
@@ -184,6 +194,12 @@ class Model:
         return self.provider not in {"openai", "deepseek", "anthropic", "google"}
 
 
+EFFORT_LEVELS = ("minimal", "low", "medium", "high")
+EFFORT_VIA = {"anthropic_message": "anthropic", "openai_update": "openai"}
+# The documented values each mechanism accepts (per model, the registry lists only what its page confirms).
+EFFORT_VALUES = {"anthropic_message": {"low", "medium", "high"}, "openai_update": {"none", "low", "medium", "high"}}
+
+
 def _validate_rates(rates):
     if not {"input", "output"} <= rates.keys() or rates.keys() - set(PRICE_FIELDS):
         raise ValueError("Invalid pricing fields")
@@ -200,6 +216,13 @@ def load_models(path):
                 or (model.max_input is not None and not 0 < model.max_input <= model.context)
                 or model.thinking_bound < 0 or model.reasoning_effort not in {None, "none", "low", "medium", "high"}):
             raise ValueError(f"Invalid limits or tier for {model.id}")
+        control = model.effort_control
+        if control is not None and not (
+                isinstance(control, dict) and set(control) == {"via", "levels"}
+                and EFFORT_VIA.get(control["via"]) == model.provider and isinstance(control["levels"], dict)
+                and set(control["levels"]) == set(EFFORT_LEVELS)
+                and all(value in EFFORT_VALUES[control["via"]] for value in control["levels"].values())):
+            raise ValueError(f"Invalid effort control for {model.id}")
         if not re.fullmatch(r"[@a-zA-Z0-9_./:-]+", model.native) or model.native.startswith("/") or ".." in model.native:
             raise ValueError(f"Invalid native model ID for {model.id}")
         # The ":free" suffix is what the App database admits at zero cost, so it must mean exactly a free local model.

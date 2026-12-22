@@ -13,7 +13,9 @@ DOCUMENT = re.compile(r"^data:([a-z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$")
 IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 ROLE = {"system", "developer", "assistant", "user"}
 FIELDS = {"model", "messages", "stream", "max_tokens", "max_completion_tokens", "temperature",
-          "top_p", "usage", "stream_options", "n", "image_generation", "prompt_cache"}
+          "top_p", "usage", "stream_options", "n", "image_generation", "prompt_cache", "reasoning_effort"}
+# Resolty's thinking scale (auto/taxonomy.py EFFORTS). Each model maps it to its provider's documented values.
+EFFORTS = {"minimal", "low", "medium", "high"}
 
 
 def invalid(message):
@@ -102,6 +104,12 @@ def validate(data):
         if data["prompt_cache"] is not True:
             raise invalid("prompt_cache must be true when sent.")
         body["prompt_cache"] = True
+    if "reasoning_effort" in data:
+        # How much the reply thinks (Auto sets it from the request's difficulty). A model without documented effort
+        # control keeps its default; the quote's output ceiling never depends on it.
+        if data["reasoning_effort"] not in EFFORTS:
+            raise invalid("reasoning_effort must be minimal, low, medium or high.")
+        body["effort"] = data["reasoning_effort"]
     for key, maximum in (("temperature", 2), ("top_p", 1)):
         if key in data:
             value = data[key]

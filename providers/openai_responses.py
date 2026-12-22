@@ -65,6 +65,11 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
     }
     if explicit_cache(model):
         payload["prompt_cache_options"] = {"mode": "explicit", "ttl": "30m"}
+    effort = None if images else effort_for(model, body)
+    if effort:
+        # A configuration_update before the newest user message sets this reply's thinking. The request-level effort
+        # stays at the model's default, so the cached prefix (and its hidden instructions) still match.
+        payload["input"].insert(len(payload["input"]) - 1, {"type": "configuration_update", "reasoning": {"effort": effort}})
     if images:
         # Image mode: only the image tool, limited to the quoted number of images. The model decides whether to use it.
         payload.update(tools=[generated_images.tool()], tool_choice="auto",
@@ -85,9 +90,16 @@ def request_for(model, body, output, settings, searches=0, files=False, images=0
     return URL, headers, payload
 
 
+def effort_for(model, body):
+    control = model.effort_control or {}
+    return model.native_effort(body.get("effort")) if control.get("via") == "openai_update" else None
+
+
 async def count_input(client, url, headers, payload):
     # Count the identical input used by Responses, including its message boundaries.
     counting_payload = {key: payload[key] for key in ("model", "input", "truncation")}
+    # A configuration_update holds no tokens to count.
+    counting_payload["input"] = [item for item in payload["input"] if item.get("type") != "configuration_update"]
     if "tools" in payload:
         counting_payload.update({key: payload[key] for key in ("tools", "tool_choice", "parallel_tool_calls") if key in payload})
     try:

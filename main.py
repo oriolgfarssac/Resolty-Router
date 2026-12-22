@@ -210,6 +210,8 @@ class Inference:
         if self.record.get("quote_expires_at", float("inf")) <= utcnow().timestamp():
             raise GatewayError(409, "quote_expired", "The authorization quote has expired.", safe_release=True)
         options, extra = tool_options(self.searches, self.files, self.images)
+        if self.body.get("effort") and self.model.id in self.gateway.effort_refused:
+            self.body = {key: value for key, value in self.body.items() if key != "effort"}
         body = self.body
         if self.model.provider == "deepseek" and not self.deepseek_files:
             # DeepSeek reads PDF, Office and Excel only through its Files API: upload them first, in parallel.
@@ -236,6 +238,22 @@ class Inference:
                 self.gateway.status.observe_model(self.model, "provider_temporarily_unavailable", "inference")
             raise
         self.gateway.status.note(self.model.provider, self.response)
+        if self.response.status_code == 400 and self.body.get("effort") and self.model.native_effort(self.body["effort"]):
+            # A provider that rejects the per-reply effort generated nothing and billed nothing: send the same request
+            # once more at its default thinking. If that succeeds, the effort was the cause, so this instance stops
+            # sending it to this model and the trace says to fix the registry.
+            await self.response.aclose()
+            plain = {key: value for key, value in self.body.items() if key != "effort"}
+            url, headers, payload = self.adapter.request_for(self.model, plain, self.output, self.gateway.settings,
+                                                             *options, **extra)
+            retry = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
+            self.response = await self.gateway.client.send(retry, stream=True)
+            self.gateway.status.note(self.model.provider, self.response)
+            if self.response.is_success:
+                self.gateway.effort_refused.add(self.model.id)
+                self.body = plain
+                trace("effort_refused", self.record["key"], generation_id=self.record["id"], provider=self.model.provider,
+                      model=self.model.id, effort=body.get("effort"))
         if not self.response.is_success:
             code = self.response.status_code
             error = await upstream_error(self.response)
@@ -709,6 +727,8 @@ class Gateway:
         self.settings = settings
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
+        # Models that refused a per-reply effort on this instance: later replies keep their provider's default.
+        self.effort_refused = set()
         # Slots on Resolty's own inference server, shared through the ledger database by every instance.
         self.capacity = capacity or (local_capacity.SupabaseCapacity(client, settings) if settings.supabase_url
                                      else local_capacity.MemoryCapacity())

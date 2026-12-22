@@ -53,7 +53,8 @@ def expected_cost(model, requirements, profile, policy, now, settings):
     output = dec(policy["output_tokens"][level]) * dec(policy["task_output_factor"][requirements.task])
     thinking = ZERO
     if "reasoning" in model.capabilities:
-        effort = policy["reasoning_effort_factor"][model.reasoning_effort or "medium"]
+        # The reply's own effort where the model takes one per reply, otherwise the model's registry default.
+        effort = policy["reasoning_effort_factor"][model.native_effort(requirements.effort) or model.reasoning_effort or "medium"]
         thinking = dec(policy["reasoning_tokens"][requirements.reasoning]) * dec(effort)
         if model.thinking_bound:
             thinking = min(thinking, dec(model.thinking_bound))

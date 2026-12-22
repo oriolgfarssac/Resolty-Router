@@ -16,6 +16,8 @@ SEARCH_CODES = {"n": "none", "o": "optional", "r": "required"}
 OUTPUTS = ("text", "file", "image")
 OUTPUT_CODES = {"t": "text", "f": "file", "i": "image"}
 REASONING = ("none", "low", "high")
+# How much a reply thinks, on Resolty's own scale; each model maps it to the values its provider documents.
+EFFORTS = ("minimal", "low", "medium", "high")
 ATTACHMENTS = ("image", "pdf", "office", "text_file")
 # The registry capability each attachment kind needs.
 ATTACHMENT_CAPABILITY = {"image": "image", "pdf": "pdf", "office": "office", "text_file": "text_file"}
@@ -25,6 +27,17 @@ TASK_LABEL = {"conversation": "Conversation", "writing": "Writing", "transform":
               "creative": "Creative writing", "coding": "Coding", "math_reasoning": "Maths and reasoning",
               "research": "Research", "document_analysis": "Document analysis", "data_analysis": "Data analysis"}
 DIFFICULTY_LABEL = {1: "simple", 2: "standard", 3: "demanding", 4: "expert"}
+
+
+TECHNICAL = {"coding", "math_reasoning", "data_analysis"}
+
+
+def effort_for(task, difficulty):
+    """Thinking for the reply: a simple request barely thinks, so its first word comes fast; an expert one thinks
+    in full. Demanding code, maths and data work think in full too, since their answers rest on getting it right."""
+    if difficulty >= 4 or (difficulty >= 3 and task in TECHNICAL):
+        return "high"
+    return {1: "minimal", 2: "low", 3: "medium"}[difficulty]
 
 
 def reasoning_for(task, difficulty):

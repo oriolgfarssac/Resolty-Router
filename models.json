@@ -91,6 +91,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -184,6 +193,15 @@
           "data_analysis": "reasoning, capped at 3"
         },
         "evaluation": null
+      }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
@@ -279,6 +297,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -373,6 +400,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "none",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -466,6 +502,15 @@
           "data_analysis": "reasoning, capped at 4"
         },
         "evaluation": null
+      }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
@@ -565,6 +610,15 @@
         "priority": 2,
         "timeout_ms": 2500
       }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "none",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -659,6 +713,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "none",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -752,6 +815,15 @@
           "data_analysis": "reasoning, capped at 4"
         },
         "evaluation": null
+      }
+    },
+    "effort_control": {
+      "via": "openai_update",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
@@ -1454,6 +1526,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -1531,6 +1612,15 @@
           "data_analysis": "reasoning, capped at 4"
         },
         "evaluation": null
+      }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
@@ -1688,6 +1778,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -1765,6 +1864,15 @@
           "data_analysis": "reasoning, capped at 3"
         },
         "evaluation": null
+      }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
@@ -2078,6 +2186,15 @@
         },
         "evaluation": null
       }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      }
     }
   },
   {
@@ -2325,6 +2442,15 @@
       "classifier": {
         "priority": 1,
         "timeout_ms": 1500
+      }
+    },
+    "effort_control": {
+      "via": "anthropic_message",
+      "levels": {
+        "minimal": "low",
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
       }
     }
   },
