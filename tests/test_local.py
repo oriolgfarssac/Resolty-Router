@@ -1,6 +1,7 @@
 """Resolty's own free model: registry rules, catalog, admission, zero-cost receipts, slots, and Auto routing."""
 import asyncio
 import json
+import time
 from dataclasses import replace
 from decimal import Decimal
 
@@ -492,6 +493,58 @@ def test_route_survives_a_slow_or_failing_free_model_check(local_settings, monke
             decision = response.json()
             assert response.status_code == 200 and decision["status"] == "routed", decision
             assert LOCAL not in {c["model"] for c in decision["candidates"]}, "an uncertain free model is left out"
+
+
+def test_route_uses_the_last_health_result_and_refreshes_it_without_waiting(local_settings):
+    # Every result expires at once, so each decision after the first finds an expired one.
+    local_settings.local = replace(local_settings.local, health_seconds=0)
+    answers = iter([httpx.Response(200, json={"data": [{"id": "qwen3.5-9b"}]})])
+    calls = []
+
+    def server(request):
+        calls.append(request)
+        return next(answers, httpx.Response(503, json={"error": {"message": "Loading model"}}))
+
+    keys = iter(f"8a1f6a52-0d6e-4f5e-9d1c-3b1a2f0c9e{index:02d}" for index in range(10, 99))
+    with app(local_settings, server) as api:
+        decide = lambda: api.post("/v1/route", headers={**AUTH, "Idempotency-Key": next(keys)}, json=route_body(local_settings, budget_usd="0")).json()
+        assert [c["model"] for c in decide()["candidates"]] == [LOCAL], "the first check on an instance is awaited"
+        # The result has expired: it is still used, and a new check starts in the background.
+        assert [c["model"] for c in decide()["candidates"]] == [LOCAL]
+        for _ in range(50):
+            decision = decide()
+            if LOCAL not in {c["model"] for c in decision["candidates"]}:
+                break
+            time.sleep(0.02)
+        assert LOCAL not in {c["model"] for c in decision["candidates"]}, "the failed refresh counts from then on"
+        assert len(calls) >= 2
+
+
+def test_an_unfinished_first_check_keeps_the_free_model_only_for_members_without_another_option(local_settings, monkeypatch):
+    import auto.route as route_module
+    import monitoring
+
+    async def slow(self, model):
+        await asyncio.sleep(1)
+    monkeypatch.setattr(route_module, "LOCAL_HEALTH_WAIT", 0.05)
+    monkeypatch.setattr(monitoring.ProviderStatus, "probe_local", slow)
+    with app(local_settings, healthy_server([])) as api:
+        paying = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings)).json()
+        assert paying["status"] == "routed" and LOCAL not in {c["model"] for c in paying["candidates"]}
+    with app(local_settings, healthy_server([])) as api:
+        free = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings, budget_usd="0")).json()
+        assert [c["model"] for c in free["candidates"]] == [LOCAL]
+
+
+def test_a_failing_free_model_check_never_strands_a_member_without_budget(local_settings, monkeypatch):
+    import auto.route as route_module
+
+    async def broken(self, profile, now, free_only):
+        raise RuntimeError("unexpected")
+    monkeypatch.setattr(route_module.Router, "_local_state", broken)
+    with app(local_settings, healthy_server([])) as api:
+        free = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings, budget_usd="0")).json()
+        assert [c["model"] for c in free["candidates"]] == [LOCAL]
 
 
 def test_diagnostics_check_the_free_server_instead_of_reporting_unverified(local_settings):

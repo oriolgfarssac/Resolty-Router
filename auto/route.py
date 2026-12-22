@@ -35,7 +35,8 @@ MODEL_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9._:-]{0,99}")
 USABLE_STATUSES = {"operational", "metadata_accessible", "unverified", "configured"}
 CLASSIFIER_PROCESSORS = {"anthropic", "openai"}
 LOG = logging.getLogger("resolty.gateway")
-# How long routing waits for a stale health check of Resolty's own server.
+# How long routing waits for the first health check of Resolty's own server on an instance that has none yet. A known
+# result that has expired is used as it is while a new check runs in the background, so routing never waits for it.
 LOCAL_HEALTH_WAIT = 1.0
 # The most routing waits for anything about the free model: health and capacity together.
 LOCAL_STATE_SECONDS = 1.5
@@ -176,8 +177,9 @@ class Router:
 
         def check(model):
             if model.local:
-                # Resolty's own server counts only with a fresh health check, and not while it is saturated.
-                return (settings.usable(model, now) and not local_busy and not status.stale(model)
+                # Resolty's own server counts on its latest health check (local_state refreshes it), and not while
+                # it is saturated or still unchecked for a member who could use another model.
+                return (settings.usable(model, now) and not local_busy
                         and status.catalog_status(model, now).get("status") in USABLE_STATUSES)
             if not settings.usable(model, now):
                 return False
@@ -185,33 +187,40 @@ class Router:
         return check
 
     async def local_state(self, profile, now):
-        """Whether to leave Resolty's own free model out of this decision: its health is refreshed (bounded) and,
-        for members who could pay for another model, its slots are checked for saturation.
+        """Whether to leave Resolty's own free model out of this decision.
 
-        Saturated means every slot is busy and someone is already waiting. For a member with no budget the free
-        model is the only option, so they queue instead. Routing never waits more than LOCAL_STATE_SECONDS here,
-        and any failure leaves the free model out rather than failing the whole decision.
+        Its health is refreshed without holding routing up: an expired result is used while a new check runs in the
+        background, and only an instance with no result at all waits for its first check, briefly. For a member who
+        could pay for another model, the free model is also left out while that first check is unfinished or while
+        its slots are saturated (every slot busy and someone already waiting). For a member with no budget the free
+        model is the only option, so it stays in and they queue. Routing never waits more than LOCAL_STATE_SECONDS
+        here, and a failure leaves the free model out only for members who have another option.
         """
+        budget = profile.get("budget_usd")
+        free_only = budget is not None and budget <= 0
         try:
-            return await asyncio.wait_for(self._local_state(profile, now), LOCAL_STATE_SECONDS)
+            return await asyncio.wait_for(self._local_state(profile, now, free_only), LOCAL_STATE_SECONDS)
         except TimeoutError:
             LOG.warning(encode({"event": "auto_local_state_timeout"}))
-            return True
         except Exception as error:  # noqa: BLE001 - routing must survive any failure of the optional free model
             LOG.warning(encode({"event": "auto_local_state_failed", "error": type(error).__name__}))
-            return True
+        return not free_only
 
-    async def _local_state(self, profile, now):
+    async def _local_state(self, profile, now, free_only):
         settings, status = self.gateway.settings, self.gateway.status
         local = [settings.models[model] for model in profile["eligible"]
                  if model in settings.models and settings.models[model].local and settings.usable(settings.models[model], now)]
         if not local:
             return False
-        stale = [status.probe_in_background(model, now) for model in local if status.stale(model)]
-        if stale:
-            await asyncio.wait(stale, timeout=LOCAL_HEALTH_WAIT)
-        budget = profile.get("budget_usd")
-        if budget is not None and budget <= 0:
+        unchecked = [model for model in local if model.id not in status.availability]
+        for model in local:
+            if status.stale(model):
+                status.probe_in_background(model, now)
+        if unchecked:
+            await asyncio.wait([status.probe_in_background(model, now) for model in unchecked], timeout=LOCAL_HEALTH_WAIT)
+            if not free_only and any(model.id not in status.availability for model in unchecked):
+                return True
+        if free_only:
             return False
         try:
             load = await self.gateway.capacity.status()
