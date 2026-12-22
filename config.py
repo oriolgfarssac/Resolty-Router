@@ -57,7 +57,12 @@ PROVIDERS = {
     # A Frankfurt workspace with the Global deployment scope: inference may run outside the EU.
     "alibaba": Provider("Alibaba Cloud", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
                         "DASHSCOPE_API_KEY", "alibaba", stream_usage=True),
+    # Resolty's own GPU server (llama.cpp, OpenAI-compatible), reached through an authenticated tunnel. Its URL is
+    # LOCAL_LLM_URL; it serves only free models, so nothing it runs is ever charged.
+    "resolty": Provider("Resolty Local", "", "LOCAL_LLM_API_KEY", "local", stream_usage=True),
 }
+# Providers that run on Resolty-owned hardware. Only these may serve free-tier models.
+LOCAL_PROVIDERS = {"resolty"}
 
 
 def money(value):
@@ -103,8 +108,15 @@ class Model:
         return self.creator or self.id.split("/", 1)[0]
 
     @property
+    def local(self):
+        return self.provider in LOCAL_PROVIDERS
+
+    @property
     def routing_allowed(self):
-        return self.tier == "paid" and MODEL_OWNERS.get(self.id.split("/", 1)[0]) == self.provider
+        # Paid models run only on their creator's approved provider; free models only on Resolty's own servers.
+        if self.tier == "free":
+            return self.local
+        return MODEL_OWNERS.get(self.id.split("/", 1)[0]) == self.provider
 
     @property
     def image_generation(self):
@@ -187,6 +199,11 @@ def load_models(path):
             raise ValueError(f"Invalid limits or tier for {model.id}")
         if not re.fullmatch(r"[@a-zA-Z0-9_./:-]+", model.native) or model.native.startswith("/") or ".." in model.native:
             raise ValueError(f"Invalid native model ID for {model.id}")
+        # The ":free" suffix is what the App database admits at zero cost, so it must mean exactly a free local model.
+        if model.id.endswith(":free") != (model.tier == "free") or (model.tier == "free") != (model.provider in LOCAL_PROVIDERS):
+            raise ValueError(f"Free models must be local, end in :free, and carry no price: {model.id}")
+        if model.tier == "free" and (set(model.capabilities) - {"text"} or model.thinking_bound):
+            raise ValueError(f"Free local model {model.id} may only declare text input")
         if model.enabled or model.pricing:
             model.pricing["base"] = _validate_rates(model.pricing["base"])
             hours = model.pricing.get("off_peak_utc_hours")
@@ -315,6 +332,80 @@ def env_json(name, default):
     return json.loads(os.getenv(name, default))
 
 
+def env_int(name, default, low, high):
+    value = os.getenv(name, "").strip()
+    if not value:
+        return default
+    if not re.fullmatch(r"[0-9]{1,9}", value) or not low <= int(value) <= high:
+        raise ValueError(f"{name} must be a whole number from {low} to {high}")
+    return int(value)
+
+
+def local_origin(url):
+    """LOCAL_LLM_URL as an origin: HTTPS, or plain HTTP only on a loopback address (local development)."""
+    url = (url or "").strip().rstrip("/")
+    if not url:
+        return ""
+    link = urlsplit(url)
+    if (link.scheme not in {"https", "http"} or not link.hostname or link.path or link.query or link.fragment
+            or link.username or link.password):
+        raise ValueError("LOCAL_LLM_URL must be an origin such as https://llm.example.com")
+    if link.scheme == "http" and link.hostname not in LOOPBACK_HOSTS:
+        raise ValueError("LOCAL_LLM_URL must use HTTPS unless it is a loopback address")
+    return canonical_origin(url)
+
+
+@dataclass(frozen=True)
+class LocalSettings:
+    """Resolty's own inference server and the limits that share its slots fairly across every Router instance."""
+    url: str = ""
+    access_client_id: str = ""
+    access_client_secret: str = ""
+    # Generations running at once across all instances: llama.cpp's parallel slots.
+    max_concurrent: int = 10
+    # Generations one member may run at once.
+    max_per_subject: int = 1
+    # Requests that may wait for a slot, and how long one waits before it is turned away.
+    queue: int = 20
+    queue_seconds: int = 20
+    # Per member per UTC day. None means no quota.
+    daily_requests: int | None = None
+    daily_tokens: int | None = None
+    timeout: float = 150.0
+    # How long a health result is trusted.
+    health_seconds: int = 15
+
+    @property
+    def lease_seconds(self):
+        # A crashed instance's slot frees itself after the longest possible generation plus a margin.
+        return int(self.timeout) + 30
+
+    @property
+    def access_headers(self):
+        if not self.access_client_id:
+            return {}
+        return {"CF-Access-Client-Id": self.access_client_id, "CF-Access-Client-Secret": self.access_client_secret}
+
+
+def load_local_settings():
+    client_id = os.getenv("LOCAL_LLM_ACCESS_CLIENT_ID", "").strip()
+    client_secret = os.getenv("LOCAL_LLM_ACCESS_CLIENT_SECRET", "").strip()
+    if bool(client_id) != bool(client_secret):
+        raise ValueError("Set both LOCAL_LLM_ACCESS_CLIENT_ID and LOCAL_LLM_ACCESS_CLIENT_SECRET, or neither")
+    daily_requests = env_int("LOCAL_LLM_DAILY_REQUESTS_PER_USER", 0, 0, 1_000_000)
+    daily_tokens = env_int("LOCAL_LLM_DAILY_TOKENS_PER_USER", 0, 0, 1_000_000_000)
+    return LocalSettings(
+        url=local_origin(os.getenv("LOCAL_LLM_URL")), access_client_id=client_id, access_client_secret=client_secret,
+        max_concurrent=env_int("LOCAL_LLM_MAX_CONCURRENT", 10, 1, 64),
+        max_per_subject=env_int("LOCAL_LLM_MAX_PER_USER", 1, 1, 8),
+        queue=env_int("LOCAL_LLM_QUEUE", 20, 0, 500),
+        queue_seconds=env_int("LOCAL_LLM_QUEUE_SECONDS", 20, 1, 120),
+        daily_requests=daily_requests or None, daily_tokens=daily_tokens or None,
+        timeout=float(env_int("LOCAL_LLM_TIMEOUT_SECONDS", 150, 10, 600)),
+        health_seconds=env_int("LOCAL_LLM_HEALTH_SECONDS", 15, 5, 300),
+    )
+
+
 class Settings:
     def __init__(self):
         self.production = os.getenv("GATEWAY_ENV", "development") == "production"
@@ -342,6 +433,9 @@ class Settings:
             raise ValueError("Production requires a strong gateway signing key")
         self.keys = {name: os.getenv(provider.key_env) for name, provider in PROVIDERS.items()}
         self.dashscope_workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")
+        self.local = load_local_settings()
+        if self.production and self.local.url and not self.local.access_client_id:
+            raise ValueError("Production requires a Cloudflare Access service token for LOCAL_LLM_URL")
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
         self.disabled_models = set(env_json("GATEWAY_DISABLE_MODELS", "[]"))
@@ -395,6 +489,9 @@ class Settings:
     def usable(self, model, now):
         return self.configuration_status(model, now) == "configured"
 
+    def timeout_for(self, model):
+        return min(self.timeout, self.local.timeout) if model.local else self.timeout
+
     def configuration_status(self, model, now):
         if not model.routing_allowed:
             return "route_policy_blocked"
@@ -402,6 +499,11 @@ class Settings:
             return "model_deprecated"
         if model.id in self.disabled_models or not (model.enabled or model.id in self.enabled_models):
             return "model_disabled"
+        if model.local:
+            # Free local inference: no price to verify, only the server's address and credential.
+            if not self.key_for(model):
+                return "credential_missing"
+            return "configured" if self.local.url else "configuration_incomplete"
         if not model.pricing or not self.key_for(model):
             return "credential_missing" if not self.key_for(model) else "pricing_unavailable"
         if model.provider == "alibaba" and not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", self.workspace_for(model)):

@@ -148,6 +148,8 @@ def reason_text(code, requirements, model, family=None, cached=False):
     elif code == "continuity":
         body = (f"Kept {model.name}: it meets this {level} {task.lower()} request and reuses the cached conversation."
                 if cached else f"Kept {model.name}: it meets this {level} {task.lower()} request and keeps the conversation consistent.")
+    elif code == "free_model":
+        body = f"{task} · {level}: Resolty's free model meets this level."
     else:
         body = f"{task} · {level}: the lowest-cost model that meets this level."
     return " ".join(prefix + [body])[:240]
@@ -283,6 +285,8 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     keep = next((item for item in ranked if item["model"].id == previous), None)
     if keep is not None and keep["score"] <= best["score"] * (1 + tolerance):
         best, code = keep, "continuity"
+    if code == "lowest_cost" and best["model"].tier == "free":
+        code = "free_model"
     chosen = [best]
     providers = {best["model"].provider}
     # Fallbacks are tried only before any hold exists. Without the durable ledger the request key can't move

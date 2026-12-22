@@ -3539,5 +3539,65 @@
         "evaluation": null
       }
     }
+  },
+  {
+    "id": "qwen/qwen3.5-9b:free",
+    "provider": "resolty",
+    "native": "qwen3.5-9b",
+    "name": "Qwen 3.5 9B",
+    "context": 4096,
+    "max_output": 2048,
+    "capabilities": [
+      "text"
+    ],
+    "tier": "free",
+    "enabled": true,
+    "pricing": {
+      "base": {
+        "input": "0",
+        "output": "0"
+      }
+    },
+    "source": "https://huggingface.co/Qwen/Qwen3.5-9B",
+    "updated": "2026-12-22",
+    "version": "local-2026-12-22",
+    "rpm": 240,
+    "creator": "qwen",
+    "description": "Qwen's open-weight 9B model (Apache 2.0), hosted on Resolty's own servers. Free. Reads and writes text, with a 4K-token window.",
+    "auto": {
+      "status": "founder_provisional",
+      "levels": {
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 1,
+        "coding": 1,
+        "math_reasoning": 1,
+        "research": 0,
+        "document_analysis": 1,
+        "data_analysis": 1
+      },
+      "confidence": {
+        "conversation": "low",
+        "writing": "low",
+        "transform": "low",
+        "support": "low",
+        "creative": "low",
+        "coding": "low",
+        "math_reasoning": "low",
+        "research": "none",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
+      "languages": {
+        "ca": -1
+      },
+      "basis": {
+        "rules": "founder-2026-12-22",
+        "evaluation": null
+      },
+      "notes": "Q6_K GGUF on an RTX 3060, thinking off, 4,096-token window. Levels set conservatively for everyday writing, rewriting, translation, support replies and simple questions; re-check with Phase 3 evaluation before raising."
+    }
   }
 ]

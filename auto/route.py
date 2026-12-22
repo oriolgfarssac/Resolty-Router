@@ -33,6 +33,8 @@ REQUEST_KEY = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9._:-]{0,99}")
 USABLE_STATUSES = {"operational", "metadata_accessible", "unverified", "configured"}
 CLASSIFIER_PROCESSORS = {"anthropic", "openai"}
+# How long routing waits for a stale health check of Resolty's own server.
+LOCAL_HEALTH_WAIT = 1.0
 
 
 def load_policy(path=POLICY_PATH):
@@ -165,14 +167,41 @@ class Router:
         self.cpu = CpuClassifier(weights) if weights else CpuClassifier()
         self.policy = policy or load_policy()
 
-    def usable(self, now):
+    def usable(self, now, local_busy=False):
         settings, status = self.gateway.settings, self.gateway.status
 
         def check(model):
+            if model.local:
+                # Resolty's own server counts only with a fresh health check, and not while it is saturated.
+                return (settings.usable(model, now) and not local_busy and not status.stale(model)
+                        and status.catalog_status(model, now).get("status") in USABLE_STATUSES)
             if not settings.usable(model, now):
                 return False
             return status.catalog_status(model, now).get("status") in USABLE_STATUSES
         return check
+
+    async def local_state(self, profile, now):
+        """Refresh the health of any local model the member may use (bounded), and whether its slots are saturated.
+
+        Saturated means every slot is busy and someone is already waiting. Only members who could pay for another
+        model are steered away then: for a member with no budget the free model is the only option, so they queue.
+        """
+        settings, status = self.gateway.settings, self.gateway.status
+        local = [settings.models[model] for model in profile["eligible"]
+                 if model in settings.models and settings.models[model].local and settings.usable(settings.models[model], now)]
+        if not local:
+            return False
+        stale = [status.probe_in_background(model, now) for model in local if status.stale(model)]
+        if stale:
+            await asyncio.wait(stale, timeout=LOCAL_HEALTH_WAIT)
+        budget = profile.get("budget_usd")
+        if budget is not None and budget <= 0:
+            return False
+        try:
+            load = await self.gateway.capacity.status()
+        except GatewayError:
+            return False
+        return (int(load.get("active", 0)) >= settings.local.max_concurrent and int(load.get("queued", 0)) > 0)
 
     def fallback(self, requirements, probabilities):
         """Labels when external classification is unavailable: the plain CPU labels (auto-policy-3), which the
@@ -230,7 +259,12 @@ class Router:
         timings["cpu_ms"] = (time.perf_counter() - mark) * 1000
         classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
         cost = None
-        if requirements.escalation:
+        # With no budget only free models can be chosen, so Resolty never pays to classify the request.
+        free_only = profile["budget_usd"] is not None and profile["budget_usd"] <= 0
+        if requirements.escalation and free_only:
+            requirements = self.fallback(requirements, probabilities)
+            classifier.update(used="fallback", fallback="free_only")
+        elif requirements.escalation:
             model = classifier_model(settings, profile["classifier_processors"], now, profile) if durable else None
             outcome = None
             if model is not None:
@@ -261,7 +295,8 @@ class Router:
         if requirements.search != "required" and features.search_request(profile["prompt"]):
             # An explicit or live-data request keeps its search whatever the LLM classifier or fallback decided.
             requirements = replace(requirements, search="required")
-        decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now), durable)
+        local_busy = await self.local_state(profile, now)
+        decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now, local_busy), durable)
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
                         classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable,
                         category=decision["requirements"]["category"])

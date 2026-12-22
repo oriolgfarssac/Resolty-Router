@@ -1314,7 +1314,7 @@ def test_search_plugins_and_fallback_cannot_dispatch(settings, extra, headers):
         assert response.status_code == 400
 
 @pytest.mark.parametrize("model_id", tuple(id for id, model in load_models(Path(__file__).parents[1] / "models.json").items()
-                                            if model.enabled))
+                                            if model.enabled and model.tier == "paid"))
 @pytest.mark.parametrize("needs", ["tools", "plain"])
 def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model_id, needs):
     """Every model streams a reply. With "tools" the App says the reply needs search and a file, so each model gets

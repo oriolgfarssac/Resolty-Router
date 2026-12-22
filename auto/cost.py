@@ -106,4 +106,8 @@ def minimum_hold(model, requirements, profile, policy):
 
 def fits_context(model, profile, policy, requirements=None):
     tokens = input_tokens(profile, policy)
+    if model.local:
+        # Resolty's own server has a small window that holds the input and the whole reply: the App reserves the
+        # model's full output, so the conversation must fit in what is left without dropping any of it.
+        return tokens["total"] + model.max_output <= model.context
     return tokens["total"] + output_floor(requirements, policy) <= (model.max_input or model.context)

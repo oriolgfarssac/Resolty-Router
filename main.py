@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, StreamingResponse
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings, load_env_files
 import attachments
 import generated_files
+import local_capacity
 import generated_images
 import memory
 import summary
@@ -27,7 +28,7 @@ from monitoring import AVAILABILITY_ERRORS, ProviderStatus
 from pricing import (MILLION, Usage, bound_rates, budgeted_output, image_cost, input_rate_bound, price_usage, rates_for,
                      settlement_rates)
 from protocol import GatewayError, encode, frame, read_json, upstream_error
-from providers import alibaba, anthropic, deepseek_files, google, openai_compatible, openai_responses
+from providers import alibaba, anthropic, deepseek_files, google, local, openai_compatible, openai_responses
 from quotes import QUOTE_HEADER, canonical, issue_quote, tool_options, verify_quote
 import search
 from search import Evidence
@@ -36,7 +37,7 @@ from validation import IDEMPOTENCY, body_from, invalid, parse_budget, validate
 LOG = logging.getLogger("resolty.gateway")
 LOG.setLevel(logging.INFO)
 ADAPTERS = {"compatible": openai_compatible, "responses": openai_responses, "anthropic": anthropic, "google": google,
-            "alibaba": alibaba}
+            "alibaba": alibaba, "local": local}
 SAFE_ID = re.compile(r"^[@a-zA-Z0-9_.:/-]{1,180}$")
 APP_REQUEST_ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 ADMISSION_CONTRACT = "resolty-router-v1"
@@ -140,14 +141,20 @@ def normalize_id(value):
 
 
 class Inference:
-    def __init__(self, gateway, model, record, body, output, started):
+    def __init__(self, gateway, model, record, body, output, started, subject=None):
         self.gateway = gateway
         self.model = model
         self.record = record
         self.body = body
         self.output = output
         self.started = started
-        self.deadline = asyncio.get_running_loop().time() + gateway.settings.timeout
+        self.deadline = asyncio.get_running_loop().time() + gateway.settings.timeout_for(model)
+        # Resolty's own server: the member's opaque subject, the slot lease, and timings for monitoring.
+        self.subject = subject
+        self.lease = None
+        self.queue_seconds = None
+        self.sent_at = None
+        self.first_token_at = None
         self.adapter = adapter_for(model)
         self.response = None
         self.usage = Usage()
@@ -210,15 +217,23 @@ class Inference:
         url, headers, payload = self.adapter.request_for(self.model, body, self.output, self.gateway.settings,
                                                          *options, **extra)
         request = self.gateway.client.build_request("POST", url, headers=headers, json=payload)
+        if self.model.local and self.lease is None:
+            # A slot on Resolty's server, shared by every Router instance, before anything is dispatched.
+            self.lease = self.record["id"]
+            self.queue_seconds = await local_capacity.acquire(self.gateway.capacity, self.gateway.settings.local,
+                                                              self.lease, self.subject)
         # A durable dispatch marker precedes the network call. An instance loss after this point can be ambiguous.
         await self.begin_dispatch()
         trace("provider_dispatch", self.record["key"], generation_id=self.record["id"],
               quote_id=self.record.get("quote_id"), provider=self.model.provider)
+        self.sent_at = asyncio.get_running_loop().time()
         try:
             self.response = await self.gateway.client.send(request, stream=True)
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
             # No connection was established for the upstream request.
             self.dispatched = False
+            if self.model.local:
+                self.gateway.status.observe_model(self.model, "provider_temporarily_unavailable", "inference")
             raise
         self.gateway.status.note(self.model.provider, self.response)
         if not self.response.is_success:
@@ -341,6 +356,8 @@ class Inference:
             content = (choice.get("delta") or {}).get("content")
             if isinstance(content, str):
                 self.text_length += len(content)
+                if content and self.first_token_at is None:
+                    self.first_token_at = asyncio.get_running_loop().time()
         if self.files:
             self.file_refs += event.files or []
             self.containers.update(event.containers or [])
@@ -409,10 +426,18 @@ class Inference:
             data["research"] = self.research
         return data
 
+    async def release_slot(self):
+        if self.lease is None:
+            return
+        lease, self.lease = self.lease, None
+        tokens = (self.usage.input or 0) + (self.usage.output or 0)
+        await local_capacity.release_quietly(self.gateway.capacity, lease, tokens)
+
     async def finalize(self, completed=False, rejected=False, failure=None):
         if self.closed:
             return None
         with anyio.CancelScope(shield=True):
+            await self.release_slot()
             if self.deepseek_files:
                 uploaded, self.deepseek_files = self.deepseek_files, []
                 with suppress(TimeoutError):
@@ -464,12 +489,35 @@ class Inference:
               execution_status=record.get("execution_status"), billing_status=billing["billing_status"],
               failure_code=record.get("failure_code"), actual_cost_usd=billing.get("cost"),
               observed_cost_usd=billing.get("observed_cost"), ceiling_usd=self.record["ceiling"],
-              elapsed_ms=int((utcnow() - self.started).total_seconds() * 1000))
+              elapsed_ms=int((utcnow() - self.started).total_seconds() * 1000), **self.timings())
         return record["usage"]
+
+    def timings(self):
+        """Latency and throughput, without content: time to first token, and output tokens per second after it."""
+        if self.sent_at is None:
+            return {}
+        now = asyncio.get_running_loop().time()
+        result = {"duration_ms": int((now - self.sent_at) * 1000)}
+        if self.first_token_at is not None:
+            result["ttft_ms"] = int((self.first_token_at - self.sent_at) * 1000)
+            generating = now - self.first_token_at
+            if self.usage.output and generating > 0:
+                result["tokens_per_second"] = round(self.usage.output / generating, 1)
+        if self.queue_seconds is not None:
+            result["queue_ms"] = int(self.queue_seconds * 1000)
+        if self.model.local:
+            result.update(input_tokens=self.usage.input, output_tokens=self.usage.output)
+        return result
 
     def metered_usage(self, completed=False, rejected=False):
         calculated = cost = None
         status = "rejected" if rejected else "pending_reconciliation"
+        if self.model.tier == "free" and not rejected:
+            # Resolty's own server costs the customer nothing whatever happened, so the receipt is final at zero.
+            # Token counts are kept when the server reported them; an interrupted stream may have none.
+            billing = {"billing_status": "actual", "currency": "USD", "pricing_version": self.model.version,
+                       "cost": "0", "calculated_cost": "0", "provider_reported_cost": None, "cost_source": "free"}
+            return billing, {**self.usage.openai("0"), **billing}
         if not rejected and (completed or self.usage_final) and self.quoted_usage_within_limits():
             calculated, cost = price_usage(self.model, self.usage, self.started, utcnow(), self.gateway.settings)
             if cost is not None:
@@ -656,11 +704,14 @@ def configuration_error(settings, model, now):
 
 
 class Gateway:
-    def __init__(self, client, settings, ledger):
+    def __init__(self, client, settings, ledger, capacity=None):
         self.client = client
         self.settings = settings
         self.ledger = ledger
         self.status = ProviderStatus(client, settings)
+        # Slots on Resolty's own inference server, shared through the ledger database by every instance.
+        self.capacity = capacity or (local_capacity.SupabaseCapacity(client, settings) if settings.supabase_url
+                                     else local_capacity.MemoryCapacity())
         # Built on the first /v1/route call, so manual traffic never loads the classifier weights.
         self.auto = None
 
@@ -696,8 +747,17 @@ class Gateway:
 
         model = select_model(settings, model_id)
         authorize_processor(request, settings, model)
-        if budget is None or budget <= 0:
+        free = model.tier == "free"
+        if not free and (budget is None or budget <= 0):
             raise GatewayError(402, "budget_required", "Paid inference requires an authorized USD budget.")
+        subject = None
+        if model.local:
+            # Fair sharing of Resolty's server needs to know which requests come from the same member.
+            subject = request.headers.get("X-Resolty-Subject", "")
+            if not local_capacity.SUBJECT.fullmatch(subject):
+                raise invalid("Send the member's opaque subject for this model.")
+        if free and quote_token is not None:
+            raise invalid("Free models take no quote.")
         unavailable = configuration_error(settings, model, started)
         if unavailable is not None:
             raise unavailable
@@ -732,7 +792,7 @@ class Gateway:
             "provider": model.provider, "model_creator": model.model_creator, "requested_model": model_id, "ceiling": str(ceiling),
             "authorized_budget_usd": budget_text,
             "max_output_tokens": output, "pricing": read_json(encode(asdict(model))),
-            "timeout": settings.timeout,
+            "timeout": settings.timeout_for(model),
             **quote_fields,
         }
         admitted = await self.ledger.claim(
@@ -742,7 +802,7 @@ class Gateway:
         if outcome == "claimed":
             trace("request_admitted", key, generation_id=request_id, quote_id=record.get("quote_id"),
                   provider=model.provider, ceiling_usd=record["ceiling"])
-            return Inference(self, model, {**record, "ceiling_decimal": ceiling}, body, output, started)
+            return Inference(self, model, {**record, "ceiling_decimal": ceiling}, body, output, started, subject)
         if outcome == "sealed":
             raise GatewayError(409, "request_sealed", "This request is closed to admission.")
         if outcome == "processor_conflict":
@@ -818,7 +878,7 @@ def generation_data(record):
     }
 
 
-def create_app(settings=None, *, transport=None, ledger=None):
+def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
     @asynccontextmanager
     async def lifespan(app):
         active_settings = settings or Settings()
@@ -831,7 +891,7 @@ def create_app(settings=None, *, transport=None, ledger=None):
             active_ledger = ledger or (
                 SupabaseLedger(client, active_settings) if active_settings.supabase_url else MemoryLedger()
             )
-            app.state.gateway = Gateway(client, active_settings, active_ledger)
+            app.state.gateway = Gateway(client, active_settings, active_ledger, capacity)
             yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -909,7 +969,10 @@ def create_app(settings=None, *, transport=None, ledger=None):
             # Only never-checked models are waited for: an expired check keeps its last result
             # while it refreshes, so the catalog answers at once after the first check.
             probes = [(model, gateway.status.probe_in_background(model, now)) for model in usable]
-            waiting = [task for model, task in probes if not gateway.status.checked(model)]
+            # Resolty's own server is waited for whenever its health result is stale, so an outage leaves the
+            # catalog within seconds instead of after the usual two-minute access check.
+            waiting = [task for model, task in probes if not gateway.status.checked(model)
+                       or (model.local and gateway.status.stale(model))]
             if waiting:
                 await asyncio.wait(waiting, timeout=settings.catalog_probe_seconds)
         data = [
@@ -962,7 +1025,16 @@ def create_app(settings=None, *, transport=None, ledger=None):
     @app.get("/internal/providers", dependencies=[Depends(ops_authorized)])
     async def providers(request: Request):
         gateway = request.app.state.gateway
-        return JSONResponse({"data": await gateway.status.overview(gateway.ledger)}, headers=HEADERS)
+        data = await gateway.status.overview(gateway.ledger)
+        if "resolty" in data:
+            # Slots in use and requests waiting on Resolty's own server, across every Router instance.
+            try:
+                data["resolty"]["capacity"] = {**await gateway.capacity.status(),
+                                               "max_concurrent": gateway.settings.local.max_concurrent,
+                                               "queue": gateway.settings.local.queue}
+            except GatewayError:
+                data["resolty"]["capacity"] = None
+        return JSONResponse({"data": data}, headers=HEADERS)
 
     @app.get("/internal/availability", dependencies=[Depends(ops_authorized)])
     async def availability(request: Request, refresh: bool = False):

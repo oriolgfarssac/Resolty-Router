@@ -69,7 +69,8 @@ async def upstream_error(response):
             values = {value for value in (error.get("code"), error.get("type")) if isinstance(value, str)}
             if values & {"insufficient_quota", "insufficient_credits", "billing_hard_limit_reached", "payment_required"}:
                 return GatewayError(503, "provider_billing_unavailable", "Provider billing is unavailable for this model.", safe_release=True)
-            if values & {"context_length_exceeded", "context_limit_exceeded"}:
+            # llama.cpp (Resolty's own server) reports exceed_context_size_error.
+            if values & {"context_length_exceeded", "context_limit_exceeded", "exceed_context_size_error"}:
                 return GatewayError(400, "model_context_limit", "The provider rejected the request's input and output context.", safe_release=True)
     if status == 429:
         return GatewayError(429, "provider_rate_limited", "The provider rate limit or quota was reached.", headers, True)

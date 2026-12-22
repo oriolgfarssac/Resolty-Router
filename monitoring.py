@@ -85,7 +85,8 @@ class ProviderStatus:
         if prior is None or prior[1]["status"] != status:
             LOG.info(encode({"event": "provider_availability", "provider": model.provider,
                              "model": model.id, "status": status, "evidence": evidence}))
-        self.availability[model.id] = (time.monotonic() + CHECK_TTL, {
+        ttl = self.settings.local.health_seconds if model.local else CHECK_TTL
+        self.availability[model.id] = (time.monotonic() + ttl, {
             "status": status, "evidence": evidence, "checked_at": checked.isoformat(),
             "authenticated": authenticated, "model_access": model_access, "billing_available": billing_available,
         })
@@ -109,12 +110,32 @@ class ProviderStatus:
 
     def checked(self, model):
         """Whether the model has a recorded access check here, or has no check to wait for."""
-        return model.id in self.availability or not (METADATA_URL.get(model.provider) or model.provider == "deepseek")
+        return model.id in self.availability or not (METADATA_URL.get(model.provider) or model.provider == "deepseek"
+                                                     or model.local)
+
+    def stale(self, model):
+        cached = self.availability.get(model.id)
+        return cached is None or cached[0] <= time.monotonic()
+
+    async def probe_local(self, model):
+        """Resolty's own server: its health endpoint through the tunnel. No prompt is sent and nothing is billed."""
+        local = self.settings.local
+        try:
+            async with self.probes:
+                response = await self.client.get(local.url + "/health", headers=local.access_headers, timeout=3)
+            healthy = response.is_success and mapping(read_json(response.content)).get("status") == "ok"
+            self.observe_model(model, "operational" if healthy else "provider_temporarily_unavailable", "health",
+                               authenticated=None if healthy else (False if response.status_code in {401, 403} else None))
+        except (httpx.HTTPError, ValueError):
+            self.observe_model(model, "provider_temporarily_unavailable", "health")
 
     async def probe_model(self, model, now):
         if not self.settings.usable(model, now):
             return
         if self.model_status(model, now)["status"] != "unverified":
+            return
+        if model.local:
+            await self.probe_local(model)
             return
         url = METADATA_URL.get(model.provider)
         if not url and model.provider != "deepseek":
