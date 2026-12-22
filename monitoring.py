@@ -179,6 +179,13 @@ class ProviderStatus:
         if refresh:
             async with self.probe_lock:
                 await asyncio.gather(*(self.probe_model(model, now) for model in self.settings.models.values()))
+        else:
+            # Resolty's own server is checked whenever its short-lived result has expired: the check is a free model
+            # list, and without it this instance would report "unverified" for a working server.
+            local = [self.probe_in_background(model, now) for model in self.settings.models.values()
+                     if model.local and self.settings.usable(model, now) and self.stale(model)]
+            if local:
+                await asyncio.wait(local, timeout=4)
         return {model.id: {
             "provider": model.provider, "native_model": model.native,
             "credential_configured": bool(self.settings.key_for(model)),

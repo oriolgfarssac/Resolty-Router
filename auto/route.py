@@ -4,6 +4,7 @@ The flow is classify (CPU, then an LLM only when unsure and allowed), rank, stor
 no money and creates no hold; the App quotes and holds only the candidate it finally sends.
 """
 import asyncio
+import logging
 import time
 from dataclasses import replace
 import hashlib
@@ -17,7 +18,7 @@ from auto import features
 from auto.classifier import CpuClassifier, LlmClassifier, ceiling_usd, classifier_model
 from auto.rank import rank
 from auto.taxonomy import ATTACHMENTS, TASKS, DIFFICULTIES, SEARCH, OUTPUTS
-from protocol import GatewayError
+from protocol import GatewayError, encode
 from validation import invalid
 
 ENGINE = "auto-v1.0"
@@ -33,8 +34,11 @@ REQUEST_KEY = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9._:-]{0,99}")
 USABLE_STATUSES = {"operational", "metadata_accessible", "unverified", "configured"}
 CLASSIFIER_PROCESSORS = {"anthropic", "openai"}
+LOG = logging.getLogger("resolty.gateway")
 # How long routing waits for a stale health check of Resolty's own server.
 LOCAL_HEALTH_WAIT = 1.0
+# The most routing waits for anything about the free model: health and capacity together.
+LOCAL_STATE_SECONDS = 1.5
 
 
 def load_policy(path=POLICY_PATH):
@@ -181,11 +185,23 @@ class Router:
         return check
 
     async def local_state(self, profile, now):
-        """Refresh the health of any local model the member may use (bounded), and whether its slots are saturated.
+        """Whether to leave Resolty's own free model out of this decision: its health is refreshed (bounded) and,
+        for members who could pay for another model, its slots are checked for saturation.
 
-        Saturated means every slot is busy and someone is already waiting. Only members who could pay for another
-        model are steered away then: for a member with no budget the free model is the only option, so they queue.
+        Saturated means every slot is busy and someone is already waiting. For a member with no budget the free
+        model is the only option, so they queue instead. Routing never waits more than LOCAL_STATE_SECONDS here,
+        and any failure leaves the free model out rather than failing the whole decision.
         """
+        try:
+            return await asyncio.wait_for(self._local_state(profile, now), LOCAL_STATE_SECONDS)
+        except TimeoutError:
+            LOG.warning(encode({"event": "auto_local_state_timeout"}))
+            return True
+        except Exception as error:  # noqa: BLE001 - routing must survive any failure of the optional free model
+            LOG.warning(encode({"event": "auto_local_state_failed", "error": type(error).__name__}))
+            return True
+
+    async def _local_state(self, profile, now):
         settings, status = self.gateway.settings, self.gateway.status
         local = [settings.models[model] for model in profile["eligible"]
                  if model in settings.models and settings.models[model].local and settings.usable(settings.models[model], now)]

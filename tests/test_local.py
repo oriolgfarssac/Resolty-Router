@@ -472,3 +472,32 @@ def test_reply_reservation_is_configurable_and_always_leaves_room_for_input(monk
         monkeypatch.setenv("LOCAL_LLM_MAX_OUTPUT_TOKENS", bad)
         with pytest.raises(ValueError):
             Settings()
+
+
+def test_route_survives_a_slow_or_failing_free_model_check(local_settings, monkeypatch):
+    import auto.route as route_module
+    monkeypatch.setattr(route_module, "LOCAL_STATE_SECONDS", 0.2)
+
+    class Slow(MemoryCapacity):
+        async def status(self):
+            await asyncio.sleep(5)
+
+    class Broken(MemoryCapacity):
+        async def status(self):
+            raise RuntimeError("unexpected")
+
+    for capacity in (Slow(), Broken()):
+        with app(local_settings, healthy_server([]), capacity) as api:
+            response = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings))
+            decision = response.json()
+            assert response.status_code == 200 and decision["status"] == "routed", decision
+            assert LOCAL not in {c["model"] for c in decision["candidates"]}, "an uncertain free model is left out"
+
+
+def test_diagnostics_check_the_free_server_instead_of_reporting_unverified(local_settings):
+    calls = []
+    local_settings.ops_token = "o" * 40
+    with app(local_settings, healthy_server(calls)) as api:
+        data = api.get("/internal/availability", headers={"Authorization": "Bearer " + "o" * 40}).json()["data"]
+        assert data[LOCAL]["status"] == "operational"
+        assert [call.url.path for call in calls] == ["/v1/models"]
