@@ -11,6 +11,7 @@ import pytest
 from auto import dataset, decision, features, profiles
 from auto.classifier import CpuClassifier, Requirements
 from auto.cost import cache_hit, expected_cost, minimum_hold
+from auto import rank as rank_module
 from auto.rank import PRICE_KEYS, dominates, prune, rank
 from auto.route import Router, load_policy
 from ledger import MemoryLedger
@@ -634,3 +635,44 @@ def test_asking_for_a_maker_and_a_search_routes_to_that_makers_searching_models(
     assert decision["status"] == "routed" and decision["requirements"]["search"] == "required", decision
     assert decision["candidates"] and all(candidate["model"].startswith("google/") and "search" in settings.models[candidate["model"]].capabilities
                                           for candidate in decision["candidates"]), decision["candidates"]
+
+
+def test_every_model_passed_over_is_listed_with_its_reason(settings):
+    found = ranked(settings, needs(task="research", difficulty=2, search="required"))
+    listed = {item["model"] for item in found["candidates"]}
+    left = {item["model"]: item["reason"] for item in found["left_out"]}
+    assert set(left) | listed == set(eligible(settings)) and not set(left) & listed
+    for model, reason in left.items():
+        if not rank_module.can_search(settings.models[model]):
+            assert reason in {"lacks:searches", "not_in_auto_pool", "context"}, (model, reason)
+    asked = ranked(settings, needs(), requested={"model": SONNET})
+    assert asked["candidates"][0]["model"] == SONNET
+    assert {item["reason"] for item in asked["left_out"]} <= {"not_requested", "not_in_auto_pool", "context"}
+    # A request that can't be met is dropped, and the other models are weighed on their merits again.
+    gone = ranked(settings, needs(), requested={"model": SONNET}, excluded_models=[SONNET])
+    reasons = {item["model"]: item["reason"] for item in gone["left_out"]}
+    assert reasons[SONNET] == "user_excluded" and "not_requested" not in reasons.values()
+
+
+def test_the_llm_classifier_settles_a_model_name_the_rules_cannot_read(settings):
+    calls = []
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=anthropic_labels({"task": "conversation", "difficulty": 1, "search": "none",
+                                                           "output": "text", "model_request": "Gemini"}))
+
+    with client(settings, handler) as api:
+        decision = route(api, body(settings, prompt="Gemini is good at jokes, tell me one",
+                                   classifier_processors=["anthropic"])).json()
+    assert calls and "model_request" in decision["requirements"]["escalation"]
+    assert decision["request"] == {"source": "classifier", "asked": "Gemini", "mentions": [{"name": "Gemini", "reading": "unclear"}]}
+    assert decision["candidates"][0]["model"].startswith("google/")
+    assert decision["left_out"] and all(item["reason"] for item in decision["left_out"])
+
+
+def test_a_clear_request_needs_no_classifier_and_is_recorded(settings):
+    with client(settings, never) as api:
+        decision = route(api, body(settings, prompt="Use Claude Sonnet 5.5 to write a thank-you note")).json()
+    assert decision["candidates"][0]["model"] == SONNET
+    assert decision["request"]["source"] == "message" and decision["request"]["asked"] == "Claude Sonnet 5.5"

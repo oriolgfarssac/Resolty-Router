@@ -20,28 +20,37 @@ def can_search(model):
     return search_tool.supported(model)
 
 
-def hard_capable(model, profile, requirements):
-    """Explicit needs only: attachments the model must read, a file or image the user asked for, context size."""
+def hard_missing(model, profile):
+    """The first explicit need the model can't meet (an attachment it must read, a file or image the user asked
+    for), or None."""
     explicit = profile.get("explicit") or {}
     for kind in profile.get("attachments") or ():
         if ATTACHMENT_CAPABILITY[kind] not in model.capabilities:
-            return False
+            return f"reads_{kind}"
     if explicit.get("image") and not model.image_generation:
-        return False
+        return "makes_images"
     if explicit.get("file") and not model.file_creation:
-        return False
-    return True
+        return "makes_files"
+    return None
+
+
+def hard_capable(model, profile, requirements):
+    return hard_missing(model, profile) is None
+
+
+def missing(model, requirements):
+    """The first inferred need (after revalidation) the model can't meet, or None."""
+    if requirements.search == "required" and not can_search(model):
+        return "searches"
+    if requirements.output == "image" and not model.image_generation:
+        return "makes_images"
+    if requirements.output == "file" and not model.file_creation:
+        return "makes_files"
+    return None
 
 
 def meets(model, requirements):
-    """Needs the classifier inferred, after revalidation."""
-    if requirements.search == "required" and not can_search(model):
-        return False
-    if requirements.output == "image" and not model.image_generation:
-        return False
-    if requirements.output == "file" and not model.file_creation:
-        return False
-    return True
+    return missing(model, requirements) is None
 
 
 def revalidate(requirements, profile, capable, notes):
@@ -166,31 +175,47 @@ def entry(model, item, requirements, code):
 
 
 def rank(models, profile, requirements, policy, now, settings, usable, durable=True):
+    """The routing decision. Besides the candidates it lists, in `left_out`, every eligible model that is not a
+    candidate with the one reason it was passed over, so a wrong choice can be traced to its cause."""
+    why = {}
+    decision = choose(models, profile, requirements, policy, now, settings, usable, durable, why)
+    listed = {item["model"] for item in decision["candidates"]}
+    decision["left_out"] = [{"model": model_id, "reason": why.get(model_id, "ranked_lower")}
+                            for model_id in profile["eligible"] if model_id not in listed]
+    return decision
+
+
+def choose(models, profile, requirements, policy, now, settings, usable, durable, why):
     notes = []
     excluded = {}
 
-    def drop(reason):
+    def drop(reason, model_id, detail=None):
         excluded[reason] = excluded.get(reason, 0) + 1
+        why.setdefault(model_id, reason + (":" + detail if detail else ""))
 
     permitted = []
     for model_id in profile["eligible"]:
         model = models.get(model_id)
         if model is None or not usable(model):
-            drop("unavailable")
+            drop("unavailable", model_id)
         elif model.id in profile.get("excluded_models", ()) or model.model_creator in profile.get("excluded_creators", ()):
-            drop("user_excluded")
+            drop("user_excluded", model_id)
         else:
             permitted.append(model)
     capable = []
     for model in permitted:
-        if not hard_capable(model, profile, requirements):
-            drop("capability")
+        lacking = hard_missing(model, profile)
+        if lacking:
+            drop("capability", model.id, lacking)
         elif not fits_context(model, profile, policy, requirements):
-            drop("context")
+            drop("context", model.id)
         else:
             capable.append(model)
     requested = profile.get("requested") or {}
     pool = [model for model in capable if profiles.in_pool(model, profile["profile_mode"])]
+    for model in capable:
+        if model not in pool:
+            why.setdefault(model.id, "not_in_auto_pool")
     drop_count = len(capable) - len(pool)
     if drop_count:
         excluded["not_in_auto_pool"] = drop_count
@@ -215,11 +240,22 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
 
     # An explicit request is honoured when the member could pick that model themselves and it can do the job.
     if requested:
-        wanted = [model for model in capable if model.id == requested.get("model") or model.id in requested.get("models", ())]
-        wanted = [model for model in wanted if meets(model, final)]
+        before = dict(why)
+        named = [model for model in capable if model.id == requested.get("model") or model.id in requested.get("models", ())]
+        wanted = []
+        for model in capable:
+            if model not in named:
+                why.setdefault(model.id, "not_requested")
+            elif not meets(model, final):
+                why.setdefault(model.id, "lacks:" + missing(model, final))
+            else:
+                wanted.append(model)
         if wanted:
             items = [item for item in (priced(model) for model in wanted) if item]
             affordable = [item for item in items if budget is None or item["hold"] <= budget]
+            for item in items:
+                if item not in affordable:
+                    why.setdefault(item["model"].id, "over_budget")
             if affordable:
                 if requested.get("model"):
                     choice, code = affordable[0], "explicit_request"
@@ -229,27 +265,43 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
                         affordable, key=lambda item: (floor_level(item["model"], final, language), -item["score"]))
                     code = "explicit_family"
                 model = choice["model"]
+                for item in affordable:
+                    why.setdefault(item["model"].id, "requested_family_member")
                 return {"status": "routed", "requirements": final.public(), "notes": notes, "excluded": excluded,
                         "candidates": [entry(model, choice, final, code)],
                         "reason": {"code": code, "text": reason_text(code, final, model, requested.get("family"))}}
         notes.append("requested_model_unavailable")
+        # The request can't be met, so every model is weighed again on its merits.
+        why.clear()
+        why.update(before)
 
     if not pool:
         return {"status": "no_eligible_model", "requirements": final.public(), "notes": notes, "excluded": excluded,
                 "candidates": [], "reason": {"code": "no_eligible_model",
                                              "text": "No model available to Auto can handle this request. Choose a model."}}
     able = [model for model in pool if meets(model, final)]
+    for model in pool:
+        if model not in able:
+            why.setdefault(model.id, "lacks:" + missing(model, final))
     if len(able) < len(pool):
         excluded["inferred_capability"] = len(pool) - len(able)
     previous = (profile.get("history") or {}).get("previous_model")
     kept = prune(able, language, price_of, policy.get("dominance", "same_processor"), {previous})
     if len(kept) < len(able):
         excluded["dominated"] = len(able) - len(kept)
+    for model in able:
+        if model not in kept:
+            why.setdefault(model.id, "dominated")
     items = [item for item in (priced(model) for model in kept) if item]
+    for model in kept:
+        if not any(item["model"] is model for item in items):
+            why.setdefault(model.id, "unpriced")
     margin = policy.get("search_research_margin")
     qualifying = [item for item in items if floor_level(item["model"], final, language, margin) >= final.difficulty]
     below = sorted((item for item in items if item not in qualifying),
                    key=lambda item: (-floor_level(item["model"], final, language, margin), item["score"]))
+    for item in below:
+        why.setdefault(item["model"].id, "below_level")
 
     def alternatives(rows, code):
         return [entry(item["model"], item, final, code) | {"requires_confirmation": True} for item in rows[:3]]
@@ -261,6 +313,9 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
                            "text": "No model available to Auto meets this request's level. Choose a model or confirm a lower one."}}
     if ceiling is not None:
         within = [item for item in qualifying if item["cost"]["usd"] <= ceiling]
+        for item in qualifying:
+            if item not in within:
+                why.setdefault(item["model"].id, "over_ceiling")
         if not within:
             over = sorted(qualifying, key=lambda item: item["score"])
             return {"status": "cost_ceiling", "requirements": final.public(), "notes": notes, "excluded": excluded,
@@ -270,6 +325,9 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
         qualifying = within
     if budget is not None:
         affordable = [item for item in qualifying if item["hold"] <= budget]
+        for item in qualifying:
+            if item not in affordable:
+                why.setdefault(item["model"].id, "over_budget")
         if not affordable:
             cheaper = sorted((item for item in below if item["hold"] <= budget),
                              key=lambda item: (-floor_level(item["model"], final, language, margin), item["score"]))

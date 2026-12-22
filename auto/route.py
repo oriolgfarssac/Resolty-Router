@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
-from auto import features
+from auto import features, intent
 from auto.classifier import CpuClassifier, LlmClassifier, ceiling_usd, classifier_model
 from auto.rank import rank
 from auto.taxonomy import ATTACHMENTS, TASKS, DIFFICULTIES, SEARCH, OUTPUTS
@@ -277,11 +277,22 @@ class Router:
         now = self.clock()
         language = profile["language"] or features.language(profile["prompt"]).split("+")[0]
         profile["language"] = language
-        profile["requested"] = features.requested_model(profile["prompt"], [
-            settings.models[model] for model in profile["eligible"] if model in settings.models])
+        offered = [settings.models[model] for model in profile["eligible"] if model in settings.models]
+        asked = intent.read(profile["prompt"], offered)
+        profile["requested"] = asked.requested
+        request = {"source": "message" if asked.requested else None, "asked": asked.asked, "mentions": asked.mentions[:6]}
         mark = time.perf_counter()
         requirements, probabilities = self.cpu.decide(profile, language)
         timings["cpu_ms"] = (time.perf_counter() - mark) * 1000
+        # What the rules can't settle goes to the LLM classifier: a model name that may or may not be a request
+        # ("Gemini is better, right?"), and words that may mean a web lookup ("find out who runs acme").
+        escalation = list(requirements.escalation)
+        if asked.unsure:
+            escalation.append("model_request")
+        if (requirements.search != "required" and "search" not in escalation
+                and features.search_hint(profile["prompt"]) and not features.acknowledgement(profile["prompt"])):
+            escalation.append("search")
+        requirements = replace(requirements, escalation=escalation)
         classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
         cost = None
         # With no budget only free models can be chosen, so Resolty never pays to classify the request.
@@ -309,6 +320,10 @@ class Router:
                 classifier.update(model=model.id, cost_usd=cost)
                 if labels is not None:
                     labels.confidence, labels.escalation = requirements.confidence, requirements.escalation
+                    if asked.unsure and not profile["requested"]:
+                        resolved = intent.resolve(labels.model_request, offered)
+                        if resolved:
+                            profile["requested"], request = resolved[0], {**request, "source": "classifier", "asked": resolved[1]}
                     requirements = self.cpu.merge(requirements, labels, probabilities)
                     classifier["used"] = "llm"
                 else:
@@ -323,7 +338,7 @@ class Router:
         local_busy = await self.local_state(profile, now)
         decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now, local_busy), durable)
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
-                        classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable,
+                        classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable, request=request,
                         category=decision["requirements"]["category"])
         if durable:
             mark = time.perf_counter()

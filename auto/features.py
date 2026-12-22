@@ -126,6 +126,27 @@ LIVE = [
 ]
 
 
+# Words that may mean a web lookup without saying so in a way the patterns above are sure of: "find out who
+# runs acme", "latest iPhone", "is this site legit?". They don't make search required on their own; they send
+# the message to the LLM classifier, which reads it whole.
+SEARCH_HINT = re.compile(
+    # Asking for a lookup in other words, and Google as a verb rather than its products ("Google Sheets").
+    r"\b(?:search|research|find\s+out|look\s+into|investigate|busca|buscar|averigua|investiga|investigar|cerca|cercar|"
+    r"esbrina|recherche|google(?:a|ar)?(?!\s+(?:docs|sheets|slides|drive|maps|calendar|cloud|analytics|ads|fonts|forms|"
+    r"translate|workspace|play|meet|chrome))"
+    # Things that change: what is newest, happened lately or is true right now.
+    r"|latest|newest|most\s+recent|nowadays|these\s+days|this\s+(?:week|month|year)|today|yesterday|right\s+now|news|"
+    r"ultimo|ultima|ultimos|ultimas|ultim|ultima|darrer|darrera|hoy|ayer|avui|ahir|esta\s+semana|aquesta\s+setmana|"
+    r"noticias|noticies|actualidad|actualitat|actualite)\b"
+    # A website named by its address.
+    r"|\b[a-z0-9][a-z0-9-]*\.(?:com|net|org|io|ai|app|dev|es|cat|eu|co)\b")
+
+
+def search_hint(text):
+    opening = fold(text[:REQUEST_WINDOW * 2])
+    return bool(SEARCH_HINT.search(opening))
+
+
 def search_request(text):
     """The user asks for a web search, or asks something only live data answers (the time now, today's weather,
     news, prices or scores)."""
@@ -244,62 +265,7 @@ def vectorize(features):
     return {index: value / norm for index, value in vector.items()}
 
 
-# Explicit model requests: only a phrase at the very start of the user's own message counts, so text
-# pasted later (or anything inside an attached file, which the Router never receives) can't steer routing.
-REQUEST = re.compile(
-    r"^\s*(?:please[, ]+|por favor[, ]+|si us plau[, ]+)?(?:use|using|with|ask|try|answer with|reply with|"
-    r"usa|utiliza|usando|con|pregunta a|que responda|amb|fes servir|utilitza|fent servir|respon amb)\s+"
-    # A dot ends the name only before a space or the end, so "Sonnet 5.5" stays whole.
-    r"(?P<target>[a-z0-9][a-z0-9 .\-]{1,40}?)(?:\s*(?:[:,;!]|\.(?=\s|$)|\s-\s)|\s+(?:for|para|per|to|por favor|please|si us plau)\b|\s*$)",
-    re.I)
-
-
-def model_aliases(models):
-    """Names from the registry: full display names and creator families, never a hand-written list."""
-    exact, families = {}, {}
-    for model in models:
-        exact[fold(model.name)] = model.id
-        exact[fold(model.id.split("/", 1)[1]).replace("-", " ")] = model.id
-        words = fold(model.name).split()
-        family = words[0].split("-")[0].rstrip("0123456789.")
-        if len(family) >= 3:
-            families.setdefault(family, set()).add(model.id)
-        # The maker names its models too: "use Google", "use Anthropic", "use Mistral" (mistralai).
-        maker = fold(model.model_creator).replace("-", "")
-        for name in {maker, maker[:-2] if maker.endswith("ai") and len(maker) > 5 else maker}:
-            if len(name) >= 3:
-                families.setdefault(name, set()).add(model.id)
-        # Product lines named after the creator ("Opus 5.5", "Sonnet") are aliases too.
-        if len(words) >= 2 and words[1].isalpha() and len(words[1]) >= 3:
-            if len(words) > 2:
-                exact.setdefault(" ".join(words[1:]), model.id)
-            families.setdefault(words[1], set()).add(model.id)
-    return exact, families
-
-
-# Words around a name that are not part of it: "use a Gemini model", "usa el modelo de Mistral".
-TARGET_LEADING = {"a", "an", "the", "some", "any", "un", "una", "el", "la", "els", "les", "lo", "modelo", "model", "de", "del"}
-TARGET_TRAILING = {"model", "models", "modelo", "modelos", "one", "ai"}
-
-
 def requested_model(text, models):
-    match = REQUEST.match(fold(text[:REQUEST_WINDOW]))
-    if not match:
-        return None
-    words = match.group("target").replace("-", " ").split()
-    while words and words[0] in TARGET_LEADING:
-        words = words[1:]
-    while len(words) > 1 and words[-1] in TARGET_TRAILING:
-        words = words[:-1]
-    target = " ".join(words)
-    if not target:
-        return None
-    exact, families = model_aliases(models)
-    for name in sorted(exact, key=len, reverse=True):
-        candidate = " ".join(name.replace("-", " ").split())
-        if target == candidate or target.startswith(candidate + " "):
-            return {"model": exact[name]}
-    family = target.split()[0]
-    if family in families:
-        return {"family": family, "models": sorted(families[family])}
-    return None
+    """The model, family or maker the user asks to answer (see auto/intent.py), or None."""
+    from auto import intent
+    return intent.read(text, models).requested
