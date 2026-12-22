@@ -152,7 +152,7 @@ def main():
         levels = profile.get("levels")
         print(model.ljust(32), " ".join(f"{k[:5]}={v}" for k, v in levels.items()) if levels else "no evidence")
     if "--write" in sys.argv:
-        REGISTRY.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+        REGISTRY.write_text(json.dumps(registry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print("models.json updated")
     if "--table" in sys.argv:
         path = Path(sys.argv[sys.argv.index("--table") + 1])

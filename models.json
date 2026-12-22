@@ -3626,7 +3626,51 @@
     },
     "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/mistral-large-4-0",
     "updated": "2026-12-22",
-    "version": "2026-12-22"
+    "version": "2026-12-22",
+    "auto": {
+      "status": "benchmark_prior",
+      "levels": {
+        "math_reasoning": 2,
+        "conversation": 2,
+        "writing": 2,
+        "transform": 2,
+        "support": 2,
+        "creative": 2,
+        "coding": 2,
+        "research": 1,
+        "document_analysis": 2,
+        "data_analysis": 2
+      },
+      "confidence": {
+        "math_reasoning": "high",
+        "conversation": "medium",
+        "writing": "medium",
+        "transform": "medium",
+        "support": "medium",
+        "creative": "medium",
+        "coding": "low",
+        "research": "medium",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
+      "basis": {
+        "rules": "auto-profiles-2",
+        "snapshot": "2026-12-15",
+        "tasks": {
+          "math_reasoning": "frontiermath 0.59",
+          "conversation": "arena_text 1415 (131 below best)",
+          "writing": "arena_text 1415 (131 below best)",
+          "transform": "arena_text 1415 (131 below best)",
+          "support": "arena_text 1415 (131 below best)",
+          "creative": "arena_text 1415 (131 below best)",
+          "coding": "reasoning proxy, capped at 3 (no SWE-bench score)",
+          "research": "simpleqa_verified 0.20",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning, capped at 3"
+        },
+        "evaluation": null
+      }
+    }
   },
   {
     "id": "mistralai/mistral-small-2603",
@@ -3653,7 +3697,58 @@
     },
     "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/mistral-small-4-0-26-03 · Cached input at 10% of the input price, per Mistral's prompt-caching page, which applies unless the pricing page lists a cached rate.",
     "updated": "2026-12-22",
-    "version": "2026-12-22"
+    "version": "2026-12-22",
+    "auto": {
+      "status": "founder_provisional",
+      "levels": {
+        "conversation": 1,
+        "writing": 1,
+        "transform": 1,
+        "support": 1,
+        "creative": 1,
+        "math_reasoning": 1,
+        "coding": 1,
+        "research": 0,
+        "document_analysis": 1,
+        "data_analysis": 1
+      },
+      "confidence": {
+        "conversation": "low",
+        "writing": "low",
+        "transform": "low",
+        "support": "low",
+        "creative": "low",
+        "math_reasoning": "low",
+        "coding": "low",
+        "research": "none",
+        "document_analysis": "low",
+        "data_analysis": "low"
+      },
+      "basis": {
+        "rules": "auto-profiles-2 applied to the nearest evidence",
+        "set": "2026-12-22",
+        "tasks": {
+          "conversation": "LMArena: no score. Predecessor Mistral Small 3.2 (2506) 1338, 208 below best → 1",
+          "writing": "LMArena: no score. Predecessor Mistral Small 3.2 (2506) 1338, 208 below best → 1",
+          "transform": "LMArena: no score. Predecessor Mistral Small 3.2 (2506) 1338, 208 below best → 1",
+          "support": "LMArena: no score. Predecessor Mistral Small 3.2 (2506) 1338, 208 below best → 1",
+          "creative": "LMArena: no score. Predecessor Mistral Small 3.2 (2506) 1338, 208 below best → 1",
+          "math_reasoning": "gpqa_diamond 0.57 without reasoning (Artificial Analysis, as listed by OpenRouter) → 1",
+          "coding": "reasoning proxy (no SWE-bench score)",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "lower of language and reasoning",
+          "data_analysis": "reasoning"
+        },
+        "sources": [
+          "https://lmarena.ai/leaderboard/text",
+          "https://openrouter.ai/mistralai/mistral-small-2603",
+          "https://artificialanalysis.ai/models/releases/mistral-small-4",
+          "https://mistral.ai/news/mistral-small-4/"
+        ],
+        "evaluation": null
+      },
+      "notes": "Not in the Epoch AI or LMArena data. Set by hand from the nearest public evidence; replace with benchmark_prior when either source lists the model, or with an evaluation."
+    }
   },
   {
     "id": "mistralai/ministral-14b-2512",
@@ -3679,6 +3774,56 @@
     },
     "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/ministral-3-14b-25-12 · Cached input at 10% of the input price, per Mistral's prompt-caching page, which applies unless the pricing page lists a cached rate.",
     "updated": "2026-12-22",
-    "version": "2026-12-22"
+    "version": "2026-12-22",
+    "auto": {
+      "status": "founder_provisional",
+      "levels": {
+        "conversation": 1,
+        "writing": 1,
+        "transform": 1,
+        "support": 1,
+        "creative": 1,
+        "math_reasoning": 0,
+        "coding": 0,
+        "research": 0,
+        "document_analysis": 0,
+        "data_analysis": 0
+      },
+      "confidence": {
+        "conversation": "low",
+        "writing": "low",
+        "transform": "low",
+        "support": "low",
+        "creative": "low",
+        "math_reasoning": "none",
+        "coding": "none",
+        "research": "none",
+        "document_analysis": "none",
+        "data_analysis": "none"
+      },
+      "basis": {
+        "rules": "auto-profiles-2 applied to the nearest evidence",
+        "set": "2026-12-22",
+        "tasks": {
+          "conversation": "LMArena: no score. Mistral describes it as comparable to Mistral Small 3.2 (2506), 1338, 208 below best → 1",
+          "writing": "LMArena: no score. Mistral describes it as comparable to Mistral Small 3.2 (2506), 1338, 208 below best → 1",
+          "transform": "LMArena: no score. Mistral describes it as comparable to Mistral Small 3.2 (2506), 1338, 208 below best → 1",
+          "support": "LMArena: no score. Mistral describes it as comparable to Mistral Small 3.2 (2506), 1338, 208 below best → 1",
+          "creative": "LMArena: no score. Mistral describes it as comparable to Mistral Small 3.2 (2506), 1338, 208 below best → 1",
+          "math_reasoning": "no independent score for the instruct model Resolty runs (published scores are for the reasoning variant)",
+          "coding": "no coding or reasoning benchmark",
+          "research": "no simpleqa_verified score",
+          "document_analysis": "needs language and reasoning evidence",
+          "data_analysis": "no reasoning benchmark"
+        },
+        "sources": [
+          "https://docs.mistral.ai/models/ministral-3-14b-25-12",
+          "https://lmarena.ai/leaderboard/text",
+          "https://arxiv.org/abs/2601.08584"
+        ],
+        "evaluation": null
+      },
+      "notes": "Not in the Epoch AI or LMArena data. Set by hand from the nearest public evidence; replace with benchmark_prior when either source lists the model, or with an evaluation."
+    }
   }
 ]

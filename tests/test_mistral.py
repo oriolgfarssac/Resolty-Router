@@ -83,3 +83,21 @@ def test_small_and_ministral_settle_without_thinking(settings, monkeypatch):
         _, _, frames, receipt = run(settings, monkeypatch, model_id, reply(native, usage, thinking=False), count=0, sse_done=True)
         assert receipt["billing_status"] == "actual", receipt
         assert Decimal(receipt["total_cost"]) == (50 * Decimal(rates[0]) + 20 * Decimal(rates[1])) / 1_000_000
+
+
+def test_mistral_models_have_auto_ratings_and_are_chosen_when_they_are_the_best_offer(settings):
+    """Large 4 is rated from Epoch AI and LMArena like every other model; Small 4 and Ministral 14B, which neither
+    source lists yet, carry cautious founder ratings. A member whose Auto excludes the cheaper makers gets Mistral."""
+    from auto import profiles
+    from test_auto import NOW, POLICY, needs, profile
+    from auto.rank import rank
+    large, small, ministral = (settings.models[model] for model in
+                               ("mistralai/mistral-large-4-0", "mistralai/mistral-small-2603", "mistralai/ministral-14b-2512"))
+    assert large.auto["status"] == "benchmark_prior" and profiles.level(large, "writing", "en") == 2
+    assert {small.auto["status"], ministral.auto["status"]} == {"founder_provisional"}
+    assert all(profiles.in_pool(model, "provisional") and not profiles.in_pool(model, "evaluated") for model in (large, small, ministral))
+    others = sorted({model.model_creator for model in settings.models.values()} - {"mistralai"})
+    for level, expected in ((1, {small.id, ministral.id, large.id}), (2, {large.id})):
+        found = rank(settings.models, profile(settings, excluded_creators=others), needs(task="writing", difficulty=level),
+                     POLICY, NOW, settings, lambda model: model.enabled)
+        assert found["status"] == "routed" and found["candidates"][0]["model"] in expected, found
