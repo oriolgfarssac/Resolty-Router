@@ -305,8 +305,8 @@ def test_catalog_confirms_access_within_a_bound(settings):
     assert listed[SOL_MODEL]["capabilities"]["reasoning"] is True
     assert listed["deepseek/deepseek-v4-pro"]["architecture"]["input_modalities"] == ["text", "text_file"]
     assert listed["anthropic/claude-sonnet-5.5"]["availability"] == "credential_invalid"
-    assert not any(id.startswith("mistralai/") for id in listed)
-    assert catalog["names"]["mistralai/mistral-small-2603"] == "Mistral Small 4"
+    assert listed["mistralai/mistral-small-2603"]["provider_name"] == "Mistral AI"
+    assert {"mistralai/mistral-large-4-0", "mistralai/ministral-14b-2512"} <= set(listed)
 
 
 def test_catalog_serves_expired_checks_while_they_refresh(settings):
@@ -1324,7 +1324,7 @@ def test_manual_text_stream_to_every_official_model(settings, monkeypatch, model
     monkeypatch.setattr("main.utcnow", lambda: datetime(2026, 12, 7, 12, tzinfo=timezone.utc))
     hosts = {"openai": "api.openai.com", "anthropic": "api.anthropic.com",
              "google": "generativelanguage.googleapis.com",
-             "deepseek": "api.deepseek.com", "xai": "api.x.ai",
+             "deepseek": "api.deepseek.com", "xai": "api.x.ai", "mistral": "api.mistral.ai",
              "alibaba": "llm-example.eu-central-1.maas.aliyuncs.com"}
     messages = [{"role": "system", "content": "Use euros."}, {"role": "user", "content": "Remember the plan."},
                 {"role": "assistant", "content": "Previous answer."}, {"role": "user", "content": "Continue."}]

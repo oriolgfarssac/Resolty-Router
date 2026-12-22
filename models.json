@@ -3599,5 +3599,86 @@
       },
       "notes": "Q6_K GGUF on an RTX 3060, thinking off, 4,096-token window. Levels set conservatively for everyday writing, rewriting, translation, support replies and simple questions; re-check with Phase 3 evaluation before raising."
     }
+  },
+  {
+    "id": "mistralai/mistral-large-4-0",
+    "provider": "mistral",
+    "native": "mistral-large-4-0",
+    "name": "Mistral Large 4",
+    "description": "Mistral's flagship open-weight model: hybrid instruct and reasoning, 1M-token context.",
+    "context": 1000000,
+    "max_output": 1000000,
+    "capabilities": [
+      "text",
+      "image",
+      "text_file",
+      "reasoning"
+    ],
+    "tier": "paid",
+    "enabled": true,
+    "reasoning_effort": "low",
+    "pricing": {
+      "base": {
+        "input": "0.70",
+        "output": "2.10",
+        "cache_read": "0.07"
+      }
+    },
+    "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/mistral-large-4-0",
+    "updated": "2026-12-22",
+    "version": "2026-12-22"
+  },
+  {
+    "id": "mistralai/mistral-small-2603",
+    "provider": "mistral",
+    "native": "mistral-small-2603",
+    "name": "Mistral Small 4",
+    "description": "Fast, low-cost Mistral model for everyday text and images (Apache 2.0).",
+    "context": 256000,
+    "max_output": 256000,
+    "capabilities": [
+      "text",
+      "image",
+      "text_file"
+    ],
+    "tier": "paid",
+    "enabled": true,
+    "reasoning_effort": "none",
+    "pricing": {
+      "base": {
+        "input": "0.15",
+        "output": "0.60",
+        "cache_read": "0.015"
+      }
+    },
+    "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/mistral-small-4-0-26-03 · Cached input at 10% of the input price, per Mistral's prompt-caching page, which applies unless the pricing page lists a cached rate.",
+    "updated": "2026-12-22",
+    "version": "2026-12-22"
+  },
+  {
+    "id": "mistralai/ministral-14b-2512",
+    "provider": "mistral",
+    "native": "ministral-14b-2512",
+    "name": "Ministral 3 14B",
+    "description": "Compact Mistral model for quick text and image tasks (Apache 2.0).",
+    "context": 256000,
+    "max_output": 256000,
+    "capabilities": [
+      "text",
+      "image",
+      "text_file"
+    ],
+    "tier": "paid",
+    "enabled": true,
+    "pricing": {
+      "base": {
+        "input": "0.20",
+        "output": "0.20",
+        "cache_read": "0.02"
+      }
+    },
+    "source": "https://docs.mistral.ai/inference/pricing · https://docs.mistral.ai/models/ministral-3-14b-25-12 · Cached input at 10% of the input price, per Mistral's prompt-caching page, which applies unless the pricing page lists a cached rate.",
+    "updated": "2026-12-22",
+    "version": "2026-12-22"
   }
 ]

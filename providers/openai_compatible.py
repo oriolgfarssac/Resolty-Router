@@ -33,7 +33,26 @@ def request_for(model, body, output, settings, searches=0, files=False):
         payload["service_tier"] = "default"
     if model.provider == "alibaba":
         alibaba_reasoning(model, payload, output)
+    if model.provider == "mistral":
+        mistral_options(model, payload)
     return url, headers, payload
+
+
+def mistral_options(model, payload):
+    """Standard capacity only, so a reply is never billed at a priority rate the quote did not use; text files go
+    inline; and the model's thinking depth. Mistral counts its thinking trace in the completion, so max_tokens bounds
+    thinking and answer together and the quote's output reservation covers both."""
+    payload["messages"] = [inline_text_files(message) for message in payload["messages"]]
+    payload["service_tier"] = "standard_only"
+    if model.reasoning_effort:
+        payload["reasoning_effort"] = model.reasoning_effort
+    # Replies are not capped below the context window, so the prompt and the reply must share it: Mistral rejects a
+    # request whose prompt plus max_tokens exceeds the context. A text prompt's byte bound is never below its real
+    # size; with images there is no bound, so the reply keeps at most half the window. Sending less than the quoted
+    # output is always safe: the quote reserves the larger amount.
+    prompt = bound_input(model, payload)
+    room = model.context - prompt if prompt is not None else model.context // 2
+    payload["max_tokens"] = max(1, min(payload["max_tokens"], room))
 
 
 def alibaba_reasoning(model, payload, output):
@@ -66,14 +85,14 @@ MESSAGE_TOKENS = 16
 
 
 def bound_input(model, payload):
-    """A strict upper bound on DeepSeek's or Qwen's prompt tokens for a text-only request, or None.
+    """A strict upper bound on DeepSeek's, Qwen's or Mistral's prompt tokens for a text-only request, or None.
 
-    Neither has a token-counting endpoint. Their byte-level BPE tokenizers never make more tokens than the text
+    None has a token-counting endpoint. Their byte-level BPE tokenizers (Mistral's is Tekken) never make more tokens than the text
     has UTF-8 bytes, so the serialized messages (keys and quotes included, which only adds margin) bound the
     prompt. Images and files have no byte bound, so those requests keep the whole-context reservation. The bound
     matters: usage above the quoted input leaves a reply unsettled.
     """
-    if model.provider not in {"deepseek", "alibaba"}:
+    if model.provider not in {"deepseek", "alibaba", "mistral"}:
         return None
     total = TEMPLATE_TOKENS
     for message in payload.get("messages") or []:

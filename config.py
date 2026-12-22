@@ -17,7 +17,7 @@ PRICE_FIELDS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_
 # The image model's per-million-token rates, billed from the provider's reported image usage. Google's image
 # model also writes text, at `image_text_output`; OpenAI's image tool writes none.
 IMAGE_PRICE_FIELDS = ("image_text_input", "image_input", "image_output")
-MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "alibaba",
+MODEL_OWNERS = {"openai": "openai", "anthropic": "anthropic", "google": "google", "deepseek": "alibaba", "mistralai": "mistral",
                 "x-ai": "xai", "qwen": "alibaba", "moonshotai": "alibaba", "z-ai": "alibaba"}
 UNAVAILABLE_MODELS = {
     "openai/gpt-oss-20b": "No approved direct provider route is configured.",
@@ -54,6 +54,8 @@ PROVIDERS = {
     "google": Provider("Google", "https://generativelanguage.googleapis.com/v1beta/models", "GEMINI_API_KEY", "google"),
     "deepseek": Provider("DeepSeek", "https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY", stream_usage=True),
     "xai": Provider("xAI", "https://api.x.ai/v1/chat/completions", "XAI_API_KEY"),
+    # Mistral's La Plateforme. Usage arrives in the final stream chunk without stream_options.
+    "mistral": Provider("Mistral AI", "https://api.mistral.ai/v1/chat/completions", "MISTRAL_API_KEY"),
     # A Frankfurt workspace with the Global deployment scope: inference may run outside the EU.
     "alibaba": Provider("Alibaba Cloud", "https://{workspace}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions",
                         "DASHSCOPE_API_KEY", "alibaba", stream_usage=True),
@@ -95,7 +97,8 @@ class Model:
     daily: int | None = None
     max_input: int | None = None
     thinking_bound: int = 0
-    # Alibaba thinking depth ("low", "medium", "high"): fast models think less before they answer.
+    # Thinking depth sent to Alibaba and Mistral ("low", "medium", "high"; Mistral also takes "none"): fast models
+    # think less before they answer.
     reasoning_effort: str | None = None
     retires_at: str | None = None
     creator: str | None = None
@@ -195,7 +198,7 @@ def load_models(path):
             raise ValueError(f"Invalid model registry entry {model.id}")
         if (not 0 < model.max_output <= model.context or model.tier not in {"free", "paid"}
                 or (model.max_input is not None and not 0 < model.max_input <= model.context)
-                or model.thinking_bound < 0 or model.reasoning_effort not in {None, "low", "medium", "high"}):
+                or model.thinking_bound < 0 or model.reasoning_effort not in {None, "none", "low", "medium", "high"}):
             raise ValueError(f"Invalid limits or tier for {model.id}")
         if not re.fullmatch(r"[@a-zA-Z0-9_./:-]+", model.native) or model.native.startswith("/") or ".." in model.native:
             raise ValueError(f"Invalid native model ID for {model.id}")

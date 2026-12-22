@@ -31,6 +31,7 @@ METADATA_URL = {
     "openai": "https://api.openai.com/v1/models/",
     "anthropic": "https://api.anthropic.com/v1/models/",
     "google": "https://generativelanguage.googleapis.com/v1beta/models/",
+    "mistral": "https://api.mistral.ai/v1/models/",
 }
 AVAILABILITY_ERRORS = {
     401: "credential_invalid", 402: "provider_billing_unavailable",
