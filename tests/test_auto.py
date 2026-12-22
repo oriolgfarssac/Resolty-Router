@@ -78,6 +78,13 @@ def test_explicit_requests_come_only_from_the_users_own_opening(settings):
     pasted = "Summarize this report.\n\n" + "Quarterly figures were stable. " * 10 + "Use Claude Opus 5.5 for this."
     assert features.requested_model(pasted, models) is None
     assert features.requested_model("Use the attached table to compute totals", models) is None
+    # A maker, or a family with an article and "model" around it, names the same choice.
+    for text, family, maker in (("Use google to search about what's resolty.com", "google", "google/"),
+                                ("Use a gemini model to research internet and tell me what's resolty.com", "gemini", "google/"),
+                                ("Use mistral to tell me a joke", "mistral", "mistralai/"),
+                                ("usa un modelo de anthropic para esto", "anthropic", "anthropic/")):
+        found = features.requested_model(text, models)
+        assert found and found["family"] == family and all(model.startswith(maker) for model in found["models"]), (text, found)
 
 
 def test_cpu_classifier_is_deterministic_and_labels_clear_cases():
@@ -93,11 +100,16 @@ def test_cpu_classifier_is_deterministic_and_labels_clear_cases():
 def test_explicit_and_live_data_requests_always_require_search():
     asked = ["Pues búscalo!", "look it up", "search it", "búscalo en internet", "cerca-ho", "Search the web for EU AI Act news",
              "Me podrias decir que dia y hora es en barcelona hoy?", "¿Qué hora es en Tokio?", "What time is it in New York?",
-             "que tiempo hara mañana en Madrid", "precio del bitcoin hoy", "noticias de hoy sobre Apple", "quina hora és a Barcelona?"]
+             "que tiempo hara mañana en Madrid", "precio del bitcoin hoy", "noticias de hoy sobre Apple", "quina hora és a Barcelona?",
+             "Use google to search about what's resolty.com", "Use a gemini model to research internet and tell me what's resolty.com",
+             "search about the new EU AI rules", "research about Resolty", "What's resolty.com?", "tell me about example.io",
+             "busca informacion sobre la empresa Acme", "usa internet para saber quién ganó"]
     not_asked = ["Hola que tal?", "Busca un nombre para mi empresa de pasteles", "Write a search algorithm in Python",
                  "Explain binary search", "What should I do today to be productive?", "Find the bug in this code",
                  "check my grammar", "What is the time complexity of quicksort?", "Que hora es mejor para publicar en Instagram?",
-                 "gracias!", "the price of a product depends on demand", "Google Docs vs Word?"]
+                 "gracias!", "the price of a product depends on demand", "Google Docs vs Word?",
+                 "Use Google Sheets formulas to sum a column", "Use mistral to tell me a joke", "what is a .com domain?",
+                 "Search for the error in this stack trace", "Research methods for a thesis: qualitative or quantitative?"]
     assert [text for text in asked if not features.search_request(text)] == []
     assert [text for text in not_asked if features.search_request(text)] == []
     cpu = CpuClassifier()
@@ -612,3 +624,13 @@ def test_decisions_read_back_from_the_supabase_ledger_serialize_fresh_and_replay
     assert again.json()["replayed"] is True
     assert again.json()["candidates"] == first.json()["candidates"]
     assert isinstance(first.json()["candidates"][0]["cache_hit"], float)
+
+
+@pytest.mark.parametrize("prompt", ["Use google to search about what's resolty.com",
+                                    "Use a gemini model to research internet and tell me what's resolty.com"])
+def test_asking_for_a_maker_and_a_search_routes_to_that_makers_searching_models(settings, prompt):
+    with client(settings, never) as api:
+        decision = route(api, body(settings, prompt=prompt)).json()
+    assert decision["status"] == "routed" and decision["requirements"]["search"] == "required", decision
+    assert decision["candidates"] and all(candidate["model"].startswith("google/") and "search" in settings.models[candidate["model"]].capabilities
+                                          for candidate in decision["candidates"]), decision["candidates"]

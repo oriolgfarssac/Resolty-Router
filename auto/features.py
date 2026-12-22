@@ -86,15 +86,24 @@ def file_request(text):
 
 # Asking to search, in the languages Resolty serves, and questions only live data can answer. Either one makes
 # web search required, whatever the learned model scores: missing a search the user asked for is the worse error.
-SEARCH_VERB = (r"(?:search|look\s+(?:it|this|that|them)?\s*up|google|find|check|busca|buscar|buscame|buscalo|buscala|"
+SEARCH_VERB = (r"(?:search|research|investigate|investiga|investigar|look\s+(?:it|this|that|them)?\s*up|google|find|check|busca|buscar|buscame|buscalo|buscala|"
                r"buscalos|buscalas|busqueda|comprueba|consulta|mira|cerca|cercar|cerca-ho|cercam|busca-ho|comprova|"
                r"recherche|cherche|verifie|such|suche|google|pesquisa|procura)")
-WEB = (r"(?:online|on\s+(?:the\s+)?(?:web|internet|google)|the\s+web|the\s+internet|en\s+(?:la\s+)?(?:web|internet|red|google)|"
+WEB = (r"(?:online|internet|on\s+(?:the\s+)?(?:web|internet|google)|the\s+web|the\s+internet|en\s+(?:la\s+)?(?:web|internet|red|google)|"
        r"a\s+(?:la\s+)?(?:web|internet)|al\s+web|sur\s+(?:le\s+)?(?:web|internet)|im\s+(?:web|internet)|na\s+(?:web|internet))")
 SEARCH_REQUEST = [
     # "search the web for…", "búscalo en internet", "cerca-ho a internet"
     re.compile(rf"\b{SEARCH_VERB}\b[^.?!\n]{{0,40}}?\b{WEB}\b"),
     re.compile(rf"\b(?:web\s+search|search\s+the\s+web|search\s+online|busqueda\s+(?:web|en\s+internet)|cerca\s+web)\b"),
+    # "search about resolty.com", "research about the new EU rules", "busca informacion sobre…"
+    re.compile(r"\b(?:search|research|look\s+up)\s+(?:about|on|into)\b|\b(?:search|look)\s+(?:up\s+)?(?:for\s+)?(?:information|info|news)\b"
+               r"|\b(?:busca|buscar|cerca|cercar|investiga)\s+(?:informacion|informacio|info|noticias|noticies)\b"),
+    # "use google to…", "with the internet", "usa internet": the web itself named as the tool (not Docs, Sheets…)
+    re.compile(r"\b(?:use|using|with|usa|utiliza|amb|fes\s+servir)\s+(?:the\s+)?(?:google|internet|web)\b"
+               r"(?!\s+(?:docs|sheets|slides|drive|maps|calendar|cloud|analytics|ads|fonts|forms|translate)\b)"),
+    # "what's resolty.com?", "tell me about example.io", "que es acme.es": a site only the live web describes
+    re.compile(r"\b(?:what\s+is|what's|whats|tell\s+me\s+(?:about|what)|que\s+es|que\s+son|quin\s+es|que\s+fa|info\s+(?:on|about|sobre))\b"
+               r"[^?!\n]{0,40}?\b[a-z0-9][a-z0-9-]*\.(?:com|net|org|io|ai|app|dev|es|cat|eu|co|info|tech)\b"),
     # A short command on its own, usually a follow-up: "pues búscalo!", "look it up", "search it", "cerca-ho"
     re.compile(r"^(?:\W*(?:pues|vale|ok|okay|then|so|doncs|entonces|alors|please|por favor|si|yes|va)\W+)?"
                r"(?:buscalo|buscala|buscalos|buscalas|buscamelo|buscamela|busca(?:lo)?\s+(?:tu|tú)|busca-ho|cerca-ho|cercaho|"
@@ -255,6 +264,11 @@ def model_aliases(models):
         family = words[0].split("-")[0].rstrip("0123456789.")
         if len(family) >= 3:
             families.setdefault(family, set()).add(model.id)
+        # The maker names its models too: "use Google", "use Anthropic", "use Mistral" (mistralai).
+        maker = fold(model.model_creator).replace("-", "")
+        for name in {maker, maker[:-2] if maker.endswith("ai") and len(maker) > 5 else maker}:
+            if len(name) >= 3:
+                families.setdefault(name, set()).add(model.id)
         # Product lines named after the creator ("Opus 5.5", "Sonnet") are aliases too.
         if len(words) >= 2 and words[1].isalpha() and len(words[1]) >= 3:
             if len(words) > 2:
@@ -263,11 +277,23 @@ def model_aliases(models):
     return exact, families
 
 
+# Words around a name that are not part of it: "use a Gemini model", "usa el modelo de Mistral".
+TARGET_LEADING = {"a", "an", "the", "some", "any", "un", "una", "el", "la", "els", "les", "lo", "modelo", "model", "de", "del"}
+TARGET_TRAILING = {"model", "models", "modelo", "modelos", "one", "ai"}
+
+
 def requested_model(text, models):
     match = REQUEST.match(fold(text[:REQUEST_WINDOW]))
     if not match:
         return None
-    target = " ".join(match.group("target").replace("-", " ").split())
+    words = match.group("target").replace("-", " ").split()
+    while words and words[0] in TARGET_LEADING:
+        words = words[1:]
+    while len(words) > 1 and words[-1] in TARGET_TRAILING:
+        words = words[:-1]
+    target = " ".join(words)
+    if not target:
+        return None
     exact, families = model_aliases(models)
     for name in sorted(exact, key=len, reverse=True):
         candidate = " ".join(name.replace("-", " ").split())
