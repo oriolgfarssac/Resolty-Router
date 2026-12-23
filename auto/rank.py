@@ -9,7 +9,7 @@ from decimal import Decimal
 import search as search_tool
 from auto import profiles
 from auto.classifier import Requirements
-from auto.cost import expected_cost, fits_context, minimum_hold, output_floor
+from auto.cost import context_need, expected_cost, minimum_hold, output_floor
 from auto.taxonomy import ATTACHMENT_CAPABILITY, DIFFICULTY_LABEL, TASK_LABEL, TASKS
 from pricing import rates_for
 
@@ -177,15 +177,18 @@ def entry(model, item, requirements, code):
 def rank(models, profile, requirements, policy, now, settings, usable, durable=True):
     """The routing decision. Besides the candidates it lists, in `left_out`, every eligible model that is not a
     candidate with the one reason it was passed over, so a wrong choice can be traced to its cause."""
-    why = {}
-    decision = choose(models, profile, requirements, policy, now, settings, usable, durable, why)
+    why, sizes = {}, {}
+    decision = choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes)
     listed = {item["model"] for item in decision["candidates"]}
-    decision["left_out"] = [{"model": model_id, "reason": why.get(model_id, "ranked_lower")}
+    # A model left out for its context carries the tokens the reply needs and the model's limit, so a refusal can be
+    # checked against the numbers. Counts only: nothing of the conversation.
+    decision["left_out"] = [{"model": model_id, "reason": why.get(model_id, "ranked_lower"),
+                             **(sizes[model_id] if why.get(model_id, "").startswith("context") else {})}
                             for model_id in profile["eligible"] if model_id not in listed]
     return decision
 
 
-def choose(models, profile, requirements, policy, now, settings, usable, durable, why):
+def choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes):
     notes = []
     excluded = {}
 
@@ -202,15 +205,30 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
             drop("user_excluded", model_id)
         else:
             permitted.append(model)
-    capable = []
+    able_to_read = []
     for model in permitted:
         lacking = hard_missing(model, profile)
         if lacking:
             drop("capability", model.id, lacking)
-        elif not fits_context(model, profile, policy, requirements):
-            drop("context", model.id)
         else:
+            able_to_read.append(model)
+    # Context comes before any ranking. A model takes the reply when its window holds everything; when no model can,
+    # one that holds what the App never leaves out still can (the oldest turns and optional context then stay out,
+    # as the App does today). Resolty's own model only ever takes the complete context.
+    needs = {model.id: context_need(model, profile, policy, requirements) for model in able_to_read}
+    complete = {model.id for model in able_to_read if needs[model.id]["complete"] <= needs[model.id]["limit"]}
+    capable, windowed = [], set()
+    for model in able_to_read:
+        need = needs[model.id]
+        if model.id in complete:
             capable.append(model)
+        elif not model.local and need["required"] <= need["limit"]:
+            capable.append(model)
+            windowed.add(model.id)
+        else:
+            needed = need["complete"] if model.local else need["required"]
+            sizes[model.id] = {"need_tokens": needed, "limit_tokens": need["limit"]}
+            drop("context", model.id, "local_window" if model.local else None)
     requested = profile.get("requested") or {}
     pool = [model for model in capable if profiles.in_pool(model, profile["profile_mode"])]
     for model in capable:
@@ -232,7 +250,7 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
         if cost is None:
             return None
         return {"model": model, "cost": cost, "hold": minimum_hold(model, final, profile, policy),
-                "floor": output_floor(final, policy),
+                "floor": output_floor(final, policy), "windowed": model.id in windowed,
                 "score": score(model, cost["usd"], profile, policy)}
 
     budget = profile.get("budget_usd")
@@ -275,6 +293,14 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
         why.clear()
         why.update(before)
 
+    if not pool and able_to_read and not capable:
+        # Every model the member may use for Auto can read the request, and none has room for it.
+        largest = max(needs.values(), key=lambda need: need["limit"])
+        return {"status": "context_limit", "requirements": final.public(), "notes": notes, "excluded": excluded,
+                "candidates": [], "context": {"need_tokens": min(sizes[model.id]["need_tokens"] for model in able_to_read),
+                                              "largest_limit_tokens": largest["limit"]},
+                "reason": {"code": "context_limit",
+                           "text": "This request is longer than the context of every model available to Auto."}}
     if not pool:
         return {"status": "no_eligible_model", "requirements": final.public(), "notes": notes, "excluded": excluded,
                 "candidates": [], "reason": {"code": "no_eligible_model",
@@ -336,12 +362,13 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
                     "reason": {"code": "insufficient_budget",
                                "text": "The remaining budget doesn't cover a model that meets this request's level."}}
         qualifying = affordable
-    ranked = sorted(qualifying, key=lambda item: (item["score"], item["model"].id))
+    # A model that holds the whole conversation ranks before one that would leave its oldest turns out.
+    ranked = sorted(qualifying, key=lambda item: (item["windowed"], item["score"], item["model"].id))
     best = ranked[0]
     code = "lowest_cost"
     tolerance = Decimal(str(policy["continuity_tolerance"]))
     keep = next((item for item in ranked if item["model"].id == previous), None)
-    if keep is not None and keep["score"] <= best["score"] * (1 + tolerance):
+    if keep is not None and keep["windowed"] <= best["windowed"] and keep["score"] <= best["score"] * (1 + tolerance):
         best, code = keep, "continuity"
     if code == "lowest_cost" and best["model"].tier == "free":
         code = "free_model"

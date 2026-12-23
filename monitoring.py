@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote
@@ -64,6 +65,8 @@ class ProviderStatus:
         self.probe_lock = asyncio.Lock()
         self.probes = asyncio.Semaphore(5)
         self.probing = {}
+        # Resolty's own server: the context of one slot and the slot count llama.cpp reports, by model id.
+        self.local_windows = {}
 
     def probe_in_background(self, model, now):
         """Start one access check per model that keeps running past a caller's time limit."""
@@ -130,10 +133,50 @@ class ProviderStatus:
             listed = {mapping(item).get("id") for item in mapping(read_json(response.content)).get("data") or []
                       if isinstance(item, dict)} if response.is_success else set()
             healthy = model.native in listed
+            if healthy:
+                await self.read_local_window(model, key)
             self.observe_model(model, "operational" if healthy else "provider_temporarily_unavailable", "health",
                                authenticated=None if healthy else (False if response.status_code in {401, 403} else None))
         except (httpx.HTTPError, ValueError):
             self.observe_model(model, "provider_temporarily_unavailable", "health")
+
+    async def read_local_window(self, model, key):
+        """llama.cpp divides --ctx-size among its --parallel slots, and one request gets one slot. Its /props reports
+        the context of a slot and the number of slots, so Auto and the catalog use the window the server really has,
+        not the one it was meant to have. Without an answer the catalog value stands and the window is "unverified"."""
+        local = self.settings.local
+        try:
+            async with self.probes:
+                response = await self.client.get(local.url + "/props", timeout=3,
+                                                 headers={"Authorization": f"Bearer {key}", **local.access_headers})
+            data = mapping(read_json(response.content)) if response.is_success else {}
+        except (httpx.HTTPError, ValueError):
+            data = {}
+        slot = mapping(data.get("default_generation_settings")).get("n_ctx")
+        slots = data.get("total_slots")
+        window = {"slot_context": slot if type(slot) is int and slot > 0 else None,
+                  "slots": slots if type(slots) is int and slots > 0 else None}
+        if window["slot_context"] is None and model.id in self.local_windows:
+            return  # A failed read keeps the last verified window.
+        if self.local_windows.get(model.id) != window:
+            mismatch = ((window["slot_context"] is not None and window["slot_context"] < model.context)
+                        or (window["slots"] is not None and window["slots"] < local.max_concurrent))
+            (LOG.warning if mismatch else LOG.info)(encode({
+                "event": "local_window_mismatch" if mismatch else "local_window", "model": model.id,
+                "slot_context": window["slot_context"], "catalog_context": model.context, "slots": window["slots"],
+                "max_concurrent": local.max_concurrent}))
+        self.local_windows[model.id] = window
+
+    def effective(self, model):
+        """The model with the context its server really serves: a slot smaller than the catalog's window lowers it,
+        and the reply's output keeps leaving at least 512 tokens for input, as with_local_output does."""
+        slot = (self.local_windows.get(model.id) or {}).get("slot_context") if model.local else None
+        if slot is None or slot >= model.context:
+            return model
+        return replace(model, context=slot, max_output=max(256, min(model.max_output, slot - 512)))
+
+    def effective_models(self, models):
+        return {model_id: self.effective(model) for model_id, model in models.items()} if self.local_windows else models
 
     async def probe_model(self, model, now):
         if not self.settings.usable(model, now):

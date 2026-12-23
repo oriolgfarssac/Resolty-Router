@@ -1,7 +1,7 @@
 """Resolty's own inference server: llama.cpp's OpenAI-compatible Chat Completions, text only.
 
 The server sits behind a Cloudflare Tunnel that admits only requests carrying the Router's Access service token,
-and llama.cpp checks its own API key as well. Only POST /v1/chat/completions and GET /health are used. The
+and llama.cpp checks its own API key as well. Only POST /v1/chat/completions, GET /v1/models and GET /props are used. The
 model's thinking mode is turned off per request, so every output token is part of the visible answer.
 """
 from protocol import GatewayError

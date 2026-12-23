@@ -981,7 +981,8 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
         gateway = request.app.state.gateway
         settings = gateway.settings
         now = utcnow()
-        usable = [model for model in settings.models.values() if settings.usable(model, now)]
+        # Resolty's own model is listed with the window its server reports, so the App sizes its context to it.
+        usable = [gateway.status.effective(model) for model in settings.models.values() if settings.usable(model, now)]
         # Confirm account access with bounded, cached metadata checks so the catalog never lists
         # a model the provider key cannot reach. A slow check leaves the model "unverified".
         if settings.catalog_probe_seconds > 0 and usable:
@@ -1054,6 +1055,10 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
                                                "queue": gateway.settings.local.queue}
             except GatewayError:
                 data["resolty"]["capacity"] = None
+            # Each slot's context as llama.cpp reports it (None: not verified), beside the catalog's window.
+            data["resolty"]["windows"] = {model.id: {"catalog_context": model.context,
+                                                     **gateway.status.local_windows.get(model.id, {"slot_context": None, "slots": None})}
+                                          for model in gateway.settings.models.values() if model.local}
         return JSONResponse({"data": data}, headers=HEADERS)
 
     @app.get("/internal/availability", dependencies=[Depends(ops_authorized)])

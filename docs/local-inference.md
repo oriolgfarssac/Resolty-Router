@@ -12,7 +12,8 @@ App (Vercel) ── X-Resolty-Subject, budget 0 ──▶ Router (Vercel) ──
 ```
 
 - The App never calls the server and never holds its credentials.
-- Router → server calls: `GET /v1/models` (health; checks the model is loaded) and `POST /v1/chat/completions`.
+- Router → server calls: `GET /v1/models` (health; checks the model is loaded), `GET /props` (each slot's context and the
+  slot count) and `POST /v1/chat/completions`. Allow these three paths through the tunnel.
 - A request without the Access token is refused by Cloudflare with 403, before reaching the server.
 
 ## Environment variables (Router Vercel project only)
@@ -48,6 +49,9 @@ and daily usage tables and `public.resolty_gateway_local(...)`, which only `serv
 - Set `--parallel` equal to `LOCAL_LLM_MAX_CONCURRENT`.
 - Set `--ctx-size` to 4096 × `--parallel`: llama.cpp divides the context across its slots, and each request
   needs the full 4096.
+- The Router reads `/props` on every health check. When a slot is smaller than the catalog's 4,096 tokens, Auto and the
+  catalog use the real slot size and the Router logs `local_window_mismatch`; it also logs when there are fewer slots than
+  `LOCAL_LLM_MAX_CONCURRENT`. `/internal/providers` shows both under `resolty.windows`.
 - Thinking is turned off per request (`chat_template_kwargs.enable_thinking=false`).
 
 ## Logs

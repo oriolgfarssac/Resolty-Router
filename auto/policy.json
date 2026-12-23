@@ -1,8 +1,9 @@
 {
-  "version": "auto-policy-4",
+  "version": "auto-policy-5",
   "notes": "Routing parameters. Change only with an offline evaluation on the validation set; never tune on datasets/auto/evaluation.txt.",
   "tokens": {
     "bytes_per_token": 4,
+    "text_file_bytes_per_token": 3,
     "system_overhead": 1200,
     "attachment": {
       "image": 1600,

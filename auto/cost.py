@@ -14,13 +14,32 @@ def dec(value):
     return Decimal(str(value))
 
 
-def input_tokens(profile, policy):
+def attachment_tokens(profile, policy):
+    """Each attachment counts: a text file by its size, other kinds by their typical size. The quote counts them
+    exactly before any hold; a file larger than this guess is caught there and the App routes again without that model."""
     tokens = policy["tokens"]
+    context = profile.get("context")
+    if context is None:
+        return sum(tokens["attachment"].get(kind, 0) for kind in profile.get("attachments") or ())
+    return sum(item["bytes"] // tokens["text_file_bytes_per_token"] + 1 if item["kind"] == "text_file"
+               else tokens["attachment"].get(item["kind"], 0) for item in context["files"])
+
+
+def input_tokens(profile, policy):
+    """Tokens the reply sends: prompt (new this reply), prefix (repeated from earlier replies), total, and required,
+    the part the App never leaves out. With the App's measure (profile["context"]) these are its own counts; an older
+    App sends only the message and the history size, so the system message is a flat allowance."""
+    tokens = policy["tokens"]
+    attachments = attachment_tokens(profile, policy)
+    context = profile.get("context")
+    if context is not None:
+        fresh = context["fixed_tokens"] + context["optional_tokens"] + attachments
+        return {"prompt": fresh, "prefix": context["history_tokens"], "total": fresh + context["history_tokens"],
+                "required": context["fixed_tokens"] + attachments}
     prompt = len(profile["prompt"].encode("utf-8")) // tokens["bytes_per_token"] + 1
     history = int((profile.get("history") or {}).get("tokens") or 0)
-    attachments = sum(tokens["attachment"].get(kind, 0) for kind in profile.get("attachments") or ())
-    return {"prompt": prompt + attachments, "prefix": history + tokens["system_overhead"],
-            "total": prompt + attachments + history + tokens["system_overhead"]}
+    total = prompt + attachments + history + tokens["system_overhead"]
+    return {"prompt": prompt + attachments, "prefix": history + tokens["system_overhead"], "total": total, "required": total}
 
 
 def cache_hit(model, profile, policy):
@@ -105,10 +124,30 @@ def minimum_hold(model, requirements, profile, policy):
     return hold
 
 
-def fits_context(model, profile, policy, requirements=None):
+def context_need(model, profile, policy, requirements=None):
+    """What one model's context must hold for this reply, in tokens: `complete` (everything, nothing left out),
+    `required` (what the App never leaves out) and `limit` (the input the model takes once its output is reserved).
+
+    The App builds the context with the same numbers: it reserves the reply's output, caps every context at its
+    window, and then fits the conversation newest first, leaving out optional context and the oldest turns only
+    when they don't fit. Resolty's own model reserves its whole output (the server's slot holds input and reply).
+    """
     tokens = input_tokens(profile, policy)
+    context = profile.get("context")
     if model.local:
-        # Resolty's own server has a small window that holds the input and the whole reply: the App reserves the
-        # model's full output, so the conversation must fit in what is left without dropping any of it.
-        return tokens["total"] + model.max_output <= model.context
-    return tokens["total"] + output_floor(requirements, policy) <= (model.max_input or model.context)
+        reserve = model.max_output
+    elif context is not None and context["output_tokens"]:
+        reserve = min(context["output_tokens"], model.max_output)
+    else:
+        reserve = output_floor(requirements, policy)
+    limit = min(model.max_input or model.context, model.context - reserve)
+    if context is not None and context["window_tokens"]:
+        limit = min(limit, context["window_tokens"])
+    return {"complete": tokens["total"], "required": tokens["required"], "limit": max(0, limit)}
+
+
+def fits_context(model, profile, policy, requirements=None, complete=True):
+    """Whether the model can take this reply. Resolty's own model always needs the complete context: its window is
+    small, and answering with most of the conversation left out would be a worse reply, not a cheaper one."""
+    need = context_need(model, profile, policy, requirements)
+    return (need["complete"] if complete or model.local else need["required"]) <= need["limit"]

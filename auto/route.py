@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from auto import features, intent
 from auto.classifier import CpuClassifier, LlmClassifier, ceiling_usd, classifier_model
+from auto.cost import input_tokens
 from auto.rank import rank
 from auto.taxonomy import ATTACHMENTS, TASKS, DIFFICULTIES, SEARCH, OUTPUTS
 from protocol import GatewayError, encode
@@ -24,7 +25,9 @@ from validation import invalid
 ENGINE = "auto-v1.0"
 POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
-          "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats"}
+          "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
+          "context"}
+CONTEXT_FIELDS = {"fixed_tokens", "optional_tokens", "history_tokens", "window_tokens", "output_tokens", "files"}
 MAX_BODY = 64_000
 PROMPT_CHARS = 16_000
 STALE_SECONDS = 15
@@ -91,6 +94,35 @@ def previous_labels(value):
     return dict(value)
 
 
+def count(value, name, low=0, high=50_000_000):
+    if type(value) is not int or not low <= value <= high:
+        raise invalid(f"context.{name} must be an integer from {low} to {high}.")
+    return value
+
+
+def read_context(value):
+    """The App's measure of what the reply will send, in tokens, with the same accounting it builds the context with:
+    fixed (the system message, project instructions, notes and the message itself, which are never left out),
+    optional (saved memory, project passages and recalled excerpts, left out first when they don't fit), history
+    (earlier turns, which the App keeps newest first as far as they fit), the window it caps every context at, the
+    output it reserves, and each attachment's kind and size. Counts only: no content."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or value.keys() - CONTEXT_FIELDS or "fixed_tokens" not in value:
+        raise invalid("context carries only token counts and attachment sizes.")
+    files = value.get("files") or []
+    if not isinstance(files, list) or len(files) > 20 or any(
+            not isinstance(item, dict) or item.keys() != {"kind", "bytes"} or item["kind"] not in ATTACHMENTS
+            or type(item["bytes"]) is not int or not 0 <= item["bytes"] <= 1_000_000_000 for item in files):
+        raise invalid("context.files must list each attachment's kind and bytes.")
+    return {"fixed_tokens": count(value["fixed_tokens"], "fixed_tokens", 1),
+            "optional_tokens": count(value.get("optional_tokens", 0), "optional_tokens"),
+            "history_tokens": count(value.get("history_tokens", 0), "history_tokens"),
+            "window_tokens": None if value.get("window_tokens") is None else count(value["window_tokens"], "window_tokens", 1),
+            "output_tokens": None if value.get("output_tokens") is None else count(value["output_tokens"], "output_tokens", 1, 1_000_000),
+            "files": [{"kind": item["kind"], "bytes": item["bytes"]} for item in files]}
+
+
 def read_profile(data, settings):
     if not isinstance(data, dict) or data.keys() - FIELDS:
         raise invalid("The route request includes unsupported parameters.")
@@ -148,11 +180,13 @@ def read_profile(data, settings):
         "classifier_processors": [processor for processor in processors if processor in CLASSIFIER_PROCESSORS],
         "profile_mode": mode,
         "model_stats": stats,
+        "context": read_context(data.get("context")),
     }
 
 
 # Fields that change between an App retry and the first attempt without changing the request itself.
-VOLATILE = ("budget_usd", "model_stats")
+# The context measure is volatile too: saved memory or recalled excerpts can differ on a retry of the same message.
+VOLATILE = ("budget_usd", "model_stats", "context")
 
 
 def fingerprint(profile):
@@ -163,6 +197,19 @@ def fingerprint(profile):
     canonical = json.dumps({**stable, "cost_ceiling_usd": str(profile["cost_ceiling_usd"])},
                            sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     return hashlib.sha256((ENGINE + "\n" + canonical).encode("utf-8")).hexdigest()
+
+
+def log_context(decision, profile, policy):
+    """One line when any model was left out for its context: the tokens needed and each model's limit. Counts and
+    model ids only, never the conversation."""
+    left = [entry for entry in decision.get("left_out") or () if entry["reason"].startswith("context")]
+    if not left:
+        return
+    tokens = input_tokens(profile, policy)
+    LOG.info(encode({"event": "auto_context", "status": decision["status"], "complete_tokens": tokens["total"],
+                     "required_tokens": tokens["required"], "measured": profile.get("context") is not None,
+                     "left_out": [{"model": entry["model"], "need": entry.get("need_tokens"), "limit": entry.get("limit_tokens")}
+                                  for entry in left[:20]]}))
 
 
 class Router:
@@ -336,7 +383,10 @@ class Router:
             # An explicit or live-data request keeps its search whatever the LLM classifier or fallback decided.
             requirements = replace(requirements, search="required")
         local_busy = await self.local_state(profile, now)
-        decision = rank(settings.models, profile, requirements, self.policy, now, settings, self.usable(now, local_busy), durable)
+        # Resolty's own model is weighed with the window its server reports (see ProviderStatus.read_local_window).
+        models = self.gateway.status.effective_models(settings.models)
+        decision = rank(models, profile, requirements, self.policy, now, settings, self.usable(now, local_busy), durable)
+        log_context(decision, profile, self.policy)
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
                         classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable, request=request,
                         category=decision["requirements"]["category"])
