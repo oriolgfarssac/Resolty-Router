@@ -988,12 +988,12 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
         if settings.catalog_probe_seconds > 0 and usable:
             # Checks that miss the bound continue in the background and are cached for later calls.
             # Only never-checked models are waited for: an expired check keeps its last result
-            # while it refreshes, so the catalog answers at once after the first check.
+            # while it refreshes, so the catalog answers at once after the first check. Resolty's own server is
+            # no exception: waiting on its health check through the tunnel held every page load for up to
+            # catalog_probe_seconds. Its check is refreshed here in the background, and Auto, the only way to
+            # reach it, routes on the Router's own health status rather than on the App's catalog.
             probes = [(model, gateway.status.probe_in_background(model, now)) for model in usable]
-            # Resolty's own server is waited for whenever its health result is stale, so an outage leaves the
-            # catalog within seconds instead of after the usual two-minute access check.
-            waiting = [task for model, task in probes if not gateway.status.checked(model)
-                       or (model.local and gateway.status.stale(model))]
+            waiting = [task for model, task in probes if not gateway.status.checked(model)]
             if waiting:
                 await asyncio.wait(waiting, timeout=settings.catalog_probe_seconds)
         data = [

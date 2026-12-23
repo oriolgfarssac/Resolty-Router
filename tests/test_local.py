@@ -166,6 +166,31 @@ def test_catalog_lists_the_free_model_only_when_configured_and_healthy(local_set
         assert LOCAL not in {item["id"] for item in api.get("/v1/models", headers=AUTH).json()["data"]}
 
 
+def test_catalog_answers_from_the_last_health_check_while_it_refreshes(local_settings):
+    """A stale check of Resolty's own server is refreshed in the background: the catalog never waits on the tunnel
+    once the server has been checked, and the next catalog reflects the refreshed result."""
+    import time
+    calls, healthy = [], [True]
+    local_settings.catalog_probe_seconds = 2
+    server = healthy_server(calls)
+
+    def handler(request):
+        if request.url.host != "llm.example.test":
+            return httpx.Response(404)
+        return server(request) if healthy[0] else httpx.Response(530, text="unavailable")
+    with app(local_settings, handler) as api:
+        status = lambda: next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == LOCAL)["availability"]
+        assert status() == "operational"
+        healthy[0] = False
+        gateway = api.app.state.gateway
+        gateway.status.availability[LOCAL] = (time.monotonic() - 1, *gateway.status.availability[LOCAL][1:])
+        assert status() == "operational", "the last result is served while the check refreshes"
+        deadline = time.monotonic() + 3
+        while LOCAL in gateway.status.probing and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert status() == "provider_temporarily_unavailable"
+
+
 # Admission and receipts
 
 def test_free_stream_needs_no_budget_and_settles_at_exactly_zero(local_settings):
