@@ -88,7 +88,7 @@ def registry(tmp_path, **changes):
 def test_shipped_registry_serves_the_local_model_free_and_text_only():
     model = load_models("models.json")[LOCAL]
     assert model.tier == "free" and model.local and model.routing_allowed
-    assert model.capabilities == ["text"] and model.context == 4096 and model.max_output == 1024
+    assert model.capabilities == ["text"] and model.context == 16384 and model.max_output == 4096
     assert not any(model.pricing["base"].values())
     assert model.auto["status"] == "founder_provisional"
 
@@ -142,8 +142,8 @@ def test_catalog_lists_the_free_model_only_when_configured_and_healthy(local_set
     with app(local_settings, handler) as api:
         row = next(item for item in api.get("/v1/models", headers=AUTH).json()["data"] if item["id"] == LOCAL)
         assert row["tier"] == "free" and row["provider"] == "resolty" and row["provider_name"] == "Resolty Local"
-        assert row["availability"] == "operational" and row["context_length"] == 4096
-        assert row["top_provider"]["max_completion_tokens"] == local_settings.models[LOCAL].max_output == 1024
+        assert row["availability"] == "operational" and row["context_length"] == 16384
+        assert row["top_provider"]["max_completion_tokens"] == local_settings.models[LOCAL].max_output == 4096
         assert row["pricing"]["prompt"] == "0" and row["pricing"]["completion"] == "0"
         assert row["architecture"]["input_modalities"] == ["text"]
         assert not any(row["capabilities"][key] for key in ("web_search", "document_generation", "image_generation", "multimodal_input"))
@@ -410,7 +410,7 @@ def test_auto_prefers_the_free_model_for_simple_text_tasks(settings, task, diffi
     (needs(task="research", difficulty=1, search="required"), {}),      # needs web search
     (needs(task="writing", difficulty=2, output="file"), {}),           # needs a file
     (needs(task="writing", difficulty=2), {"attachments": ["pdf"]}),    # needs to read a PDF
-    (needs(task="writing", difficulty=2), {"history": {"tokens": 3000}}),  # does not fit its 4K window
+    (needs(task="writing", difficulty=2), {"history": {"tokens": 13000}}),  # does not fit its 16K window
     (needs(task="writing", difficulty=2, language="ca"), {}),           # weaker in Catalan
 ])
 def test_auto_uses_premium_models_when_the_free_model_is_not_suitable(settings, requirements, changes):
@@ -486,7 +486,7 @@ def test_route_leaves_out_the_free_model_when_its_health_check_fails(local_setti
         assert decision["status"] == "routed" and LOCAL not in {c["model"] for c in decision["candidates"]}
 
 
-@pytest.mark.parametrize("value, expected", [(None, 1024), ("2048", 2048), ("512", 512), ("3584", 3584)])
+@pytest.mark.parametrize("value, expected", [(None, 4096), ("2048", 2048), ("512", 512), ("8000", 8000), ("20000", 16384 - 512)])
 def test_reply_reservation_is_configurable_and_always_leaves_room_for_input(monkeypatch, value, expected):
     from config import Settings
     if value is None:
@@ -497,7 +497,7 @@ def test_reply_reservation_is_configurable_and_always_leaves_room_for_input(monk
     assert settings.models[LOCAL].max_output == expected
     # Paid models keep their own limits.
     assert settings.models["openai/gpt-6.2-sol"].max_output > 4096
-    for bad in ("100", "4000", "lots"):
+    for bad in ("100", "200000", "lots"):
         monkeypatch.setenv("LOCAL_LLM_MAX_OUTPUT_TOKENS", bad)
         with pytest.raises(ValueError):
             Settings()

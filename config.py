@@ -405,9 +405,9 @@ class LocalSettings:
     timeout: float = 150.0
     # How long a health result is trusted.
     health_seconds: int = 15
-    # Tokens kept for each reply out of a slot's context window; the conversation gets the rest. With 4,096 tokens
-    # per slot, 1,024 leaves about 3,000 for the system text, history and message.
-    max_output: int = 1024
+    # Tokens kept for each reply out of a slot's context window; the conversation gets the rest. None (the default)
+    # gives a reply a quarter of the window the server really has: 1,024 of a 4K slot, 4,096 of a 16K one.
+    max_output: int | None = None
 
     @property
     def lease_seconds(self):
@@ -437,14 +437,21 @@ def load_local_settings():
         daily_requests=daily_requests or None, daily_tokens=daily_tokens or None,
         timeout=float(env_int("LOCAL_LLM_TIMEOUT_SECONDS", 150, 10, 600)),
         health_seconds=env_int("LOCAL_LLM_HEALTH_SECONDS", 15, 5, 300),
-        max_output=env_int("LOCAL_LLM_MAX_OUTPUT_TOKENS", 1024, 256, 3584),
+        # Unset: a quarter of the window.
+        max_output=env_int("LOCAL_LLM_MAX_OUTPUT_TOKENS", 0, 256, 131_072) or None,
     )
 
 
-def with_local_output(models, max_output):
-    """Resolty's own models reply with at most LOCAL_LLM_MAX_OUTPUT_TOKENS, always leaving 512 tokens of the context
-    for input. The catalog publishes this limit, so the App sizes its context with the same split, and Auto checks fit."""
-    return {model_id: replace(model, max_output=max(256, min(max_output, model.context - 512))) if model.local else model
+def local_reply_tokens(context, max_output=None):
+    """The reply's share of one of Resolty's own model windows: LOCAL_LLM_MAX_OUTPUT_TOKENS when set, otherwise a
+    quarter of the window, always leaving 512 tokens for input."""
+    return max(256, min(max_output or context // 4, context - 512))
+
+
+def with_local_output(models, max_output=None):
+    """Resolty's own models reply with their share of the window (local_reply_tokens). The catalog publishes this limit,
+    so the App sizes its context with the same split, and Auto checks fit."""
+    return {model_id: replace(model, max_output=local_reply_tokens(model.context, max_output)) if model.local else model
             for model_id, model in models.items()}
 
 

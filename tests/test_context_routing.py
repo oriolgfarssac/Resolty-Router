@@ -77,7 +77,7 @@ def test_the_route_request_accepts_counts_only(settings):
 def test_the_need_mirrors_the_apps_budget(settings):
     local = settings.models[LOCAL]
     need = context_need(local, profile([LOCAL], measure(fixed=1_000, optional=500, history=700)), POLICY)
-    # The free model reserves its whole reply: 4,096 - 1,024 = 3,072 tokens for input.
+    # The free model reserves its whole reply: 16,384 - 4,096 = 12,288 tokens for input.
     assert need == {"complete": 2_200, "required": 1_000, "limit": local.context - local.max_output}
     haiku = settings.models[HAIKU]
     need = context_need(haiku, profile([HAIKU], measure(fixed=1_000, files=[{"kind": "text_file", "bytes": 30_000},
@@ -93,22 +93,22 @@ def test_project_instructions_and_memory_keep_a_long_request_off_the_free_model(
     models = models_with_local(settings)
     small = decide(models, profile([LOCAL, HAIKU], measure(fixed=400)))
     assert small["candidates"][0]["model"] == LOCAL
-    # The same short message in a project with long instructions and saved memory no longer fits 4K.
-    big = decide(models, profile([LOCAL, HAIKU], measure(fixed=2_900, optional=600)))
+    # The same short message in a project with long instructions and saved memory no longer fits the free window.
+    big = decide(models, profile([LOCAL, HAIKU], measure(fixed=11_900, optional=600)))
     assert big["status"] == "routed" and LOCAL not in {c["model"] for c in big["candidates"]}
     entry = left(big, LOCAL)
-    assert entry["reason"] == "context:local_window" and entry["need_tokens"] == 3_500 and entry["limit_tokens"] == 3_072
+    assert entry["reason"] == "context:local_window" and entry["need_tokens"] == 12_500 and entry["limit_tokens"] == 12_288
 
 
 def test_a_long_conversation_never_goes_to_the_free_model_with_its_history_cut(settings):
     models = models_with_local(settings)
-    decision = decide(models, profile([LOCAL, HAIKU], measure(fixed=300, history=5_000)))
+    decision = decide(models, profile([LOCAL, HAIKU], measure(fixed=300, history=13_000)))
     assert decision["candidates"][0]["model"] == HAIKU and left(decision, LOCAL)["reason"] == "context:local_window"
 
 
 def test_the_free_model_is_never_a_fallback_that_cannot_fit(settings):
     models = models_with_local(settings)
-    decision = decide(models, profile([LOCAL, HAIKU, LUNA], measure(fixed=3_500)))
+    decision = decide(models, profile([LOCAL, HAIKU, LUNA], measure(fixed=12_500)))
     assert LOCAL not in {c["model"] for c in decision["candidates"]}
     assert len(decision["candidates"]) >= 2  # every fallback listed fits too
 
@@ -130,16 +130,16 @@ def test_a_model_holding_the_whole_conversation_ranks_before_one_that_would_cut_
 
 def test_a_request_no_model_can_hold_is_a_context_limit_with_numbers(settings):
     models = models_with_local(settings)
-    decision = decide(models, profile([LOCAL], measure(fixed=3_500), budget="0"))
+    decision = decide(models, profile([LOCAL], measure(fixed=12_500), budget="0"))
     assert decision["status"] == "context_limit" and decision["candidates"] == []
-    assert decision["context"] == {"need_tokens": 3_500, "largest_limit_tokens": 3_072}
+    assert decision["context"] == {"need_tokens": 12_500, "largest_limit_tokens": 12_288}
     every = decide(models, profile([LOCAL, HAIKU], measure(fixed=130_000)))
     assert every["status"] == "context_limit"
 
 
 def test_unavailable_models_are_left_out_before_context_and_the_rest_still_route(settings):
     models = models_with_local(settings)
-    decision = rank(models, profile([LOCAL, HAIKU, LUNA], measure(fixed=3_500)), needs(), POLICY, NOW, settings,
+    decision = rank(models, profile([LOCAL, HAIKU, LUNA], measure(fixed=12_500)), needs(), POLICY, NOW, settings,
                     lambda model: model.id != HAIKU)
     assert left(decision, HAIKU)["reason"] == "unavailable"
     assert decision["candidates"][0]["model"] == LUNA
@@ -184,17 +184,20 @@ def test_the_local_window_follows_the_servers_slots(settings):
             await status.probe_local(model)
             return status
 
-    # --ctx-size 16384 with --parallel 8 leaves 2,048 tokens a request, not 4,096.
+    # --ctx-size 16384 with --parallel 8 leaves 2,048 tokens a request, not the catalog's window.
     status = run(probe(server(2_048, 8)))
     assert status.local_windows[LOCAL] == {"slot_context": 2_048, "slots": 8}
     effective = status.effective(model)
-    assert effective.context == 2_048 and effective.max_output == min(model.max_output, 1_536)
-    # 1,500 tokens fit the catalog's 4K window but not the 2K slot the server really gives a request.
-    assert decide(models_with_local(settings), profile([LOCAL, HAIKU], measure(fixed=1_500)))["candidates"][0]["model"] == LOCAL
-    decision = decide(status.effective_models(models_with_local(settings)), profile([LOCAL, HAIKU], measure(fixed=1_500)))
+    # The reply keeps its quarter of the real window, not of the catalog's.
+    assert effective.context == 2_048 and effective.max_output == 512
+    # A 4K slot (the earlier sizing) gives today's 1,024-token replies.
+    assert run(probe(server(4_096, 10))).effective(model).max_output == 1_024
+    # 1,600 tokens fit the catalog's 16K window but not the 2K slot the server really gives a request.
+    assert decide(models_with_local(settings), profile([LOCAL, HAIKU], measure(fixed=1_600)))["candidates"][0]["model"] == LOCAL
+    decision = decide(status.effective_models(models_with_local(settings)), profile([LOCAL, HAIKU], measure(fixed=1_600)))
     assert left(decision, LOCAL)["limit_tokens"] == 2_048 - effective.max_output
     # A correctly sized server keeps the catalog window; a failed read keeps the last verified one.
-    assert run(probe(server(4_096, 10))).effective(model) is model
+    assert run(probe(server(16_384, 4))).effective(model) is model
     failing = lambda request: (httpx.Response(200, json={"data": [{"id": model.native}]}) if request.url.path == "/v1/models"
                                else httpx.Response(404))
     assert run(probe(failing, status)).local_windows[LOCAL]["slot_context"] == 2_048

@@ -3671,8 +3671,8 @@
     "provider": "resolty",
     "native": "qwen3.5-9b",
     "name": "Qwen 3.5 9B",
-    "context": 4096,
-    "max_output": 1024,
+    "context": 16384,
+    "max_output": 4096,
     "capabilities": [
       "text"
     ],
@@ -3689,7 +3689,7 @@
     "version": "local-2026-12-22",
     "rpm": 240,
     "creator": "qwen",
-    "description": "Qwen's open-weight 9B model (Apache 2.0), hosted on Resolty's own servers. Free. Reads and writes text, with a 4K-token window.",
+    "description": "Qwen's open-weight 9B model (Apache 2.0), hosted on Resolty's own servers. Free. Reads and writes text, with a 16K-token window.",
     "auto": {
       "status": "founder_provisional",
       "levels": {
@@ -3723,7 +3723,7 @@
         "rules": "founder-2026-12-22",
         "evaluation": null
       },
-      "notes": "Q6_K GGUF on an RTX 3060, thinking off, 4,096-token window. Levels set conservatively for everyday writing, rewriting, translation, support replies and simple questions; re-check with Phase 3 evaluation before raising."
+      "notes": "Q6_K GGUF on an RTX 3060, thinking off, 16,384-token window per slot. Levels set conservatively for everyday writing, rewriting, translation, support replies and simple questions; re-check with Phase 3 evaluation before raising."
     }
   },
   {

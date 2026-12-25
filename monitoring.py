@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
-from config import PROVIDERS
+from config import PROVIDERS, local_reply_tokens
 from pricing import Usage, count, reported_money
 from protocol import GatewayError, encode, read_json
 from providers.base import mapping
@@ -169,11 +169,11 @@ class ProviderStatus:
 
     def effective(self, model):
         """The model with the context its server really serves: a slot smaller than the catalog's window lowers it,
-        and the reply's output keeps leaving at least 512 tokens for input, as with_local_output does."""
+        and the reply keeps its share of the real window, as with_local_output gives it of the catalog's."""
         slot = (self.local_windows.get(model.id) or {}).get("slot_context") if model.local else None
         if slot is None or slot >= model.context:
             return model
-        return replace(model, context=slot, max_output=max(256, min(model.max_output, slot - 512)))
+        return replace(model, context=slot, max_output=local_reply_tokens(slot, self.settings.local.max_output))
 
     def effective_models(self, models):
         return {model_id: self.effective(model) for model_id, model in models.items()} if self.local_windows else models
