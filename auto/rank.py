@@ -237,7 +237,7 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
     drop_count = len(capable) - len(pool)
     if drop_count:
         excluded["not_in_auto_pool"] = drop_count
-    final = revalidate(requirements, profile, pool or capable, notes)
+    final = revalidate(requirements, profile, pool or [model for model in capable if not model.preview] or capable, notes)
     language = final.language if final.language in {"en", "es", "ca"} else "en"
     final.language = language
     tokens = None

@@ -97,9 +97,36 @@ def test_mistral_models_have_auto_ratings_and_are_chosen_when_they_are_the_best_
     assert {small.auto["status"], ministral.auto["status"]} == {"founder_provisional"}
     assert all(profiles.in_pool(model, "provisional") and not profiles.in_pool(model, "evaluated") for model in (large, small, ministral))
     others = sorted({model.model_creator for model in settings.models.values()} - {"mistralai"})
-    # The Mistral 5 previews and the smaller Ministral 3 models are cheaper, so they win where their levels qualify.
-    cheap = {"mistralai/ministral-3b-2512", "mistralai/ministral-8b-2512", "mistralai/mistral-5-nano"}
-    for level, expected in ((1, {small.id, ministral.id, large.id} | cheap), (2, {large.id, "mistralai/mistral-5-flash"})):
+    # The smaller Ministral 3 models are cheaper, so they win where their levels qualify. The Mistral 5 previews
+    # never do: previews are for manual selection only.
+    cheap = {"mistralai/ministral-3b-2512", "mistralai/ministral-8b-2512"}
+    for level, expected in ((1, {small.id, ministral.id, large.id} | cheap), (2, {large.id})):
         found = rank(settings.models, profile(settings, excluded_creators=others), needs(task="writing", difficulty=level),
                      POLICY, NOW, settings, lambda model: model.enabled)
         assert found["status"] == "routed" and found["candidates"][0]["model"] in expected, found
+
+
+def test_preview_models_stay_out_of_auto_but_remain_selectable(settings):
+    """Provider previews can change or be withdrawn at short notice, so Auto never picks one, even where a preview
+    is the cheapest model that meets the level. They keep their profiles and stay in the catalog for manual use."""
+    from auto import profiles
+    from test_auto import NOW, POLICY, needs, profile
+    from auto.rank import rank
+    previews = [model for model in settings.models.values() if model.preview]
+    assert {model.id for model in previews} >= {"google/gemini-3.1-pro-preview", "google/gemini-3-flash-preview",
+                                                "mistralai/mistral-5-flash", "mistralai/mistral-5-nano"}
+    for model in previews:
+        assert model.enabled and model.auto and "levels" in model.auto
+        assert not profiles.in_pool(model, "provisional") and not profiles.in_pool(model, "evaluated")
+    preview_ids = {model.id for model in previews}
+    for task in ("conversation", "writing", "coding", "math_reasoning", "research", "data_analysis"):
+        for difficulty in (1, 2, 3, 4):
+            found = rank(settings.models, profile(settings), needs(task=task, difficulty=difficulty),
+                         POLICY, NOW, settings, lambda model: model.enabled)
+            chosen = {candidate["model"] for candidate in found["candidates"]}
+            assert not chosen & preview_ids, (task, difficulty, found["candidates"])
+    # Only Mistral allowed: the previews are still excluded rather than chosen as the cheapest Mistral option.
+    others = sorted({model.model_creator for model in settings.models.values()} - {"mistralai"})
+    found = rank(settings.models, profile(settings, excluded_creators=others), needs(task="coding", difficulty=3),
+                 POLICY, NOW, settings, lambda model: model.enabled)
+    assert not {candidate["model"] for candidate in found["candidates"]} & preview_ids

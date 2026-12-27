@@ -3533,7 +3533,8 @@
         },
         "evaluation": null
       }
-    }
+    },
+    "preview": true
   },
   {
     "id": "google/gemini-3-flash-preview",
@@ -3613,7 +3614,8 @@
         },
         "evaluation": null
       }
-    }
+    },
+    "preview": true
   },
   {
     "id": "deepseek/deepseek-v4.1-flash",
@@ -4526,7 +4528,8 @@
         },
         "evaluation": null
       }
-    }
+    },
+    "preview": true
   },
   {
     "id": "mistralai/mistral-5-nano",
@@ -4598,7 +4601,8 @@
         },
         "evaluation": null
       }
-    }
+    },
+    "preview": true
   },
   {
     "id": "mistralai/ministral-3b-2512",

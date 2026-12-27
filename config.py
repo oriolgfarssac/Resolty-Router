@@ -101,6 +101,9 @@ class Model:
     # think less before they answer.
     reasoning_effort: str | None = None
     retires_at: str | None = None
+    # A provider preview (early release that can change or be withdrawn at short notice): manual selection only,
+    # never chosen by Auto.
+    preview: bool = False
     creator: str | None = None
     description: str = ""
     # Auto mode quality profile and classifier role (auto/profiles.py); None keeps the model out of Auto.

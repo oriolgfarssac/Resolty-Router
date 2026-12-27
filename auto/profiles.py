@@ -41,8 +41,9 @@ def validate(model_id, auto):
 
 
 def in_pool(model, mode):
+    """Previews keep their profiles (ready for when they become generally available) but stay out of Auto."""
     auto = model.auto or {}
-    return "levels" in auto and auto.get("status") in MODES[mode]
+    return not model.preview and "levels" in auto and auto.get("status") in MODES[mode]
 
 
 def level(model, task, language):
