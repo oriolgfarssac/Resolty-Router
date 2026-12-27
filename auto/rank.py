@@ -62,6 +62,10 @@ def revalidate(requirements, profile, capable, notes):
         output = "image"
     elif explicit.get("file"):
         output = "file"
+    if explicit.get("integrations") and level < 2:
+        # Integration replies end in a structured block (a calendar event or a change to confirm): never the lightest tier.
+        level = 2
+        notes.append("integration_level")
     if search_mode == "off" and search != "none":
         search = "none"
         notes.append("search_off")

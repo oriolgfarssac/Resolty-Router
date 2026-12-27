@@ -216,6 +216,14 @@ def test_capabilities_permissions_and_exclusions_are_hard_limits(settings):
     assert off["requirements"]["search"] == "none" and "search_off" in off["notes"]
 
 
+def test_integrations_raise_the_lightest_level(settings):
+    light = ranked(settings, needs(task="writing", difficulty=1))
+    calendar = ranked(settings, needs(task="writing", difficulty=1),
+                      explicit={"image": False, "file": False, "search": "default", "integrations": ["calendar"]})
+    assert light["requirements"]["difficulty"] == 1
+    assert calendar["requirements"]["difficulty"] == 2 and "integration_level" in calendar["notes"]
+
+
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
     decision = ranked(settings, needs(), profile_mode="evaluated")
     assert decision["status"] == "no_eligible_model"

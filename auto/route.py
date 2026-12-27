@@ -24,6 +24,9 @@ from validation import invalid
 
 ENGINE = "auto-v1.0"
 POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
+# Integrations the App used for this message (their data is already in the measured context). Each needs a model
+# that follows a structured reply format, such as a calendar confirmation block.
+INTEGRATIONS = {"calendar"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
           "context"}
@@ -133,10 +136,12 @@ def read_profile(data, settings):
     if not isinstance(attachments, list) or not set(attachments) <= set(ATTACHMENTS) or len(attachments) > 10:
         raise invalid("Attachments must be a list of file kinds.")
     explicit = data.get("explicit") or {}
-    if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search"}
+    integrations = explicit.get("integrations", []) if isinstance(explicit, dict) else None
+    if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search", "integrations"}
             or any(not isinstance(explicit.get(key, False), bool) for key in ("image", "file"))
-            or explicit.get("search", "default") not in {"default", "auto", "prefer", "off"}):
-        raise invalid("Explicit capabilities must be image and file flags and a project search mode.")
+            or explicit.get("search", "default") not in {"default", "auto", "prefer", "off"}
+            or not isinstance(integrations, list) or not set(integrations) <= INTEGRATIONS):
+        raise invalid("Explicit capabilities must be image and file flags, a project search mode and known integrations.")
     history = data.get("history") or {}
     if not isinstance(history, dict) or history.keys() - {"tokens", "messages", "previous_model", "idle_seconds", "previous", "previous_user"}:
         raise invalid("History carries only counts, the previous model and labels.")
@@ -168,7 +173,7 @@ def read_profile(data, settings):
     return {
         "prompt": prompt[:PROMPT_CHARS], "language": language, "attachments": sorted(set(attachments)),
         "explicit": {"image": explicit.get("image", False), "file": explicit.get("file", False),
-                     "search": explicit.get("search", "default")},
+                     "search": explicit.get("search", "default"), "integrations": sorted(set(integrations))},
         "history": {**{key: history.get(key) for key in ("tokens", "messages", "previous_model", "idle_seconds")},
                     "previous": previous_labels(history.get("previous")),
                     "previous_user": (history.get("previous_user") or "")[:600] or None},
