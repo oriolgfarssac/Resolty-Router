@@ -1,6 +1,6 @@
 """Images created with the provider's own image model, for a message that asks for one.
 
-OpenAI: the reply offers only the Responses `image_generation` tool (gpt-image-2), limited to the quoted
+OpenAI: the reply offers only the Responses `image_generation` tool (gpt-image-2.6-flare), limited to the quoted
 number of images, and the model decides whether to use it. Images are billed from `tool_usage.image_gen`.
 Google: Gemini chat models cannot draw, so the reply is written by Google's image model, which returns
 text and images. It is billed from that call's `usageMetadata`: image tokens at the image output rate,
@@ -18,16 +18,18 @@ from PIL import Image
 
 import generated_files
 
-# The image model the tool uses. Its token rates are the model's image_* prices in models.json.
-MODEL = "gpt-image-2"
+# The image model the tool uses. Its token rates are the model's image_* prices in models.json, which are the same
+# for gpt-image-2.6 as for gpt-image-2 ($5 text input, $8 image input, $30 image output per 1M). Flare is OpenAI's
+# fast option for generation; gpt-image-2 is deprecated and shuts down on 2027-02-10.
+MODEL = "gpt-image-2.6-flare"
 QUALITY = "medium"
 # WebP keeps medium images well under the 1 MiB file limit and supports transparency.
 FORMAT = "webp"
 COMPRESSION = 90
 MAX_IMAGES = 3
 
-# Reservation bounds for one image. OpenAI publishes rates, not token counts, for gpt-image-2, so these
-# are deliberately above its published per-image prices (high quality at 1024x1024 is about $0.21, or
+# Reservation bounds for one image. OpenAI publishes rates, not token counts, for its image models, so these
+# are deliberately above gpt-image-2's published per-image prices (high quality at 1024x1024 is about $0.21, or
 # 7,000 output tokens). A reply that still costs more is held for founder reconciliation, never guessed.
 TEXT_INPUT_BOUND = 4_000
 # Image input tokens per image the user attached, read again by every image call that edits them.
