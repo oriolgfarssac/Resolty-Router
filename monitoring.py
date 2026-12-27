@@ -65,6 +65,9 @@ class ProviderStatus:
         self.probe_lock = asyncio.Lock()
         self.probes = asyncio.Semaphore(5)
         self.probing = {}
+        # Set once a running check has recorded its result, by model id. Resolty's own server records its health
+        # before it reads the slot window, so routing waits one round trip through the tunnel, not two.
+        self.recorded = {}
         # Resolty's own server: the context of one slot and the slot count llama.cpp reports, by model id.
         self.local_windows = {}
 
@@ -72,16 +75,26 @@ class ProviderStatus:
         """Start one access check per model that keeps running past a caller's time limit."""
         task = self.probing.get(model.id)
         if task is None:
+            self.recorded[model.id] = asyncio.Event()
             task = asyncio.create_task(self.probe_model(model, now))
             self.probing[model.id] = task
 
             def finished(done):
                 self.probing.pop(model.id, None)
+                event = self.recorded.pop(model.id, None)
+                if event:
+                    event.set()
                 if not done.cancelled() and done.exception():
                     LOG.warning(encode({"event": "availability_probe_failed", "provider": model.provider}))
 
             task.add_done_callback(finished)
         return task
+
+    async def health_recorded(self, model):
+        """Wait until the running check of `model` has recorded a result, or has ended without one."""
+        event = self.recorded.get(model.id)
+        if event:
+            await event.wait()
 
     def observe_model(self, model, status, evidence, *, authenticated=None, model_access=None, billing_available=None):
         checked = datetime.now(timezone.utc)
@@ -94,6 +107,9 @@ class ProviderStatus:
             "status": status, "evidence": evidence, "checked_at": checked.isoformat(),
             "authenticated": authenticated, "model_access": model_access, "billing_available": billing_available,
         })
+        event = self.recorded.get(model.id)
+        if event:
+            event.set()
 
     def model_status(self, model, now):
         configured = self.settings.configuration_status(model, now)
@@ -133,10 +149,12 @@ class ProviderStatus:
             listed = {mapping(item).get("id") for item in mapping(read_json(response.content)).get("data") or []
                       if isinstance(item, dict)} if response.is_success else set()
             healthy = model.native in listed
-            if healthy:
-                await self.read_local_window(model, key)
+            # Health first: routing can use it while the window is still being read (until then the catalog's
+            # window stands, as after a failed read).
             self.observe_model(model, "operational" if healthy else "provider_temporarily_unavailable", "health",
                                authenticated=None if healthy else (False if response.status_code in {401, 403} else None))
+            if healthy:
+                await self.read_local_window(model, key)
         except (httpx.HTTPError, ValueError):
             self.observe_model(model, "provider_temporarily_unavailable", "health")
 

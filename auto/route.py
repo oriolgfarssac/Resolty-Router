@@ -236,8 +236,9 @@ class Router:
     async def local_state(self, profile, now):
         """Whether to leave Resolty's own free model out of this decision.
 
-        Its health is refreshed without holding routing up: an expired result is used while a new check runs in the
-        background, and only an instance with no result at all waits for its first check, briefly. For a member who
+        Its health is refreshed without holding routing up: an expired success is used while a new check runs in the
+        background; an instance with no result, or whose last result is an expired failure, waits for a fresh check,
+        briefly (one round trip: health is recorded before the slot window is read). For a member who
         could pay for another model, the free model is also left out while that first check is unfinished or while
         its slots are saturated (every slot busy and someone already waiting). For a member with no budget the free
         model is the only option, so it stays in and they queue. Routing never waits more than LOCAL_STATE_SECONDS
@@ -259,21 +260,35 @@ class Router:
                  if model in settings.models and settings.models[model].local and settings.usable(settings.models[model], now)]
         if not local:
             return False
-        unchecked = [model for model in local if model.id not in status.availability]
-        for model in local:
-            if status.stale(model):
-                status.probe_in_background(model, now)
-        if unchecked:
-            await asyncio.wait([status.probe_in_background(model, now) for model in unchecked], timeout=LOCAL_HEALTH_WAIT)
-            if not free_only and any(model.id not in status.availability for model in unchecked):
-                return True
-        if free_only:
-            return False
+        # Capacity is read while health is checked, so the two waits overlap instead of adding up.
+        load = None if free_only else asyncio.ensure_future(self.gateway.capacity.status())
         try:
-            load = await self.gateway.capacity.status()
-        except GatewayError:
-            return False
-        return (int(load.get("active", 0)) >= settings.local.max_concurrent and int(load.get("queued", 0)) > 0)
+            # A check is awaited (briefly) when there is no result yet, and when the last result is an expired
+            # failure: a server that was down once, minutes or hours ago, must not stay left out until a later
+            # request happens to find the refreshed result. An expired success is used while it refreshes.
+            doubtful = [model for model in local if model.id not in status.availability
+                        or (status.stale(model) and status.availability[model.id][1].get("status") not in USABLE_STATUSES)]
+            for model in local:
+                if status.stale(model):
+                    status.probe_in_background(model, now)
+            if doubtful:
+                await asyncio.wait([asyncio.ensure_future(status.health_recorded(model)) for model in doubtful],
+                                   timeout=LOCAL_HEALTH_WAIT)
+                if not free_only and any(model.id not in status.availability for model in doubtful):
+                    return True
+            if free_only:
+                return False
+            try:
+                result = await load
+            except GatewayError:
+                return False
+            return int(result.get("active", 0)) >= settings.local.max_concurrent and int(result.get("queued", 0)) > 0
+        finally:
+            if load is not None:
+                if not load.done():
+                    load.cancel()
+                elif not load.cancelled():
+                    load.exception()  # retrieved, so an unawaited failure is never reported as unhandled
 
     def fallback(self, requirements, probabilities):
         """Labels when external classification is unavailable: the plain CPU labels (auto-policy-3), which the

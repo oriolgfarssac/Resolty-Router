@@ -582,3 +582,74 @@ def test_diagnostics_check_the_free_server_instead_of_reporting_unverified(local
         data = api.get("/internal/availability", headers={"Authorization": "Bearer " + "o" * 40}).json()["data"]
         assert data[LOCAL]["status"] == "operational"
         assert [call.url.path for call in calls] == ["/v1/models", "/props"]
+
+
+# Regression: a paying member's greeting went to a paid model while the free one could answer it. Availability, not
+# the task, decided it: on a cold instance the first check needed two round trips through the tunnel, an old failed
+# check kept the free model out until some later request, and the capacity read waited behind the health check.
+
+GREETING = "Hi there! What can you help me with?"
+
+
+def first(decision):
+    return decision["candidates"][0]["model"] if decision.get("candidates") else None
+
+
+def test_a_cold_instance_routes_a_simple_request_to_the_free_model_without_waiting_for_the_slot_window(local_settings):
+    calls = []
+    healthy = healthy_server(calls, slot_context=16_384, slots=4)
+
+    async def slow_window(request):
+        if request.url.path == "/props":
+            await asyncio.sleep(3)  # longer than routing would ever wait
+        return healthy(request)
+
+    with app(local_settings, slow_window) as api:
+        started = time.monotonic()
+        decision = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings, prompt=GREETING)).json()
+        assert time.monotonic() - started < 2.5, "routing waits for health, not for the window read"
+        assert decision["status"] == "routed" and first(decision) == LOCAL, decision
+        assert decision["requirements"]["task"] == "conversation"
+        # Paid models stay as fallbacks if the free model fails while answering.
+        assert len(decision["candidates"]) > 1
+
+
+def test_an_expired_failed_check_is_rechecked_before_the_free_model_is_left_out(local_settings):
+    local_settings.local = replace(local_settings.local, health_seconds=0)
+    down = {"value": True}
+    healthy = healthy_server([], slot_context=16_384, slots=4)
+
+    def server(request):
+        if down["value"] and request.url.path == "/v1/models":
+            return httpx.Response(502)
+        return healthy(request)
+
+    keys = iter(f"8a1f6a52-0d6e-4f5e-9d1c-3b1a2f0c9f{index:02d}" for index in range(10, 30))
+    with app(local_settings, server) as api:
+        decide = lambda: api.post("/v1/route", headers={**AUTH, "Idempotency-Key": next(keys)},
+                                  json=route_body(local_settings, prompt=GREETING)).json()
+        assert first(decide()) != LOCAL, "a server that is down is left out"
+        down["value"] = False
+        # The very next request sees the server back, instead of the failure recorded while it was down.
+        assert first(decide()) == LOCAL
+
+
+def test_the_capacity_read_overlaps_the_health_check(local_settings, monkeypatch):
+    import auto.route as route_module
+    monkeypatch.setattr(route_module, "LOCAL_STATE_SECONDS", 1.0)
+    healthy = healthy_server([], slot_context=16_384, slots=4)
+
+    async def slow_health(request):
+        if request.url.path == "/v1/models":
+            await asyncio.sleep(0.6)
+        return healthy(request)
+
+    class SlowCapacity(MemoryCapacity):
+        async def status(self):
+            await asyncio.sleep(0.6)
+            return await super().status()
+
+    # 0.6 s + 0.6 s one after the other would pass the 1 s limit and leave the free model out.
+    with app(local_settings, slow_health, SlowCapacity()) as api:
+        decision = api.post("/v1/route", headers={**AUTH, "Idempotency-Key": KEY}, json=route_body(local_settings, prompt=GREETING)).json()
+        assert first(decision) == LOCAL, decision
