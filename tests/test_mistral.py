@@ -97,7 +97,9 @@ def test_mistral_models_have_auto_ratings_and_are_chosen_when_they_are_the_best_
     assert {small.auto["status"], ministral.auto["status"]} == {"founder_provisional"}
     assert all(profiles.in_pool(model, "provisional") and not profiles.in_pool(model, "evaluated") for model in (large, small, ministral))
     others = sorted({model.model_creator for model in settings.models.values()} - {"mistralai"})
-    for level, expected in ((1, {small.id, ministral.id, large.id}), (2, {large.id})):
+    # The Mistral 5 previews and the smaller Ministral 3 models are cheaper, so they win where their levels qualify.
+    cheap = {"mistralai/ministral-3b-2512", "mistralai/ministral-8b-2512", "mistralai/mistral-5-nano"}
+    for level, expected in ((1, {small.id, ministral.id, large.id} | cheap), (2, {large.id, "mistralai/mistral-5-flash"})):
         found = rank(settings.models, profile(settings, excluded_creators=others), needs(task="writing", difficulty=level),
                      POLICY, NOW, settings, lambda model: model.enabled)
         assert found["status"] == "routed" and found["candidates"][0]["model"] in expected, found
