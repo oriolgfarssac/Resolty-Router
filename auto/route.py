@@ -26,7 +26,7 @@ ENGINE = "auto-v1.0"
 POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 # Integrations the App used for this message (their data is already in the measured context). Each needs a model
 # that follows a structured reply format, such as a calendar confirmation block.
-INTEGRATIONS = {"calendar"}
+INTEGRATIONS = {"calendar", "notion"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
           "context"}
@@ -140,7 +140,8 @@ def read_profile(data, settings):
     if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search", "integrations"}
             or any(not isinstance(explicit.get(key, False), bool) for key in ("image", "file"))
             or explicit.get("search", "default") not in {"default", "auto", "prefer", "off"}
-            or not isinstance(integrations, list) or not set(integrations) <= INTEGRATIONS):
+            or not isinstance(integrations, list) or not all(isinstance(item, str) for item in integrations)
+            or not set(integrations) <= INTEGRATIONS):
         raise invalid("Explicit capabilities must be image and file flags, a project search mode and known integrations.")
     history = data.get("history") or {}
     if not isinstance(history, dict) or history.keys() - {"tokens", "messages", "previous_model", "idle_seconds", "previous", "previous_user"}:
@@ -359,10 +360,13 @@ class Router:
         if (requirements.search != "required" and "search" not in escalation
                 and features.search_hint(profile["prompt"]) and not features.acknowledgement(profile["prompt"])):
             escalation.append("search")
-        if (profile.get("explicit") or {}).get("integrations"):
-            # Task, level and search are fixed for integration messages (see rank.revalidate): paying the classifier to
+        if set((profile.get("explicit") or {}).get("integrations") or []) == {"calendar"}:
+            # Task, level and search are fixed for Calendar messages (see rank.revalidate): paying the classifier to
             # read them would change nothing. Only a possible request for a named model is still worth reading.
             escalation = [reason for reason in escalation if reason == "model_request"]
+        elif (profile.get("explicit") or {}).get("integrations"):
+            # Notion messages keep their task and level; web search is off for them, so it is never worth asking about.
+            escalation = [reason for reason in escalation if reason != "search"]
         requirements = replace(requirements, escalation=escalation)
         classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
         cost = None

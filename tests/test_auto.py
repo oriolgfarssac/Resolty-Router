@@ -235,6 +235,17 @@ def test_integrations_are_a_middle_level_conversation(settings):
     assert after["candidates"][0]["model"] == "qwen/qwen3.5-9b:free" and after["reason"]["code"] == "free_model"
 
 
+def test_notion_keeps_its_task_above_the_lightest_level(settings):
+    notion = {"image": False, "file": False, "search": "off", "integrations": ["notion"]}
+    summary = ranked(settings, needs(task="document_analysis", difficulty=1), explicit=notion)
+    assert (summary["requirements"]["task"], summary["requirements"]["difficulty"]) == ("document_analysis", 2)
+    assert "integration_level" in summary["notes"]
+    hard = ranked(settings, needs(task="research", difficulty=3), explicit=notion)
+    assert hard["requirements"]["difficulty"] == 3
+    both = ranked(settings, needs(task="writing", difficulty=1), explicit={**notion, "integrations": ["calendar", "notion"]})
+    assert (both["requirements"]["task"], both["requirements"]["difficulty"]) == ("writing", 2)
+
+
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
     decision = ranked(settings, needs(), profile_mode="evaluated")
     assert decision["status"] == "no_eligible_model"

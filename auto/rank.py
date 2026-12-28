@@ -63,13 +63,19 @@ def revalidate(requirements, profile, capable, notes):
     elif explicit.get("file"):
         output = "file"
     tasks = list(requirements.tasks)
-    if explicit.get("integrations"):
-        # The App has already read and worked out the integration data (events, free time), and the reply only presents
+    integrations = set(explicit.get("integrations") or [])
+    if integrations == {"calendar"}:
+        # The App has already read and worked out the calendar data (events, free time), and the reply only presents
         # it and ends in a structured block: a conversation at the middle level, whatever the message looked like. It is
         # never the lightest tier (the block must be well formed), and never more, so the free model can take it.
         if (task, level) != ("conversation", 2):
             notes.append("integration_level")
         task, level, tasks = "conversation", 2, []
+    elif integrations and level < 2:
+        # Notion content is real document work (summaries, answers, changes to confirm): the task stays as classified,
+        # and like Calendar's it is never the lightest tier.
+        level = 2
+        notes.append("integration_level")
     if search_mode == "off" and search != "none":
         search = "none"
         notes.append("search_off")

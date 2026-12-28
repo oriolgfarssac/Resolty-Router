@@ -61,6 +61,17 @@ def left(decision, model):
     return next(entry for entry in decision["left_out"] if entry["model"] == model)
 
 
+# Integrations
+
+def test_the_route_request_accepts_known_integrations_only(settings):
+    base = {"prompt": "hi", "eligible": [HAIKU]}
+    data = read_profile({**base, "explicit": {"search": "off", "integrations": ["calendar", "notion"]}}, settings)
+    assert data["explicit"]["integrations"] == ["calendar", "notion"]
+    for bad in (["gmail"], "notion", [{"notion": True}], [["notion"]]):
+        with pytest.raises(GatewayError):
+            read_profile({**base, "explicit": {"integrations": bad}}, settings)
+
+
 # The measure itself
 
 def test_the_route_request_accepts_counts_only(settings):
