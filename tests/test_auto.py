@@ -228,6 +228,11 @@ def test_integrations_are_a_middle_level_conversation(settings):
     heavy = ranked(settings, needs(task="data_analysis", difficulty=3, search="required"), explicit=CALENDAR)
     assert (heavy["requirements"]["task"], heavy["requirements"]["difficulty"], heavy["requirements"]["search"]) == ("conversation", 2, "none")
     assert heavy["candidates"][0]["model"] == "qwen/qwen3.5-9b:free" and heavy["reason"]["code"] == "free_model"
+    # A chat last answered by a paid model, moments ago: the free model all the same.
+    paid = heavy["candidates"][1]["model"]
+    after = ranked(settings, needs(task="data_analysis", difficulty=3), explicit=CALENDAR,
+                   history={"previous_model": paid, "idle_seconds": 30, "tokens": 3000, "messages": 4})
+    assert after["candidates"][0]["model"] == "qwen/qwen3.5-9b:free" and after["reason"]["code"] == "free_model"
 
 
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
