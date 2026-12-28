@@ -359,6 +359,10 @@ class Router:
         if (requirements.search != "required" and "search" not in escalation
                 and features.search_hint(profile["prompt"]) and not features.acknowledgement(profile["prompt"])):
             escalation.append("search")
+        if (profile.get("explicit") or {}).get("integrations"):
+            # Task, level and search are fixed for integration messages (see rank.revalidate): paying the classifier to
+            # read them would change nothing. Only a possible request for a named model is still worth reading.
+            escalation = [reason for reason in escalation if reason == "model_request"]
         requirements = replace(requirements, escalation=escalation)
         classifier = {"used": "cpu", "escalation": requirements.escalation, "model": None, "cost_usd": None}
         cost = None

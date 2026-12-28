@@ -62,10 +62,14 @@ def revalidate(requirements, profile, capable, notes):
         output = "image"
     elif explicit.get("file"):
         output = "file"
-    if explicit.get("integrations") and level < 2:
-        # Integration replies end in a structured block (a calendar event or a change to confirm): never the lightest tier.
-        level = 2
-        notes.append("integration_level")
+    tasks = list(requirements.tasks)
+    if explicit.get("integrations"):
+        # The App has already read and worked out the integration data (events, free time), and the reply only presents
+        # it and ends in a structured block: a conversation at the middle level, whatever the message looked like. It is
+        # never the lightest tier (the block must be well formed), and never more, so the free model can take it.
+        if (task, level) != ("conversation", 2):
+            notes.append("integration_level")
+        task, level, tasks = "conversation", 2, []
     if search_mode == "off" and search != "none":
         search = "none"
         notes.append("search_off")
@@ -80,7 +84,7 @@ def revalidate(requirements, profile, capable, notes):
         output = "text"
     return Requirements(task=task, difficulty=level, search=search, output=output, language=requirements.language,
                         source=requirements.source, confidence=requirements.confidence, escalation=requirements.escalation,
-                        tasks=list(requirements.tasks))
+                        tasks=tasks)
 
 
 def floor_level(model, requirements, language, margin=None):

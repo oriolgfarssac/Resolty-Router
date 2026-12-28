@@ -216,12 +216,18 @@ def test_capabilities_permissions_and_exclusions_are_hard_limits(settings):
     assert off["requirements"]["search"] == "none" and "search_off" in off["notes"]
 
 
-def test_integrations_raise_the_lightest_level(settings):
+CALENDAR = {"image": False, "file": False, "search": "off", "integrations": ["calendar"]}
+
+
+def test_integrations_are_a_middle_level_conversation(settings):
     light = ranked(settings, needs(task="writing", difficulty=1))
-    calendar = ranked(settings, needs(task="writing", difficulty=1),
-                      explicit={"image": False, "file": False, "search": "default", "integrations": ["calendar"]})
+    calendar = ranked(settings, needs(task="writing", difficulty=1), explicit=CALENDAR)
     assert light["requirements"]["difficulty"] == 1
     assert calendar["requirements"]["difficulty"] == 2 and "integration_level" in calendar["notes"]
+    # "Find me two free hours" reads like analysis, but the App has already worked the free time out.
+    heavy = ranked(settings, needs(task="data_analysis", difficulty=3, search="required"), explicit=CALENDAR)
+    assert (heavy["requirements"]["task"], heavy["requirements"]["difficulty"], heavy["requirements"]["search"]) == ("conversation", 2, "none")
+    assert heavy["candidates"][0]["model"] == "qwen/qwen3.5-9b:free" and heavy["reason"]["code"] == "free_model"
 
 
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
