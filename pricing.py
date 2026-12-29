@@ -196,7 +196,5 @@ def price_usage(model, usage, started, finished, settings):
     calculated = None
     if rates is not None and not usage.missing_dimensions:
         calculated = cost_at(model, usage, rates)
-    if model.provider == "openrouter" and model.tier == "paid" and usage.reported_cost is None:
-        return calculated, None
     cost = usage.reported_cost if usage.reported_cost is not None else calculated
     return calculated, cost

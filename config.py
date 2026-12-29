@@ -497,7 +497,6 @@ class Settings:
         self.low_balances = {
             provider: money(value) for provider, value in env_json("GATEWAY_LOW_BALANCES_USD", "{}").items()
         }
-        self.legacy_openrouter_key = os.getenv("OPENROUTER_API_KEY", "")
         self.openai_admin_key = os.getenv("OPENAI_ADMIN_KEY")
         self.anthropic_analytics_key = os.getenv("ANTHROPIC_ANALYTICS_KEY")
         self.xai_management_key = os.getenv("XAI_MANAGEMENT_KEY")

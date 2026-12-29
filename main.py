@@ -1019,18 +1019,6 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
         record = await gateway.ledger.get(id) if id else None
         if record is None:
             raise GatewayError(404, "generation_not_found", "No generation exists for this request ID.")
-        if (record["provider"] == "openrouter"
-                and generation_data(record)["billing_status"] == "pending_reconciliation"):
-            usage = await gateway.status.reconcile_openrouter(record)
-            if usage and usage.valid and usage.reported_cost is not None and usage.reported_cost <= Decimal(record["ceiling"]):
-                billing = {
-                    **(record.get("billing") or {}), "billing_status": "actual", "currency": "USD",
-                    "cost": str(usage.reported_cost), "provider_reported_cost": str(usage.reported_cost),
-                    "cost_source": "provider_reported",
-                }
-                record = await gateway.ledger.update(record["id"], {"billing": billing, "state": "reconciled",
-                                                          "usage": {**usage.openai(billing["cost"]), **billing}},
-                                                     expected=record["state"])
         return JSONResponse({"data": generation_data(record)}, headers=HEADERS)
 
     @app.post("/v1/admission/seal", dependencies=[Depends(authorized)])

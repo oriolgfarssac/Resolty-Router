@@ -10,7 +10,7 @@ from urllib.parse import quote
 import httpx
 
 from config import PROVIDERS, local_reply_tokens
-from pricing import Usage, count, reported_money
+from pricing import reported_money
 from protocol import GatewayError, encode, read_json
 from providers.base import mapping
 
@@ -341,20 +341,3 @@ class ProviderStatus:
             ) if key in limits), None)
             data[provider] = row
         return data
-
-    async def reconcile_openrouter(self, record):
-        upstream_id = record.get("provider_generation_id")
-        if not isinstance(upstream_id, str) or not re.fullmatch(r"gen-[A-Za-z0-9_-]{1,124}", upstream_id):
-            return None
-        payload = await json_get(self.client, "https://openrouter.ai/api/v1/generation",
-                                 self.settings.legacy_openrouter_key, params={"id": upstream_id})
-        data = payload.get("data") if payload else None
-        if not isinstance(data, dict) or data.get("id") != upstream_id:
-            return None
-        return Usage(
-            input=count(data.get("native_tokens_prompt", data.get("tokens_prompt"))),
-            output=count(data.get("native_tokens_completion", data.get("tokens_completion"))),
-            cached=count(data.get("native_tokens_cached", data.get("native_tokens_cache_read"))),
-            reasoning=count(data.get("native_tokens_reasoning")),
-            reported_cost=reported_money(data.get("total_cost")),
-        )

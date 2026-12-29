@@ -1044,42 +1044,6 @@ def test_missing_usage_is_pending_and_provider_cap_holds(settings):
         assert overview["balances"] is None and Decimal(overview["gateway_this_month_usd"]["held"]) > 0
 
 
-@pytest.mark.parametrize("lookup", ["id", "request_key"])
-def test_openrouter_pending_generation_reconciles(settings, lookup):
-    ledger = MemoryLedger()
-    provider_id = "gen-upstream-123"
-    generation = "gen-" + "0" * 32
-    settings.legacy_openrouter_key = "legacy-receipt-key"
-    receipt_checks = 0
-
-    def upstream(request):
-        nonlocal receipt_checks
-        assert request.method == "GET" and request.url.path == "/api/v1/generation"
-        assert request.headers["Authorization"] == "Bearer legacy-receipt-key"
-        assert request.url.params["id"] == provider_id
-        receipt_checks += 1
-        return httpx.Response(200, json={"data": {"id": provider_id, "total_cost": 0,
-                              "native_tokens_prompt": 12, "native_tokens_completion": 4}})
-
-    async def seed():
-        await ledger.claim({
-            "id": generation, "key": "historical", "fingerprint": "legacy", "provider": "openrouter",
-            "model": "google/gemma-4-26b-a4b-it:free", "provider_generation_id": provider_id,
-            "ceiling": "0", "authorized_budget_usd": "0", "pricing": {"version": "legacy"},
-        }, 120, None, None, None)
-        await ledger.update(generation, {"state": "interrupted", "execution_status": "interrupted", "upstream_dispatched": True,
-                                         "usage": {"billing_status": "pending_reconciliation"}})
-
-    asyncio.run(seed())
-    with client(settings, upstream, ledger=ledger) as api:
-        params = {lookup: generation if lookup == "id" else "historical"}
-        data = api.get("/v1/generation", headers=AUTH, params=params).json()["data"]
-        assert data["billing_status"] == "actual" and data["total_cost"] == "0"
-        assert data["native_tokens_prompt"] == 12
-        assert api.get("/v1/generation", headers=AUTH, params=params).json()["data"] == data
-        assert receipt_checks == 1
-
-
 @pytest.mark.parametrize("provider,host,cap", [
     ("openai", "api.openai.com", "max_output_tokens"),
     ("anthropic", "api.anthropic.com", "max_tokens"),
@@ -1276,9 +1240,6 @@ def test_official_account_monitoring_and_low_balance(settings, caplog):
         if request.url.host == "api.anthropic.com":
             assert request.headers["x-api-key"] == "anthropic-analytics"
             return httpx.Response(200, json={"data": [{"cost": {"amount": "12.345600"}}], "has_more": False})
-        if request.url.host == "openrouter.ai":
-            assert request.headers["authorization"] == "Bearer router-manager"
-            return httpx.Response(200, json={"data": {"total_credits": 50.1, "total_usage": 20.2}})
         assert request.url.host == "management-api.x.ai"
         return httpx.Response(200, json={"total": {"val": "-1601"}})
 
