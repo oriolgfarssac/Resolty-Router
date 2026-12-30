@@ -18,6 +18,7 @@ from starlette.responses import JSONResponse, StreamingResponse
 
 from config import MODEL_ID, PROVIDERS, UNAVAILABLE_MODELS, Settings, load_env_files
 import attachments
+import extraction
 import generated_files
 import local_capacity
 import generated_images
@@ -1054,6 +1055,21 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
         gateway = request.app.state.gateway
         return JSONResponse({"data": await gateway.status.model_diagnostics(utcnow(), refresh),
                              "vercel_ai_gateway": "integration_not_implemented"}, headers=HEADERS)
+
+    @app.post("/v1/files/extract", dependencies=[Depends(authorized)])
+    async def files_extract(request: Request):
+        """The text of one stored file, for project knowledge and models that can't read the original."""
+        gateway = request.app.state.gateway
+        data = await body_from(request, 4_000, {"url", "mime"})
+        url, mime = data.get("url"), data.get("mime")
+        if not isinstance(mime, str) or mime not in extraction.SUPPORTED:
+            raise invalid("Choose a supported file type.")
+        if not attachments.storage_link(gateway.settings, url):
+            raise invalid("Files must be signed links to the chat attachment store.")
+        content = await attachments.download(gateway.client, url, mime)
+        result = await extraction.extract_isolated(mime, content)
+        trace("file_extracted", None, status=result["status"], chars=result.get("chars", 0))
+        return JSONResponse(result, headers=HEADERS)
 
     @app.post("/v1/memory/extract", dependencies=[Depends(paid_authorized)])
     async def memory_extract(request: Request):

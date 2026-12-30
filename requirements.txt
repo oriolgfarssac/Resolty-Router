@@ -3,3 +3,4 @@ anyio==4.16.0
 httpx==0.29.0
 uvicorn==0.54.0
 pillow==13.0.0
+pypdf==6.21.4
