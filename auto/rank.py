@@ -9,6 +9,7 @@ from decimal import Decimal
 import search as search_tool
 from auto import profiles
 from auto.classifier import Requirements
+from auto.features import needs_original
 from auto.cost import context_need, expected_cost, minimum_hold, output_floor
 from auto.taxonomy import ATTACHMENT_CAPABILITY, DIFFICULTY_LABEL, TASK_LABEL, TASKS
 from pricing import rates_for
@@ -24,8 +25,11 @@ def hard_missing(model, profile):
     """The first explicit need the model can't meet (an attachment it must read, a file or image the user asked
     for), or None."""
     explicit = profile.get("explicit") or {}
+    # A document whose whole text Resolty already extracted can go to any model as text, unless the request is
+    # about how it looks. Spreadsheets never arrive here as extracted: calculations need the original.
+    extracted = set(profile.get("extracted") or ()) if not needs_original(profile.get("prompt") or "") else set()
     for kind in profile.get("attachments") or ():
-        if ATTACHMENT_CAPABILITY[kind] not in model.capabilities:
+        if ATTACHMENT_CAPABILITY[kind] not in model.capabilities and kind not in extracted:
             return f"reads_{kind}"
     if explicit.get("image") and not model.image_generation:
         return "makes_images"

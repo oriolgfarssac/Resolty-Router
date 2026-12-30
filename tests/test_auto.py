@@ -706,3 +706,31 @@ def test_a_clear_request_needs_no_classifier_and_is_recorded(settings):
         decision = route(api, body(settings, prompt="Use Claude Sonnet 5.5 to write a thank-you note")).json()
     assert decision["candidates"][0]["model"] == SONNET
     assert decision["request"]["source"] == "message" and decision["request"]["asked"] == "Claude Sonnet 5.5"
+
+
+def test_extracted_documents_open_text_models_unless_the_request_is_about_how_they_look(settings):
+    """A short document whose whole text Resolty extracted needn't escalate to a model that reads the original."""
+    office = needs(task="document_analysis")
+    native = ranked(settings, office, prompt="Summarize this report", attachments=["office"])
+    assert all("office" in settings.models[c["model"]].capabilities for c in native["candidates"])
+    text = ranked(settings, office, prompt="Summarize this report", attachments=["office"], extracted=["office"])
+    readers = {c["model"] for c in text["candidates"]}
+    assert any("office" not in settings.models[model].capabilities for model in readers)
+    # The cheapest choice can only get cheaper when more models qualify.
+    assert Decimal(text["candidates"][0]["expected_cost_usd"]) <= Decimal(native["candidates"][0]["expected_cost_usd"])
+    for prompt in ("What does the chart on page 3 show?", "¿Qué dice la tabla del anexo?", "Revisa el disseny de les diapositives",
+                   "Is the contract signed?"):
+        visual = ranked(settings, office, prompt=prompt, attachments=["office"], extracted=["office"])
+        assert all("office" in settings.models[c["model"]].capabilities for c in visual["candidates"]), prompt
+    # An image is never read from text.
+    image = ranked(settings, office, prompt="Summarize", attachments=["image", "pdf"], extracted=["pdf"])
+    assert all("image" in settings.models[c["model"]].capabilities for c in image["candidates"])
+
+
+def test_route_requests_may_only_mark_attached_documents_as_extracted(settings):
+    from auto.route import read_profile
+    base = {"prompt": "Summarize", "attachments": ["pdf"], "eligible": eligible(settings)}
+    assert read_profile({**base, "extracted": ["pdf"]}, settings)["extracted"] == ["pdf"]
+    for wrong in (["office"], ["image"], "pdf"):
+        with pytest.raises(Exception):
+            read_profile({**base, "extracted": wrong}, settings)

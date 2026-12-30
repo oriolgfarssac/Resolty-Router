@@ -29,7 +29,9 @@ POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 INTEGRATIONS = {"calendar", "notion"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
-          "context"}
+          "context", "extracted"}
+# Attachment kinds the App can send as their complete extracted text instead of the original file.
+EXTRACTED = {"pdf", "office"}
 CONTEXT_FIELDS = {"fixed_tokens", "optional_tokens", "history_tokens", "window_tokens", "output_tokens", "files"}
 MAX_BODY = 64_000
 PROMPT_CHARS = 16_000
@@ -135,6 +137,9 @@ def read_profile(data, settings):
     attachments = data.get("attachments") or []
     if not isinstance(attachments, list) or not set(attachments) <= set(ATTACHMENTS) or len(attachments) > 10:
         raise invalid("Attachments must be a list of file kinds.")
+    extracted = data.get("extracted") or []
+    if not isinstance(extracted, list) or not set(extracted) <= EXTRACTED & set(attachments):
+        raise invalid("extracted must list attached pdf or office kinds.")
     explicit = data.get("explicit") or {}
     integrations = explicit.get("integrations", []) if isinstance(explicit, dict) else None
     if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search", "integrations"}
@@ -173,6 +178,7 @@ def read_profile(data, settings):
         raise invalid("language must be en, es, ca or other.")
     return {
         "prompt": prompt[:PROMPT_CHARS], "language": language, "attachments": sorted(set(attachments)),
+        "extracted": sorted(set(extracted)),
         "explicit": {"image": explicit.get("image", False), "file": explicit.get("file", False),
                      "search": explicit.get("search", "default"), "integrations": sorted(set(integrations))},
         "history": {**{key: history.get(key) for key in ("tokens", "messages", "previous_model", "idle_seconds")},
@@ -192,7 +198,7 @@ def read_profile(data, settings):
 
 # Fields that change between an App retry and the first attempt without changing the request itself.
 # The context measure is volatile too: saved memory or recalled excerpts can differ on a retry of the same message.
-VOLATILE = ("budget_usd", "model_stats", "context")
+VOLATILE = ("budget_usd", "model_stats", "context", "extracted")
 
 
 def fingerprint(profile):

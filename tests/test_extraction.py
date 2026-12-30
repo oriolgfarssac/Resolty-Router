@@ -1,3 +1,4 @@
+import asyncio
 import io
 import zipfile
 
@@ -86,6 +87,30 @@ def test_extraction_runs_in_a_child_process_with_a_time_limit():
     import asyncio
     assert asyncio.run(extraction.extract_isolated(extraction.DOCX, DOCX))["status"] == "ready"
     assert asyncio.run(extraction.extract_isolated("text/plain", b"x" * 10, seconds=0.0001))["status"] == "timeout"
+
+
+def test_limits_come_from_the_environment_within_bounds(monkeypatch):
+    monkeypatch.setenv("EXTRACTION_MAX_CONCURRENT", "3")
+    assert extraction._setting("EXTRACTION_MAX_CONCURRENT", 2, 1, 8) == 3
+    monkeypatch.setenv("EXTRACTION_MAX_CONCURRENT", "50")
+    assert extraction._setting("EXTRACTION_MAX_CONCURRENT", 2, 1, 8) == 8
+    monkeypatch.setenv("EXTRACTION_MAX_CONCURRENT", "lots")
+    assert extraction._setting("EXTRACTION_MAX_CONCURRENT", 2, 1, 8) == 2
+    monkeypatch.delenv("EXTRACTION_MAX_CONCURRENT")
+    assert extraction._setting("EXTRACTION_MAX_CONCURRENT", 2, 1, 8) == 2
+
+
+def test_an_extraction_that_waits_too_long_for_a_slot_is_busy_and_frees_nothing(monkeypatch):
+    async def run():
+        monkeypatch.setattr(extraction, "SLOTS", asyncio.Semaphore(1))
+        monkeypatch.setattr(extraction, "QUEUE_SECONDS", 0.05)
+        await extraction.SLOTS.acquire()
+        busy = await extraction.extract_isolated("text/plain", b"hello world, plenty of text here")
+        extraction.SLOTS.release()
+        done = await extraction.extract_isolated("text/plain", b"hello world, plenty of text here")
+        return busy, done, extraction.SLOTS._value
+    busy, done, free = asyncio.run(run())
+    assert busy == {"status": "busy"} and done["status"] == "ready" and free == 1, "a slot is released after every run"
 
 
 def test_endpoint_reads_only_signed_storage_links(settings):

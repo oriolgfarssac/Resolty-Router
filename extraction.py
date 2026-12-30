@@ -11,6 +11,7 @@ Run as a script, it reads {"mime": ...} and the file from stdin and writes the r
 import asyncio
 import io
 import json
+import os
 import re
 import sys
 import zipfile
@@ -22,10 +23,24 @@ MAX_UNZIPPED = 60 * 1024 * 1024
 MAX_PART = 25 * 1024 * 1024
 MAX_ENTRIES = 3_000
 MAX_ROWS = 5_000
-SECONDS = 25
-MEMORY_BYTES = 768 * 1024 * 1024
-# Two extractions at a time per Router instance; others wait their turn instead of competing for CPU.
-SLOTS = asyncio.Semaphore(2)
+
+
+def _setting(name, default, low, high):
+    """A whole number from the environment, within its bounds; the default when unset or invalid."""
+    try:
+        value = int(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+    return min(max(value, low), high)
+
+
+# EXTRACTION_MAX_CONCURRENT extractions run at once per Router instance (default 2); others wait their turn,
+# for at most EXTRACTION_QUEUE_SECONDS, instead of competing with conversations for CPU and memory.
+CONCURRENT = _setting("EXTRACTION_MAX_CONCURRENT", 2, 1, 8)
+QUEUE_SECONDS = _setting("EXTRACTION_QUEUE_SECONDS", 20, 1, 60)
+SECONDS = _setting("EXTRACTION_TIMEOUT_SECONDS", 25, 5, 60)
+MEMORY_BYTES = _setting("EXTRACTION_MEMORY_MB", 768, 256, 2048) * 1024 * 1024
+SLOTS = asyncio.Semaphore(CONCURRENT)
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -214,11 +229,16 @@ def extract(mime, data):
     return {"status": "ready", "pages": result, "chars": chars, "truncated": truncated}
 
 
-def _limit_memory():
+def _limit_child():
+    """In the child, before it runs: a memory ceiling and a lower CPU priority, so replies being streamed stay first."""
     try:
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
     except (ImportError, ValueError, OSError):
+        pass
+    try:
+        os.nice(10)
+    except (AttributeError, OSError):
         pass
 
 
@@ -226,10 +246,14 @@ async def extract_isolated(mime, data, seconds=SECONDS):
     """`extract` in a child process that is killed when it runs out of time or memory."""
     if mime not in SUPPORTED:
         return {"status": "unsupported"}
-    async with SLOTS:
+    try:
+        await asyncio.wait_for(SLOTS.acquire(), QUEUE_SECONDS)
+    except asyncio.TimeoutError:
+        return {"status": "busy"}
+    try:
         process = await asyncio.create_subprocess_exec(
             sys.executable, __file__, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL, preexec_fn=_limit_memory if sys.platform != "win32" else None)
+            stderr=asyncio.subprocess.DEVNULL, preexec_fn=_limit_child if sys.platform != "win32" else None)
         header = json.dumps({"mime": mime}).encode() + b"\n"
         try:
             output, _ = await asyncio.wait_for(process.communicate(header + data), seconds)
@@ -237,6 +261,8 @@ async def extract_isolated(mime, data, seconds=SECONDS):
             process.kill()
             await process.wait()
             return {"status": "timeout"}
+    finally:
+        SLOTS.release()
     if process.returncode != 0:
         return {"status": "failed"}
     try:

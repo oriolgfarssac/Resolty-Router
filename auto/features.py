@@ -76,6 +76,19 @@ FILE_REQUEST = [
 FILE_QUESTION = re.compile(r"^(?:how|what|why|which|when|where|is|are|does|do|can i|como|que|por que|cual|com|per que|quin|quina)\b")
 
 
+# The original file matters, not only its words: layout, visuals, tables, handwriting or the scan itself.
+VISUAL_REQUEST = re.compile(
+    r"\b(?:charts?|graphs?|graphics?|figures?|diagrams?|images?|pictures?|photos?|logos?|layout|design|formatting|"
+    r"fonts?|colou?rs?|tables?|signatures?|signed|handwrit\w*|scan\w*|stamps?|screenshots?|slides? look|looks? like|"
+    r"graficos?|graficas?|grafics?|figuras?|diagramas?|imagen(?:es)?|imatges?|fotos?|disseny|diseno|maquetacion|maquetacio|"
+    r"tipografia|tablas?|taules?|firmas?|firmat|signatura|escanead\w*|escanejat\w*|sellos?|segells?|captura)\b")
+
+
+def needs_original(text):
+    """The request is about how the file looks (its charts, tables, layout or a scan), so its extracted text is not enough."""
+    return bool(VISUAL_REQUEST.search(fold(text)))
+
+
 def file_request(text):
     """Asks for a downloadable document (deck, spreadsheet, Word, PDF, CSV), not a question about one."""
     opening = fold(text[:REQUEST_WINDOW * 2]).replace("’", "'")
