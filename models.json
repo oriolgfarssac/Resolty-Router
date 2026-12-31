@@ -3067,7 +3067,11 @@
         "input": "1.50",
         "output": "7.50",
         "cache_read": "0.15",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "0.25",
+        "image_input": "0.25",
+        "image_output": "30.00",
+        "image_text_output": "1.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash",
@@ -3155,7 +3159,11 @@
         "input": "1.50",
         "output": "7.50",
         "cache_read": "0.15",
-        "search": "0.014"
+        "search": "0.014",
+        "image_text_input": "0.25",
+        "image_input": "0.25",
+        "image_output": "30.00",
+        "image_text_output": "1.50"
       }
     },
     "source": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash",

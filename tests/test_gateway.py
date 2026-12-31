@@ -592,7 +592,10 @@ def test_wrong_openai_response_model_is_not_settled(settings):
     ("anthropic/claude-sonnet-5.5", "api.anthropic.com"),
     ("google/gemini-3.8-flash", "generativelanguage.googleapis.com"),
 ])
-def test_native_pdf_routes_use_a_signed_ceiling(settings, model, host):
+def test_native_pdf_routes_use_a_signed_ceiling(settings, model, host, monkeypatch):
+    # A fixed time away from any price change: around one whose timezone the provider doesn't state, quotes are
+    # refused on purpose (pricing.rates_for), which made this test fail whenever it ran near such a date.
+    monkeypatch.setattr("main.utcnow", lambda: datetime(2027, 2, 1, 12, tzinfo=timezone.utc))
     calls = []
 
     def endpoint(request):
