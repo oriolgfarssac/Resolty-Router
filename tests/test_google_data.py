@@ -108,3 +108,14 @@ def test_a_route_request_naming_a_google_integration_must_carry_the_google_origi
         assert read_profile(route_body(explicit={"search": "off", "integrations": [mention]}, data_origin="google"), settings)["eligible"] == [CLAUDE, GPT]
     # Notion and GitHub aren't Google data.
     assert read_profile(route_body(explicit={"search": "off", "integrations": ["notion"]}), settings)["data_origin"] is None
+
+
+def test_a_single_model_can_be_kept_out_even_when_its_provider_is_cleared(monkeypatch, settings):
+    monkeypatch.setenv("GATEWAY_GOOGLE_DATA_PROVIDERS", json.dumps(["anthropic", "mistral"]))
+    monkeypatch.setenv("GATEWAY_GOOGLE_DATA_EXCLUDED_MODELS", json.dumps([MISTRAL]))
+    configured = Settings()
+    assert configured.google_data_eligible(configured.models["mistralai/mistral-large-4-0"])
+    assert not configured.google_data_eligible(configured.models[MISTRAL])
+    monkeypatch.setenv("GATEWAY_GOOGLE_DATA_EXCLUDED_MODELS", "{}")
+    with pytest.raises(ValueError):
+        Settings()

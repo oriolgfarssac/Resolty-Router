@@ -502,6 +502,12 @@ class Settings:
         if not isinstance(google_data, list) or not set(google_data) <= set(PROVIDERS):
             raise ValueError("GATEWAY_GOOGLE_DATA_PROVIDERS must be a JSON list of provider names.")
         self.google_data_providers = frozenset(google_data)
+        # Single models kept out even when their provider is cleared (Mistral's Labs models may be used for training
+        # whatever the account's opt-out): GATEWAY_GOOGLE_DATA_EXCLUDED_MODELS, a JSON list of model ids.
+        excluded = env_json("GATEWAY_GOOGLE_DATA_EXCLUDED_MODELS", "[]")
+        if not isinstance(excluded, list) or not all(isinstance(item, str) for item in excluded):
+            raise ValueError("GATEWAY_GOOGLE_DATA_EXCLUDED_MODELS must be a JSON list of model ids.")
+        self.google_data_excluded_models = frozenset(excluded)
         self.monthly_limits = {
             provider: money(value) for provider, value in env_json("GATEWAY_MONTHLY_LIMITS_USD", "{}").items()
         }
@@ -551,7 +557,8 @@ class Settings:
     def google_data_eligible(self, model):
         """Whether the model may process Google user data: its provider is on the list, and it is no preview (provider
         terms carve preview releases out of their training exclusions, or may change them at short notice)."""
-        return model.provider in self.google_data_providers and not model.preview
+        return (model.provider in self.google_data_providers and not model.preview
+                and model.id not in self.google_data_excluded_models)
 
     def usable(self, model, now):
         return self.configuration_status(model, now) == "configured"
