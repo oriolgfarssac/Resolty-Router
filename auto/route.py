@@ -29,7 +29,7 @@ POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 INTEGRATIONS = {"calendar", "notion", "gmail", "github"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
-          "context", "extracted"}
+          "context", "extracted", "data_origin"}
 # Attachment kinds the App can send as their complete extracted text instead of the original file.
 EXTRACTED = {"pdf", "office"}
 CONTEXT_FIELDS = {"fixed_tokens", "optional_tokens", "history_tokens", "window_tokens", "output_tokens", "files"}
@@ -162,6 +162,15 @@ def read_profile(data, settings):
     if not eligible or not all(MODEL_ID.fullmatch(model) for model in eligible):
         raise invalid("Send the models this member may use as eligible.")
     processors = ids(data.get("classifier_processors"), "classifier_processors", 10)
+    origin = data.get("data_origin")
+    if origin is not None and origin != "google":
+        raise invalid("data_origin must be google when present.")
+    if origin == "google":
+        # Google user data reaches only cleared providers: as the answering model and as the classifier alike.
+        eligible = [model for model in eligible if model in settings.models and settings.google_data_eligible(settings.models[model])]
+        processors = [processor for processor in processors if processor in settings.google_data_providers]
+        if not eligible:
+            raise GatewayError(403, "processor_not_eligible", "No model this member may use is cleared to process Google data.")
     mode = data.get("profile_mode", "evaluated")
     if mode not in {"evaluated", "provisional"}:
         raise invalid("profile_mode must be evaluated or provisional.")
@@ -193,6 +202,7 @@ def read_profile(data, settings):
         "profile_mode": mode,
         "model_stats": stats,
         "context": read_context(data.get("context")),
+        "data_origin": origin,
     }
 
 

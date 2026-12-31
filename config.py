@@ -65,6 +65,13 @@ PROVIDERS = {
 }
 # Providers that run on Resolty-owned hardware. Only these may serve free-tier models.
 LOCAL_PROVIDERS = {"resolty"}
+# Providers allowed to process requests that carry Google user data (Calendar or Gmail content read through an
+# integration, in the message or anywhere earlier in its conversation). Google's API Services User Data Policy forbids
+# sending that data to a service that uses it to train generalized models. Listed only where the provider's API terms
+# exclude API content from training by default and Resolty's account has no opt-in, checked 2026-12-31 (App repository,
+# docs/google-verification/providers.md). Gemini and Mistral are left out until the paid tier and training opt-out of
+# Resolty's accounts are confirmed; GATEWAY_GOOGLE_DATA_PROVIDERS (a JSON list) replaces this list once they are.
+GOOGLE_DATA_PROVIDERS = frozenset({"openai", "anthropic", "resolty"})
 
 
 def money(value):
@@ -491,6 +498,10 @@ class Settings:
         self.free_plan_providers = set(env_json("GATEWAY_FREE_PLAN_PROVIDERS", "[]"))
         self.enabled_models = set(env_json("GATEWAY_ENABLE_MODELS", "[]"))
         self.disabled_models = set(env_json("GATEWAY_DISABLE_MODELS", "[]"))
+        google_data = env_json("GATEWAY_GOOGLE_DATA_PROVIDERS", json.dumps(sorted(GOOGLE_DATA_PROVIDERS)))
+        if not isinstance(google_data, list) or not set(google_data) <= set(PROVIDERS):
+            raise ValueError("GATEWAY_GOOGLE_DATA_PROVIDERS must be a JSON list of provider names.")
+        self.google_data_providers = frozenset(google_data)
         self.monthly_limits = {
             provider: money(value) for provider, value in env_json("GATEWAY_MONTHLY_LIMITS_USD", "{}").items()
         }
@@ -536,6 +547,11 @@ class Settings:
 
     def workspace_for(self, model):
         return self.dashscope_workspace
+
+    def google_data_eligible(self, model):
+        """Whether the model may process Google user data: its provider is on the list, and it is no preview (provider
+        terms carve preview releases out of their training exclusions, or may change them at short notice)."""
+        return model.provider in self.google_data_providers and not model.preview
 
     def usable(self, model, now):
         return self.configuration_status(model, now) == "configured"

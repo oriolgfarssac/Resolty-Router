@@ -57,7 +57,23 @@ def trace(event, key=None, **fields):
     LOG.info(encode({"event": event, **fields}))
 
 
+# Content tagged with this origin carries Google user data; see config.GOOGLE_DATA_PROVIDERS.
+DATA_ORIGINS = {"google"}
+
+
+def data_origin(request):
+    origin = request.headers.get("X-Resolty-Data-Origin")
+    if origin is not None and origin not in DATA_ORIGINS:
+        raise invalid("X-Resolty-Data-Origin must be google when present.")
+    return origin
+
+
 def authorize_processor(request, settings, model):
+    # Checked first and whatever the processor policy: content carrying Google user data never reaches a provider
+    # that isn't cleared for it, however the App chose the model (by hand, by Auto or as a fallback).
+    if data_origin(request) == "google" and not settings.google_data_eligible(model):
+        raise GatewayError(403, "processor_not_eligible",
+                           "This conversation includes Google data, which this model's provider is not cleared to process.")
     authorized = request.headers.get("X-Resolty-Processor")
     if not settings.require_processor and authorized is None:
         return
@@ -999,7 +1015,9 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
                 await asyncio.wait(waiting, timeout=settings.catalog_probe_seconds)
         data = [
             {**model.catalog_entry(rates_for(model, now, None, settings) or bound_rates(model)),
-             "availability": gateway.status.catalog_status(model, now)["status"]}
+             "availability": gateway.status.catalog_status(model, now)["status"],
+             # Whether conversations carrying Google user data may use it (the App offers only these there).
+             "google_data": settings.google_data_eligible(model)}
             for model in usable
         ]
         unavailable = [{"id": id, "availability": "integration_not_implemented", "reason": reason}
@@ -1077,6 +1095,10 @@ def create_app(settings=None, *, transport=None, ledger=None, capacity=None):
         settings = gateway.settings
         model = select_model(settings, memory.MODEL)
         # The exchange goes to the memory model's provider, which the App authorizes like any chat processor.
+        # Memories outlive their conversation and reach every later chat, whichever provider answers it, so an
+        # exchange carrying Google user data is never turned into memories.
+        if data_origin(request) == "google":
+            raise GatewayError(403, "processor_not_eligible", "Exchanges that include Google data are not saved as memories.")
         authorize_processor(request, settings, model)
         unavailable = configuration_error(settings, model, utcnow())
         if unavailable is not None:
