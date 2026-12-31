@@ -394,14 +394,50 @@ def local_ranked(settings, requirements, usable=None, **changes):
                 usable or (lambda model: model.enabled))
 
 
-@pytest.mark.parametrize("task, difficulty", [("writing", 2), ("transform", 2), ("support", 1), ("conversation", 2),
-                                              ("coding", 1), ("document_analysis", 1)])
-def test_auto_prefers_the_free_model_for_simple_text_tasks(settings, task, difficulty):
-    decision = local_ranked(settings, needs(task=task, difficulty=difficulty))
+@pytest.mark.parametrize("task, difficulty, prompt", [
+    ("conversation", 1, "What day is it today?"), ("writing", 1, "Fix this sentence: me and him goes there"),
+    ("transform", 1, "Translate 'good morning' to French"), ("support", 1, "Reply: your order ships tomorrow"),
+    ("conversation", 2, "Hi there! What can you help me with?"), ("conversation", 2, "Hola, ¿qué tal?"),
+    ("writing", 2, "Write a short email to my team saying the meeting moves to Friday"),
+    ("writing", 2, "Escríbeme un correo para pedir el día libre el viernes"),
+])
+def test_auto_keeps_the_free_model_for_simple_things(settings, task, difficulty, prompt):
+    decision = local_ranked(settings, needs(task=task, difficulty=difficulty), prompt=prompt)
     assert decision["status"] == "routed" and decision["candidates"][0]["model"] == LOCAL
     assert decision["reason"]["code"] == "free_model" and decision["candidates"][0]["expected_cost_usd"] == "0.0000000"
     # Paid fallbacks come after it, on other processors.
     assert all(candidate["model"] != LOCAL for candidate in decision["candidates"][1:])
+
+
+@pytest.mark.parametrize("task, difficulty, prompt", [
+    ("writing", 2, "Write a one-page proposal for a client onboarding process"),
+    ("transform", 2, "Summarize this article in five bullet points: ..."),
+    ("conversation", 2, "Explain how compound interest works with an example"),
+    ("support", 2, "Draft a reply to a customer who was charged twice and is angry"),
+    ("coding", 1, "Write a Python function that reverses a string"),
+    ("document_analysis", 1, "What does this paragraph say about payment terms? ..."),
+    ("writing", 2, "Write an email " + "with every detail of the project plan, " * 12),  # not a short email
+])
+def test_auto_sends_everything_else_to_a_paid_model_when_one_is_affordable(settings, task, difficulty, prompt):
+    decision = local_ranked(settings, needs(task=task, difficulty=difficulty), prompt=prompt)
+    assert decision["status"] == "routed" and decision["candidates"][0]["model"] != LOCAL
+    assert LOCAL not in {candidate["model"] for candidate in decision["candidates"]}
+    assert decision["excluded"].get("free_model_scope") == 1
+
+
+def test_the_free_model_still_answers_when_no_paid_model_fits_the_budget_or_the_ceiling(settings):
+    prompt = "Write a one-page proposal for a client onboarding process"
+    broke = local_ranked(settings, needs(task="writing", difficulty=2), prompt=prompt, budget_usd=Decimal(0))
+    assert [c["model"] for c in broke["candidates"]] == [LOCAL]
+    capped = local_ranked(settings, needs(task="writing", difficulty=2), prompt=prompt, cost_ceiling_usd=Decimal(0))
+    assert [c["model"] for c in capped["candidates"]] == [LOCAL]
+
+
+def test_without_a_free_model_policy_every_level_it_meets_is_open_to_it(settings):
+    policy = {key: value for key, value in POLICY.items() if key != "free_model"}
+    decision = rank(settings.models, profile(settings, prompt="Write a one-page proposal"), needs(task="writing", difficulty=2),
+                    policy, NOW, settings, lambda model: model.enabled)
+    assert decision["candidates"][0]["model"] == LOCAL
 
 
 @pytest.mark.parametrize("requirements, changes", [

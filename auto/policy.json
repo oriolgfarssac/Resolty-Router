@@ -1,5 +1,5 @@
 {
-  "version": "auto-policy-5",
+  "version": "auto-policy-6",
   "notes": "Routing parameters. Change only with an offline evaluation on the validation set; never tune on datasets/auto/evaluation.txt.",
   "tokens": {
     "bytes_per_token": 4,
@@ -87,5 +87,15 @@
   "candidates": 3,
   "dominance": "same_processor",
   "degraded_labels": "cpu",
-  "search_research_margin": 1
+  "search_research_margin": 1,
+  "free_model": {
+    "notes": "Founder decision 2026-12-31: the free model only for simple things (greetings, one-line fixes, short emails); paid models for the rest whenever one is affordable.",
+    "max_difficulty": {
+      "conversation": 1,
+      "writing": 1,
+      "transform": 1,
+      "support": 1
+    },
+    "email_max_difficulty": 2
+  }
 }

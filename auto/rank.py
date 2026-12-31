@@ -9,7 +9,7 @@ from decimal import Decimal
 import search as search_tool
 from auto import profiles
 from auto.classifier import Requirements
-from auto.features import needs_original
+from auto.features import needs_original, simple_email, small_talk
 from auto.cost import context_need, expected_cost, minimum_hold, output_floor
 from auto.taxonomy import ATTACHMENT_CAPABILITY, DIFFICULTY_LABEL, TASK_LABEL, TASKS
 from pricing import rates_for
@@ -95,6 +95,25 @@ def revalidate(requirements, profile, capable, notes):
     return Requirements(task=task, difficulty=level, search=search, output=output, language=requirements.language,
                         source=requirements.source, confidence=requirements.confidence, escalation=requirements.escalation,
                         tasks=tasks)
+
+
+def free_model_suits(model, requirements, profile, policy):
+    """Resolty's free model is kept for simple things (a greeting, a one-line fix or translation, a short email);
+    anything else goes to a paid model when one qualifies and is affordable. Calendar replies only present data
+    the App already worked out, so they stay with it. policy.free_model sets the limits; without it, no limit."""
+    scope = policy.get("free_model")
+    if model.tier != "free" or not scope:
+        return True
+    if set((profile.get("explicit") or {}).get("integrations") or []) == {"calendar"}:
+        return True
+    limits = scope.get("max_difficulty") or {}
+    if all(requirements.difficulty <= limits.get(task, 0) for task in (requirements.task, *requirements.tasks)):
+        return True
+    prompt = profile.get("prompt") or ""
+    if requirements.task == "conversation" and not requirements.tasks and small_talk(prompt):
+        return True
+    return (requirements.task == "writing" and not requirements.tasks
+            and requirements.difficulty <= scope.get("email_max_difficulty", 0) and simple_email(prompt))
 
 
 def floor_level(model, requirements, language, margin=None):
@@ -380,6 +399,15 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
                     "reason": {"code": "insufficient_budget",
                                "text": "The remaining budget doesn't cover a model that meets this request's level."}}
         qualifying = affordable
+    # The free model stays in reserve for anything beyond simple requests: it answers only when no paid model that
+    # meets the level fits the budget and the ceiling (a member without budget, a ceiling of zero).
+    preferred = [item for item in qualifying if free_model_suits(item["model"], final, profile, policy)]
+    if preferred and len(preferred) < len(qualifying):
+        excluded["free_model_scope"] = len(qualifying) - len(preferred)
+        for item in qualifying:
+            if item not in preferred:
+                why.setdefault(item["model"].id, "free_model_scope")
+        qualifying = preferred
     # A model that holds the whole conversation ranks before one that would leave its oldest turns out.
     ranked = sorted(qualifying, key=lambda item: (item["windowed"], item["score"], item["model"].id))
     best = ranked[0]

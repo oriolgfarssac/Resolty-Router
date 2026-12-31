@@ -89,6 +89,31 @@ def needs_original(text):
     return bool(VISUAL_REQUEST.search(fold(text)))
 
 
+# Greetings and small talk about the assistant itself, in English, Spanish and Catalan.
+SMALL_TALK = re.compile(
+    r"^(?:hi|hey|hello|hiya|yo|good (?:morning|afternoon|evening|night)|hola|buenas(?: tardes| noches)?|buenos dias|"
+    r"bon dia|bona tarda|bona nit|bones|ei|salut)\b"
+    r"|\b(?:how are you|how's it going|what can you (?:do|help)|who are you|what are you|"
+    r"que tal|como estas|que puedes hacer|en que (?:me )?puedes ayudar|quien eres|"
+    r"com estas|com va|que pots fer|en que (?:em )?pots ajudar|qui ets)\b")
+SMALL_TALK_CHARS = 80
+
+
+def small_talk(text):
+    """A greeting, a thank-you or a question about the assistant itself ("hi! what can you do?")."""
+    folded = fold(text).strip().lstrip("¡¿ ")
+    return acknowledgement(text) or (0 < len(folded) <= SMALL_TALK_CHARS and bool(SMALL_TALK.search(folded)))
+
+
+EMAIL = re.compile(r"\b(?:e-?mails?|mails?|correos?(?: electronicos?)?|correus?(?: electronics?)?|emilios?)\b")
+SIMPLE_EMAIL_CHARS = 400
+
+
+def simple_email(text):
+    """A short request to write an email: what Resolty's free model is kept for, besides small talk."""
+    return len(text) <= SIMPLE_EMAIL_CHARS and bool(EMAIL.search(fold(text)))
+
+
 def file_request(text):
     """Asks for a downloadable document (deck, spreadsheet, Word, PDF, CSV), not a question about one."""
     opening = fold(text[:REQUEST_WINDOW * 2]).replace("’", "'")
