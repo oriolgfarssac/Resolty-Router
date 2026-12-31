@@ -65,8 +65,8 @@ def left(decision, model):
 
 def test_the_route_request_accepts_known_integrations_only(settings):
     base = {"prompt": "hi", "eligible": [HAIKU]}
-    data = read_profile({**base, "explicit": {"search": "off", "integrations": ["calendar", "notion", "gmail"]}}, settings)
-    assert data["explicit"]["integrations"] == ["calendar", "gmail", "notion"]
+    data = read_profile({**base, "explicit": {"search": "off", "integrations": ["calendar", "notion", "gmail", "github"]}}, settings)
+    assert data["explicit"]["integrations"] == ["calendar", "github", "gmail", "notion"]
     for bad in (["slack"], "notion", [{"notion": True}], [["notion"]]):
         with pytest.raises(GatewayError):
             read_profile({**base, "explicit": {"integrations": bad}}, settings)

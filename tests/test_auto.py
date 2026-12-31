@@ -253,6 +253,13 @@ def test_gmail_keeps_its_task_above_the_lightest_level(settings):
     assert "integration_level" in catch_up["notes"] and catch_up["requirements"]["search"] == "none"
 
 
+def test_github_keeps_code_questions_above_the_lightest_level(settings):
+    github = {"image": False, "file": False, "search": "off", "integrations": ["github"]}
+    triage = ranked(settings, needs(task="coding", difficulty=1), explicit=github)
+    assert (triage["requirements"]["task"], triage["requirements"]["difficulty"]) == ("coding", 2)
+    assert "integration_level" in triage["notes"] and triage["requirements"]["search"] == "none"
+
+
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
     decision = ranked(settings, needs(), profile_mode="evaluated")
     assert decision["status"] == "no_eligible_model"
