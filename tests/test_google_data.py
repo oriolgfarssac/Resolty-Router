@@ -100,12 +100,13 @@ def test_a_chat_with_google_data_is_refused_for_an_uncleared_model_before_any_pr
     assert response.status_code == 403 and response.json()["error"]["type"] == "processor_not_eligible" and not calls
 
 
-def test_a_route_request_naming_a_google_integration_must_carry_the_google_origin(settings):
+def test_a_route_request_naming_a_google_integration_is_google_data_even_without_the_origin(settings):
     for mention in ("calendar", "gmail", "drive"):
-        with pytest.raises(GatewayError) as refused:
-            read_profile(route_body(explicit={"search": "off", "integrations": [mention]}), settings)
-        assert refused.value.status == 400
-        assert read_profile(route_body(explicit={"search": "off", "integrations": [mention]}, data_origin="google"), settings)["eligible"] == [CLAUDE, GPT]
+        untagged = read_profile(route_body(explicit={"search": "off", "integrations": [mention]}), settings)
+        tagged = read_profile(route_body(explicit={"search": "off", "integrations": [mention]}, data_origin="google"), settings)
+        assert untagged["data_origin"] == tagged["data_origin"] == "google"
+        assert untagged["eligible"] == tagged["eligible"] == [CLAUDE, GPT]
+        assert untagged["classifier_processors"] == tagged["classifier_processors"]
     # Notion and GitHub aren't Google data.
     assert read_profile(route_body(explicit={"search": "off", "integrations": ["notion"]}), settings)["data_origin"] is None
 

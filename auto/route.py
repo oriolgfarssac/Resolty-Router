@@ -27,7 +27,7 @@ POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 # Integrations the App used for this message (their data is already in the measured context). Each needs a model
 # that follows a structured reply format, such as a calendar confirmation block.
 INTEGRATIONS = {"calendar", "notion", "gmail", "github", "drive"}
-# Integrations whose content is Google user data: a route request naming one must carry data_origin "google".
+# Integrations whose content is Google user data: a route request naming one is treated as data_origin "google".
 GOOGLE_INTEGRATIONS = {"calendar", "gmail", "drive"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
@@ -168,9 +168,9 @@ def read_profile(data, settings):
     if origin is not None and origin != "google":
         raise invalid("data_origin must be google when present.")
     if origin is None and set(integrations) & GOOGLE_INTEGRATIONS:
-        # The App tags every request carrying Google data; one naming a Google integration without the tag is refused
-        # rather than routed to providers that aren't cleared for it.
-        raise invalid("Requests that use Google Calendar, Gmail or Drive must carry data_origin google.")
+        # The App tags every request carrying Google data. One naming a Google integration without the tag (an App
+        # deployed before the tag existed) is treated as Google data: routed to cleared providers only, never refused.
+        origin = "google"
     if origin == "google":
         # Google user data reaches only cleared providers: as the answering model and as the classifier alike.
         eligible = [model for model in eligible if model in settings.models and settings.google_data_eligible(settings.models[model])]
