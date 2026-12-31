@@ -84,7 +84,7 @@ def test_auto_ranks_and_classifies_google_data_only_with_cleared_providers(setti
     settings.google_data_providers = frozenset({"openai", "resolty"})
     assert read_profile(route_body(data_origin="google"), settings)["classifier_processors"] == ["openai"]
     # Without Google data nothing is narrowed.
-    assert read_profile(route_body(), settings)["eligible"] == [CLAUDE, GPT, GEMINI, MISTRAL]
+    assert read_profile(route_body(explicit={"search": "off", "integrations": []}), settings)["eligible"] == [CLAUDE, GPT, GEMINI, MISTRAL]
     with pytest.raises(GatewayError) as refused:
         read_profile(route_body(data_origin="google", eligible=[GEMINI, MISTRAL]), settings)
     assert refused.value.code == "processor_not_eligible"
@@ -98,3 +98,13 @@ def test_a_chat_with_google_data_is_refused_for_an_uncleared_model_before_any_pr
     with client(settings, lambda request: calls.append(request) or httpx.Response(500)) as api:
         response = api.post("/v1/chat/completions", headers={**GOOGLE, "Idempotency-Key": "33333333-3333-4333-8333-333333333333"}, json=body)
     assert response.status_code == 403 and response.json()["error"]["type"] == "processor_not_eligible" and not calls
+
+
+def test_a_route_request_naming_a_google_integration_must_carry_the_google_origin(settings):
+    for mention in ("calendar", "gmail", "drive"):
+        with pytest.raises(GatewayError) as refused:
+            read_profile(route_body(explicit={"search": "off", "integrations": [mention]}), settings)
+        assert refused.value.status == 400
+        assert read_profile(route_body(explicit={"search": "off", "integrations": [mention]}, data_origin="google"), settings)["eligible"] == [CLAUDE, GPT]
+    # Notion and GitHub aren't Google data.
+    assert read_profile(route_body(explicit={"search": "off", "integrations": ["notion"]}), settings)["data_origin"] is None
