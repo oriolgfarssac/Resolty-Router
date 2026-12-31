@@ -26,7 +26,7 @@ ENGINE = "auto-v1.0"
 POLICY_PATH = Path(__file__).resolve().parent / "policy.json"
 # Integrations the App used for this message (their data is already in the measured context). Each needs a model
 # that follows a structured reply format, such as a calendar confirmation block.
-INTEGRATIONS = {"calendar", "notion"}
+INTEGRATIONS = {"calendar", "notion", "gmail"}
 FIELDS = {"prompt", "language", "attachments", "explicit", "history", "eligible", "excluded_models",
           "excluded_creators", "budget_usd", "cost_ceiling_usd", "classifier_processors", "profile_mode", "model_stats",
           "context", "extracted"}

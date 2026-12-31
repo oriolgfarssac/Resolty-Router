@@ -246,6 +246,13 @@ def test_notion_keeps_its_task_above_the_lightest_level(settings):
     assert (both["requirements"]["task"], both["requirements"]["difficulty"]) == ("writing", 2)
 
 
+def test_gmail_keeps_its_task_above_the_lightest_level(settings):
+    gmail = {"image": False, "file": False, "search": "off", "integrations": ["gmail"]}
+    catch_up = ranked(settings, needs(task="transform", difficulty=1), explicit=gmail)
+    assert (catch_up["requirements"]["task"], catch_up["requirements"]["difficulty"]) == ("transform", 2)
+    assert "integration_level" in catch_up["notes"] and catch_up["requirements"]["search"] == "none"
+
+
 def test_evaluated_mode_uses_only_evaluated_profiles(settings):
     decision = ranked(settings, needs(), profile_mode="evaluated")
     assert decision["status"] == "no_eligible_model"
