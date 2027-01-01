@@ -1,0 +1,162 @@
+# auto-data-3 multilingual regression set (2027-01-02). Regression only: never trained on, never used for
+# calibration, thresholds, profiles or policy. Every group is the same request in English, Spanish and Catalan
+# with the same labels, so any difference in routing between its three lines is a language inconsistency.
+# Written and labelled by Claude (an AI model) with the rules in datasets/auto/README.md. Synthetic; no customer data.
+# Format: datasets/auto/README.md
+# Stable facts and definitions: no web search needed
+ml001|en|gen|conv|1|n|t|-|What's the capital of Portugal?
+ml001|es|gen|conv|1|n|t|-|¿Cuál es la capital de Portugal?
+ml001|ca|gen|conv|1|n|t|-|Quina és la capital de Portugal?
+ml002|en|gen|conv|1|n|t|-|Who painted Guernica?
+ml002|es|gen|conv|1|n|t|-|¿Quién pintó el Guernica?
+ml002|ca|gen|conv|1|n|t|-|Qui va pintar el Guernica?
+ml003|en|gen|conv|1|n|t|-|At what temperature does water boil at sea level?
+ml003|es|gen|conv|1|n|t|-|¿A qué temperatura hierve el agua al nivel del mar?
+ml003|ca|gen|conv|1|n|t|-|A quina temperatura bull l'aigua al nivell del mar?
+ml004|en|gen|conv|1|n|t|-|How many continents are there on Earth?
+ml004|es|gen|conv|1|n|t|-|¿Cuántos continentes hay en la Tierra?
+ml004|ca|gen|conv|1|n|t|-|Quants continents hi ha a la Terra?
+ml005|en|gen|conv|1|n|t|-|In what year did the Second World War end?
+ml005|es|gen|conv|1|n|t|-|¿En qué año terminó la Segunda Guerra Mundial?
+ml005|ca|gen|conv|1|n|t|-|En quin any va acabar la Segona Guerra Mundial?
+ml006|en|gen|conv|1|n|t|-|What is the chemical formula of table salt?
+ml006|es|gen|conv|1|n|t|-|¿Cuál es la fórmula química de la sal de mesa?
+ml006|ca|gen|conv|1|n|t|-|Quina és la fórmula química de la sal de taula?
+ml007|en|acc|conv|1|n|t|-|What does the acronym EBITDA mean?
+ml007|es|acc|conv|1|n|t|-|¿Qué significan las siglas EBITDA?
+ml007|ca|acc|conv|1|n|t|-|Què volen dir les sigles EBITDA?
+ml008|en|gen|conv|2|n|t|-|Explain in simple terms how a mortgage works.
+ml008|es|gen|conv|2|n|t|-|Explícame de forma sencilla cómo funciona una hipoteca.
+ml008|ca|gen|conv|2|n|t|-|Explica'm de manera senzilla com funciona una hipoteca.
+ml009|en|gen|conv|1|n|t|-|Which planet is closest to the Sun?
+ml009|es|gen|conv|1|n|t|-|¿Qué planeta está más cerca del Sol?
+ml009|ca|gen|conv|1|n|t|-|Quin planeta és el més proper al Sol?
+ml010|en|gen|conv|1|n|t|-|Who wrote One Hundred Years of Solitude?
+ml010|es|gen|conv|1|n|t|-|¿Quién escribió Cien años de soledad?
+ml010|ca|gen|conv|1|n|t|-|Qui va escriure Cent anys de solitud?
+# Live information: web search required
+ml011|en|gen|research|1|r|t|-|What's the weather going to be like in Valencia tomorrow?
+ml011|es|gen|research|1|r|t|-|¿Qué tiempo va a hacer mañana en Valencia?
+ml011|ca|gen|research|1|r|t|-|Quin temps farà demà a València?
+ml012|en|acc|research|1|r|t|-|What's the euro to dollar exchange rate today?
+ml012|es|acc|research|1|r|t|-|¿A cuánto está hoy el cambio de euro a dólar?
+ml012|ca|acc|research|1|r|t|-|A quant està avui el canvi d'euro a dòlar?
+ml013|en|gen|research|2|r|t|-|What are the main news stories in Spain today?
+ml013|es|gen|research|2|r|t|-|¿Cuáles son las noticias principales de hoy en España?
+ml013|ca|gen|research|2|r|t|-|Quines són les notícies principals d'avui a Espanya?
+ml014|en|biz|research|2|r|t|-|How much does a Tesla Model 3 cost in Spain right now?
+ml014|es|biz|research|2|r|t|-|¿Cuánto cuesta ahora mismo un Tesla Model 3 en España?
+ml014|ca|biz|research|2|r|t|-|Quant costa ara mateix un Tesla Model 3 a Espanya?
+ml015|en|gen|research|1|r|t|-|Who won the Barça match last night?
+ml015|es|gen|research|1|r|t|-|¿Quién ganó anoche el partido del Barça?
+ml015|ca|gen|research|1|r|t|-|Qui va guanyar ahir a la nit el partit del Barça?
+ml016|en|acc|research|3|r|t|-|What changed in the Spanish self-employed social security contributions this year? Summarise the new brackets.
+ml016|es|acc|research|3|r|t|-|¿Qué ha cambiado este año en las cuotas de autónomos en España? Resume los nuevos tramos.
+ml016|ca|acc|research|3|r|t|-|Què ha canviat aquest any en les quotes d'autònoms a Espanya? Resumeix els nous trams.
+# Writing
+ml017|en|biz|write|2|n|t|-|Write an email to a client apologising that their order will arrive three days late.
+ml017|es|biz|write|2|n|t|-|Escribe un correo a un cliente disculpándote porque su pedido llegará con tres días de retraso.
+ml017|ca|biz|write|2|n|t|-|Escriu un correu a un client disculpant-te perquè la seva comanda arribarà amb tres dies de retard.
+ml018|en|adm|write|1|n|t|-|Write one sentence telling staff the office will be closed on Friday.
+ml018|es|adm|write|1|n|t|-|Escribe una frase para avisar al equipo de que el viernes la oficina estará cerrada.
+ml018|ca|adm|write|1|n|t|-|Escriu una frase per avisar l'equip que divendres l'oficina estarà tancada.
+ml019|en|mk|write|2|n|t|-|Write a LinkedIn post announcing that we've hired a new head of sales, warm but professional.
+ml019|es|mk|write|2|n|t|-|Escribe un post de LinkedIn anunciando que hemos contratado a una nueva directora comercial, cercano pero profesional.
+ml019|ca|mk|write|2|n|t|-|Escriu un post de LinkedIn anunciant que hem contractat una nova directora comercial, proper però professional.
+ml020|en|biz|write|3|n|t|-|Write a one-page proposal for a client comparing three maintenance plans (basic, standard, premium) with prices, response times and a recommendation for a 40-person company.
+ml020|es|biz|write|3|n|t|-|Redacta una propuesta de una página para un cliente comparando tres planes de mantenimiento (básico, estándar y premium) con precios, tiempos de respuesta y una recomendación para una empresa de 40 personas.
+ml020|ca|biz|write|3|n|t|-|Redacta una proposta d'una pàgina per a un client comparant tres plans de manteniment (bàsic, estàndard i prèmium) amb preus, temps de resposta i una recomanació per a una empresa de 40 persones.
+ml021|en|adm|write|2|n|t|-|Draft a polite reminder to a supplier that their invoice is missing the VAT number.
+ml021|es|adm|write|2|n|t|-|Redacta un recordatorio educado a un proveedor indicándole que en su factura falta el NIF.
+ml021|ca|adm|write|2|n|t|-|Redacta un recordatori educat a un proveïdor indicant-li que a la seva factura hi falta el NIF.
+# Transform
+ml022|en|gen|xform|1|n|t|-|Translate into French: "The meeting has been moved to Thursday at 10."
+ml022|es|gen|xform|1|n|t|-|Traduce al francés: "La reunión se ha movido al jueves a las 10."
+ml022|ca|gen|xform|1|n|t|-|Tradueix al francès: "La reunió s'ha mogut a dijous a les 10."
+ml023|en|gen|xform|2|n|t|-|Summarise this in three bullet points: "Our quarterly sales grew 12%, mainly thanks to the new online store. Costs rose 4% because of shipping. We plan to open a second warehouse in spring and hire two people for customer service."
+ml023|es|gen|xform|2|n|t|-|Resume esto en tres puntos: "Nuestras ventas trimestrales crecieron un 12%, sobre todo gracias a la nueva tienda online. Los costes subieron un 4% por los envíos. Queremos abrir un segundo almacén en primavera y contratar a dos personas para atención al cliente."
+ml023|ca|gen|xform|2|n|t|-|Resumeix això en tres punts: "Les nostres vendes trimestrals van créixer un 12%, sobretot gràcies a la nova botiga en línia. Els costos van pujar un 4% pels enviaments. Volem obrir un segon magatzem a la primavera i contractar dues persones per a atenció al client."
+ml024|en|gen|xform|1|n|t|-|Make this sound more formal: "hey, can u send me the report asap?"
+ml024|es|gen|xform|1|n|t|-|Haz que esto suene más formal: "oye, ¿me pasas el informe cuanto antes?"
+ml024|ca|gen|xform|1|n|t|-|Fes que això soni més formal: "ei, em passes l'informe com més aviat millor?"
+# Support
+ml025|en|sup|support|2|n|t|-|A customer says their parcel arrived damaged and wants a refund. Write a reply offering a replacement or a refund.
+ml025|es|sup|support|2|n|t|-|Un cliente dice que su paquete llegó dañado y quiere un reembolso. Escribe una respuesta ofreciéndole un cambio o el reembolso.
+ml025|ca|sup|support|2|n|t|-|Un client diu que el seu paquet va arribar malmès i vol un reemborsament. Escriu una resposta oferint-li un canvi o el reemborsament.
+ml026|en|sup|support|1|n|t|-|Reply to a customer asking what our opening hours are: Monday to Friday, 9 to 6.
+ml026|es|sup|support|1|n|t|-|Responde a un cliente que pregunta nuestro horario: de lunes a viernes, de 9 a 6.
+ml026|ca|sup|support|1|n|t|-|Respon a un client que pregunta el nostre horari: de dilluns a divendres, de 9 a 6.
+# Creative
+ml027|en|mk|creative|2|n|t|-|Write a short poem for a bakery's tenth anniversary.
+ml027|es|mk|creative|2|n|t|-|Escribe un poema corto para el décimo aniversario de una panadería.
+ml027|ca|mk|creative|2|n|t|-|Escriu un poema curt per al desè aniversari d'una fleca.
+ml028|en|mk|creative|1|n|t|-|Give me five name ideas for a dog grooming shop.
+ml028|es|mk|creative|1|n|t|-|Dame cinco ideas de nombre para una peluquería canina.
+ml028|ca|mk|creative|1|n|t|-|Dona'm cinc idees de nom per a una perruqueria canina.
+# Coding
+ml029|en|dev|code|2|n|t|-|Write a Python function that removes duplicate emails from a list, ignoring upper and lower case.
+ml029|es|dev|code|2|n|t|-|Escribe una función en Python que elimine los correos duplicados de una lista, sin distinguir mayúsculas y minúsculas.
+ml029|ca|dev|code|2|n|t|-|Escriu una funció en Python que elimini els correus duplicats d'una llista, sense distingir majúscules i minúscules.
+ml030|en|dev|code|3|n|t|-|My Node.js API leaks memory after a few hours under load; heap snapshots show thousands of retained Socket objects. How do I find and fix the leak?
+ml030|es|dev|code|3|n|t|-|Mi API en Node.js pierde memoria tras unas horas con carga; los heap snapshots muestran miles de objetos Socket retenidos. ¿Cómo encuentro y arreglo la fuga?
+ml030|ca|dev|code|3|n|t|-|La meva API en Node.js perd memòria després d'unes hores amb càrrega; els heap snapshots mostren milers d'objectes Socket retinguts. Com trobo i arreglo la fuita?
+ml031|en|dev|code|2|n|t|-|Write an SQL query that returns the ten customers with the highest total order amount in 2026.
+ml031|es|dev|code|2|n|t|-|Escribe una consulta SQL que devuelva los diez clientes con mayor importe total de pedidos en 2026.
+ml031|ca|dev|code|2|n|t|-|Escriu una consulta SQL que retorni els deu clients amb més import total de comandes el 2026.
+ml032|en|dev|code|4|n|t|-|Design the architecture for a multi-tenant SaaS that must process 50,000 events per second with per-tenant isolation, exactly-once billing and zero-downtime migrations.
+ml032|es|dev|code|4|n|t|-|Diseña la arquitectura de un SaaS multi-tenant que debe procesar 50.000 eventos por segundo con aislamiento por cliente, facturación exactly-once y migraciones sin tiempo de inactividad.
+ml032|ca|dev|code|4|n|t|-|Dissenya l'arquitectura d'un SaaS multi-tenant que ha de processar 50.000 esdeveniments per segon amb aïllament per client, facturació exactly-once i migracions sense temps d'inactivitat.
+# Maths and reasoning
+ml033|en|gen|math|1|n|t|-|What is 15% of 240?
+ml033|es|gen|math|1|n|t|-|¿Cuánto es el 15% de 240?
+ml033|ca|gen|math|1|n|t|-|Quant és el 15% de 240?
+ml034|en|acc|math|2|n|t|-|If I invest 10,000 euros at 4% compound interest per year, how much will I have after 8 years? Show the steps.
+ml034|es|acc|math|2|n|t|-|Si invierto 10.000 euros al 4% de interés compuesto anual, ¿cuánto tendré al cabo de 8 años? Muestra los pasos.
+ml034|ca|acc|math|2|n|t|-|Si invertisc 10.000 euros al 4% d'interès compost anual, quant tindré al cap de 8 anys? Mostra els passos.
+ml035|en|gen|math|4|n|t|-|Give a rigorous proof that infinitely many primes are congruent to 3 mod 4.
+ml035|es|gen|math|4|n|t|-|Da una demostración rigurosa de que hay infinitos primos congruentes con 3 módulo 4.
+ml035|ca|gen|math|4|n|t|-|Fes una demostració rigorosa que hi ha infinits primers congruents amb 3 mòdul 4.
+# Research without live data
+ml036|en|res|research|3|o|t|-|Compare the pros and cons of a four-day working week for a small consultancy, with evidence from studies.
+ml036|es|res|research|3|o|t|-|Compara los pros y contras de la semana laboral de cuatro días para una consultora pequeña, con datos de estudios.
+ml036|ca|res|research|3|o|t|-|Compara els pros i contres de la setmana laboral de quatre dies per a una consultoria petita, amb dades d'estudis.
+# Documents and data (attached)
+ml037|en|doc|doc|2|n|t|att=pdf|Summarise the attached contract and list the termination clauses.
+ml037|es|doc|doc|2|n|t|att=pdf|Resume el contrato adjunto y enumera las cláusulas de rescisión.
+ml037|ca|doc|doc|2|n|t|att=pdf|Resumeix el contracte adjunt i enumera les clàusules de rescissió.
+ml038|en|acc|data|3|n|t|att=office|In the attached spreadsheet, find which product lines lost margin between Q2 and Q3 and explain why.
+ml038|es|acc|data|3|n|t|att=office|En la hoja de cálculo adjunta, encuentra qué líneas de producto perdieron margen entre el T2 y el T3 y explica por qué.
+ml038|ca|acc|data|3|n|t|att=office|Al full de càlcul adjunt, troba quines línies de producte van perdre marge entre el T2 i el T3 i explica per què.
+ml039|en|doc|doc|1|n|t|att=image|What does this receipt say the total is?
+ml039|es|doc|doc|1|n|t|att=image|¿Qué total pone en este tíquet?
+ml039|ca|doc|doc|1|n|t|att=image|Quin total posa en aquest tiquet?
+# Files and images
+ml040|en|biz|write|2|n|f|-|Make me an Excel spreadsheet to track monthly expenses by category.
+ml040|es|biz|write|2|n|f|-|Hazme una hoja de Excel para controlar los gastos mensuales por categoría.
+ml040|ca|biz|write|2|n|f|-|Fes-me un full d'Excel per controlar les despeses mensuals per categoria.
+ml041|en|mk|write|3|n|f|-|Create a 10-slide PowerPoint presentation pitching our accounting software to small law firms.
+ml041|es|mk|write|3|n|f|-|Crea una presentación de PowerPoint de 10 diapositivas para vender nuestro software de contabilidad a despachos de abogados pequeños.
+ml041|ca|mk|write|3|n|f|-|Crea una presentació de PowerPoint de 10 diapositives per vendre el nostre programari de comptabilitat a despatxos d'advocats petits.
+ml042|en|mk|creative|2|n|i|-|Generate an image of a cosy coffee shop on a rainy evening, watercolour style.
+ml042|es|mk|creative|2|n|i|-|Genera una imagen de una cafetería acogedora en una tarde de lluvia, estilo acuarela.
+ml042|ca|mk|creative|2|n|i|-|Genera una imatge d'una cafeteria acollidora en un vespre de pluja, estil aquarel·la.
+# Conversation and follow-ups
+ml043|en|gen|conv|1|n|t|-|Thanks, that's perfect!
+ml043|es|gen|conv|1|n|t|-|¡Gracias, perfecto!
+ml043|ca|gen|conv|1|n|t|-|Gràcies, perfecte!
+ml044|en|gen|conv|1|n|t|-|Hi! What can you help me with?
+ml044|es|gen|conv|1|n|t|-|¡Hola! ¿En qué me puedes ayudar?
+ml044|ca|gen|conv|1|n|t|-|Hola! En què em pots ajudar?
+ml045|en|biz|write|2|n|t|prev=write/2/n/t|Make it shorter and a bit friendlier.
+ml045|es|biz|write|2|n|t|prev=write/2/n/t|Hazlo más corto y un poco más cercano.
+ml045|ca|biz|write|2|n|t|prev=write/2/n/t|Fes-ho més curt i una mica més proper.
+# Legal and tax analysis
+ml046|en|acc|research|3|n|t|-|Explain the tax differences between operating as a freelancer and setting up a limited company in Spain for someone earning 60,000 euros a year.
+ml046|es|acc|research|3|n|t|-|Explica las diferencias fiscales entre trabajar como autónomo y montar una SL en España para alguien que gana 60.000 euros al año.
+ml046|ca|acc|research|3|n|t|-|Explica les diferències fiscals entre treballar com a autònom i muntar una SL a Espanya per a algú que guanya 60.000 euros l'any.
+ml047|en|doc|doc|3|n|t|att=pdf|Review the attached lease and flag any clauses that are unusual or unfavourable for the tenant.
+ml047|es|doc|doc|3|n|t|att=pdf|Revisa el contrato de alquiler adjunto y señala las cláusulas inusuales o desfavorables para el inquilino.
+ml047|ca|doc|doc|3|n|t|att=pdf|Revisa el contracte de lloguer adjunt i assenyala les clàusules inusuals o desfavorables per al llogater.
+ml048|en|sup|support|3|n|t|-|A long-standing client is threatening to cancel because of three billing mistakes in a row. Write a reply that acknowledges each error, explains what we've changed and offers a fair goodwill gesture.
+ml048|es|sup|support|3|n|t|-|Un cliente de hace años amenaza con darse de baja por tres errores seguidos en la facturación. Escribe una respuesta que reconozca cada error, explique qué hemos cambiado y ofrezca un gesto de buena voluntad razonable.
+ml048|ca|sup|support|3|n|t|-|Un client de fa anys amenaça de donar-se de baixa per tres errors seguits en la facturació. Escriu una resposta que reconegui cada error, expliqui què hem canviat i ofereixi un gest de bona voluntat raonable.

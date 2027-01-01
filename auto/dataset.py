@@ -7,7 +7,8 @@ from auto.taxonomy import ATTACHMENTS, OUTPUT_CODES, SEARCH_CODES, TASK_CODES
 ROOT = Path(__file__).resolve().parent.parent / "datasets" / "auto"
 # "evaluation" is the Phase 1 held-out set, kept for regression comparison; it was inspected in Phase 1.
 # "holdout" is the fresh Phase 1.5 set for final verification only.
-SPLITS = ("train", "validation", "evaluation", "holdout")
+# "multilingual" (auto-data-3) is a regression set: the same request in English, Spanish and Catalan.
+SPLITS = ("train", "validation", "evaluation", "holdout", "multilingual")
 
 
 @dataclass
