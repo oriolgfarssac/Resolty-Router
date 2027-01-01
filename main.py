@@ -189,6 +189,7 @@ class Inference:
         self.images = record.get("images", 0)
         self.image_ids = set()
         self.file_refs = []
+        self.code_cells = []
         self.containers = set()
         self.artifacts = []
         self.files_skipped = 0
@@ -344,7 +345,8 @@ class Inference:
             with anyio.CancelScope(shield=True):
                 async with asyncio.timeout(generated_files.DOWNLOAD_SECONDS + 10):
                     self.artifacts, self.files_skipped = await generated_files.collect(
-                        self.gateway.client, self.model, self.gateway.settings, self.file_refs, sorted(self.containers))
+                        self.gateway.client, self.model, self.gateway.settings, self.file_refs, sorted(self.containers),
+                        self.code_cells)
         except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
             self.artifacts, self.files_skipped = [], len(self.file_refs)
             LOG.warning("Generated files could not be copied for %s", self.record["id"])
@@ -396,6 +398,7 @@ class Inference:
         if self.files:
             self.file_refs += event.files or []
             self.containers.update(event.containers or [])
+            self.code_cells += event.code or []
         if self.images:
             self.keep_images(event.images or [])
         return self.observe_search(event.search)

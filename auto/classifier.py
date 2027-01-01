@@ -129,7 +129,7 @@ search: none; optional (current sources would help); required when the user asks
 look something up on the web in any wording, asks about a specific website, company, product, person or event the
 answer must be checked for, or needs current facts (prices, news, today's facts, recent rules, latest versions).
 Searching inside given text or code ("search for the bug in this code") is not a web search.
-output: text; file (asks for a downloadable Word, Excel, PowerPoint, PDF or CSV); image (asks for a generated image).
+output: text; file (asks for a downloadable Word, Excel, PowerPoint, PDF or CSV, or a 3D model); image (asks for a generated image).
 model_request: when the user's own message asks a particular AI model, model family or AI company to answer
 ("use Gemini", "ask Claude", "con un modelo de Mistral", "can GPT do this?", "Gemini: summarize this"), copy that
 name as written, without articles ("Gemini", "Claude Sonnet 5.5", "Google"). Otherwise "". A model or company

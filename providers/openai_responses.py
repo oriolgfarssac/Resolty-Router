@@ -265,6 +265,10 @@ async def stream(response, model):
             # Sent as soon as it is finished, so an image survives a reply that is cut short afterwards.
             if item.get("status") == "completed":
                 yield Event(images=[(item.get("id"), item.get("result"), item.get("output_format"))])
+        elif kind == "response.output_item.done" and mapping(data.get("item")).get("type") == "code_interpreter_call":
+            finished = data["item"].get("code")
+            if isinstance(finished, str) and finished:
+                yield Event(code=[finished])
         elif kind == "response.output_item.added" and mapping(data.get("item")).get("type") == "code_interpreter_call":
             code[data.get("output_index")] = ""
             container = mapping(data.get("item")).get("container_id")
@@ -284,7 +288,9 @@ async def stream(response, model):
             result = data["response"]
             yield Event({**identity(result), "choices": [choice("delta", {}, finish_reason(result))]},
                         usage_from(result, model), usage_final=True, search=search_evidence(result))
-            yield Event(terminal=True, files=created_files(result), containers=sorted(containers(result)))
+            yield Event(terminal=True, files=created_files(result), containers=sorted(containers(result)),
+                        code=[item["code"] for item in result.get("output") or [] if mapping(item).get("type") == "code_interpreter_call"
+                              and isinstance(item.get("code"), str) and item["code"]])
             return
         elif kind == "response.failed":
             result = mapping(data.get("response"))

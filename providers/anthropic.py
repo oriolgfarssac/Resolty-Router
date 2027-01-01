@@ -165,6 +165,17 @@ def usage_from(raw):
     )
 
 
+def code_cell(partial):
+    """The code a finished code tool call ran: a bash command, a file the text editor wrote, or Python."""
+    try:
+        data = json.loads(partial or "{}")
+    except ValueError:
+        return None
+    data = mapping(data)
+    cell = data.get("file_text") or data.get("code") or data.get("command")
+    return cell if isinstance(cell, str) and cell not in {"create", "str_replace", "view"} else None
+
+
 def created_files(block):
     """File IDs captured from $OUTPUT_DIR by one bash code execution result."""
     result = mapping(block.get("content"))
@@ -292,6 +303,10 @@ async def stream(response, _, offset=0):
             if fields:
                 emitted += len(fields.get("content", ""))
                 yield Event({"choices": [choice("delta", fields)]})
+        elif kind == "content_block_stop" and data.get("index") in code:
+            cell = code_cell(code.pop(data["index"]))
+            if cell:
+                yield Event(code=[cell])
         elif kind == "content_block_stop" and data.get("index") in blocks:
             start, citations = blocks.pop(data["index"])
             if citations:

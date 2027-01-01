@@ -2,6 +2,7 @@
 
 import base64
 import json
+import struct
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -326,3 +327,79 @@ def test_a_file_reply_may_raise_its_output_when_the_budget_covers_it(settings, m
     tight = quote_for("Make a two-slide deck about rain", str(Decimal(deck["max_cost_usd"]) - Decimal("0.01")))
     assert tight["file_creation"] is True and tight["max_output_tokens"] == 16384
     assert quote_for("Make a deck", "20", files="none")["file_creation"] is False
+
+
+def glb(document, binary=b""):
+    """A GLB container: a JSON chunk padded with spaces, then an optional binary chunk padded with zeros."""
+    text = json.dumps(document).encode()
+    text += b" " * (-len(text) % 4)
+    chunks = struct.pack("<II", len(text), generated_files.GLB_JSON) + text
+    if binary:
+        binary += b"\0" * (-len(binary) % 4)
+        chunks += struct.pack("<II", len(binary), generated_files.GLB_BIN) + binary
+    return b"glTF" + struct.pack("<II", 2, 12 + len(chunks)) + chunks
+
+
+TRIANGLE = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": 36}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}], "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}]}
+TRIANGLE_BIN = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+
+
+def test_3d_models_are_accepted_in_standard_formats_and_checked_before_delivery():
+    model = glb(TRIANGLE, TRIANGLE_BIN)
+    assert generated_files.public_name("/mnt/data/Wooden Desk.GLB") == "wooden-desk.glb"
+    assert generated_files.artifact("desk.glb", model)["mime"] == "model/gltf-binary"
+    # A wrong length, version or first chunk, or an external resource, is never delivered.
+    assert generated_files.artifact("desk.glb", model[:-4]) is None
+    assert generated_files.artifact("desk.glb", model[:4] + struct.pack("<I", 1) + model[8:]) is None
+    external = {**TRIANGLE, "buffers": [{"byteLength": 36, "uri": "https://tracker.example/mesh.bin"}]}
+    assert generated_files.artifact("desk.glb", glb(external)) is None
+    assert generated_files.artifact("desk.gltf", json.dumps(external).encode()) is None
+    embedded = {**TRIANGLE, "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,"
+                                         + base64.b64encode(TRIANGLE_BIN).decode()}]}
+    assert generated_files.artifact("desk.gltf", json.dumps(embedded).encode())["mime"] == "model/gltf+json"
+    assert generated_files.artifact("desk.gltf", b"{\"asset\": {\"version\": \"1.0\"}}") is None
+    # STL: binary with a matching triangle count, or ASCII facets. OBJ: UTF-8 with vertices and faces.
+    stl = b"\0" * 80 + struct.pack("<I", 1) + struct.pack("<12fH", *([0.0] * 3), 0, 0, 0, 1, 0, 0, 0, 1, 0, 0)
+    assert generated_files.artifact("gear.stl", stl)["mime"] == "model/stl"
+    assert generated_files.artifact("gear.stl", stl + b"\0" * 10) is None
+    assert generated_files.artifact("gear.stl", b"solid g\nfacet normal 0 0 1\nendsolid g\n")["mime"] == "model/stl"
+    assert generated_files.artifact("stand.obj", b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")["mime"] == "model/obj"
+    assert generated_files.artifact("stand.obj", b"v 0 0 0\n") is None
+
+
+def test_the_status_names_a_3d_model_only_from_a_file_name():
+    assert generated_files.code_format("scene.export('/mnt/data/desk.glb')") == "glb"
+    assert generated_files.code_format("vertices = mesh.obj + 1") is None
+    assert generated_files.code_format("open(\"stand.stl\", \"wb\")") == "stl"
+
+
+def test_a_3d_model_keeps_the_code_that_wrote_it():
+    cells = ["import struct", "write('/mnt/data/desk.glb', desk())", "print('check desk.glb')", "plt.savefig('x.png')"]
+    assert generated_files.model_source("desk.glb", cells + cells[1:2]) == \
+        "write('/mnt/data/desk.glb', desk())\n\n# ---\n\nprint('check desk.glb')"
+    assert generated_files.model_source("desk.glb", ["x" * generated_files.SOURCE_CHARS + "desk.glb"]) is None
+    assert generated_files.model_source("desk.glb", ["print(1)"]) is None
+
+
+def test_the_code_behind_a_3d_model_travels_with_it(settings, monkeypatch):
+    model = glb(TRIANGLE, TRIANGLE_BIN)
+    code = "import struct, json\nwrite_glb('/mnt/data/Small Satellite.glb', parts)"
+    calls = ({"type": "code_interpreter_call", "id": "ci", "container_id": "cntr_1", "status": "completed", "code": code},)
+    files = {"/v1/containers/cntr_1/files/cfile_1/content": (200, model)}
+    _, sent, _, frames, _ = run(settings, monkeypatch, "openai/gpt-6.2-sol",
+                                openai_reply([citation("cfile_1", "Small Satellite.glb")], calls), files)
+    assert ".glb" in sent[0]["instructions"]
+    [artifact] = [part["artifact"] for part in frames if "artifact" in part]
+    assert artifact["name"] == "small-satellite.glb" and artifact["mime"] == "model/gltf-binary"
+    assert artifact["source"] == code
+
+
+def test_claude_code_cells_are_read_from_each_tool_input():
+    from providers.anthropic import code_cell
+    assert code_cell('{"command": "python make.py"}') == "python make.py"
+    assert code_cell('{"command": "create", "path": "/tmp/m.py", "file_text": "print(1)"}') == "print(1)"
+    assert code_cell('{"command": "view", "path": "/tmp"}') is None
+    assert code_cell("{not json") is None

@@ -25,6 +25,8 @@ class Event:
     activity: dict[str, Any] | None = None
     # Finished images from the provider's image tool: [(call id, base64 data, format)].
     images: list[tuple[Any, Any, Any]] | None = None
+    # Finished sandbox code cells, in order: kept with the 3D models they write (generated_files.model_source).
+    code: list[str] | None = None
 
 
 def mapping(value):

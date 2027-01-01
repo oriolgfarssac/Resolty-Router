@@ -5,7 +5,9 @@ the files the model returned, removes the provider copies, and streams them to t
 """
 
 import base64
+import json
 import re
+import struct
 
 import httpx
 
@@ -24,11 +26,18 @@ MIME = {
     "csv": "text/csv",
     "txt": "text/plain",
     "png": "image/png",
+    # 3D models: the model writes them with its own code. The App checks their geometry before storing them.
+    "glb": "model/gltf-binary",
+    "gltf": "model/gltf+json",
+    "stl": "model/stl",
+    "obj": "model/obj",
 }
+MODELS_3D = ("glb", "gltf", "stl", "obj")
 SIGNATURES = {"pdf": b"%PDF-", "docx": b"PK\x03\x04", "xlsx": b"PK\x03\x04", "pptx": b"PK\x03\x04",
               "png": b"\x89PNG\r\n\x1a\n"}
 INSTRUCTIONS = ("When a downloadable file would help the user, or the user asks for one, create it with code execution "
-                "as a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, PNG or text file of at most 1 MB. "
+                "as a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, PNG or text file, or a 3D model "
+                "(.glb, .gltf, .stl or .obj), of at most 1 MB. "
                 "{where} The file is attached to your reply for download, so do not paste its full contents.")
 # OpenAI reports created files only through the sandbox link the model writes, so it links each file
 # once; the App replaces that link with the attached download. Claude's files are found without links.
@@ -38,13 +47,90 @@ ANTHROPIC_SKILLS = ("pptx", "xlsx", "docx", "pdf")
 
 
 # Formats in the order that names what the user receives: a chart image saved for a deck is still a deck.
-FORMAT_ORDER = ("pptx", "xlsx", "docx", "pdf", "csv", "txt", "png")
+FORMAT_ORDER = ("pptx", "xlsx", "docx", "pdf", "glb", "gltf", "stl", "obj", "csv", "txt", "png")
+# A 3D extension counts only as the end of a quoted name ("desk.glb"), so attribute access such as mesh.obj doesn't.
+CODE_EXTENSIONS = re.compile(r"\.(pptx|xlsx|docx|pdf|csv|txt|png)\b|\.(glb|gltf|stl|obj)[\"']")
 
 
 def code_format(code):
     """The file format the sandbox code is writing, from the extensions it names, or None."""
-    found = set(re.findall(r"\.(pptx|xlsx|docx|pdf|csv|txt|png)\b", code.lower())) if isinstance(code, str) else set()
+    found = {office or model for office, model in CODE_EXTENSIONS.findall(code.lower())} if isinstance(code, str) else set()
     return next((kind for kind in FORMAT_ORDER if kind in found), None)
+
+
+# The code that wrote a 3D model, kept with it so a later turn can change the model by editing its code.
+SOURCE_CHARS = 24_000
+
+
+def model_source(name, cells):
+    """The sandbox code cells that name this file (newest last), within SOURCE_CHARS, or None."""
+    stem = name.rsplit(".", 1)[0]
+    named = [cell for cell in dict.fromkeys(cells) if isinstance(cell, str) and cell.strip()
+             and (stem in cell.lower().replace("_", "-") or name.rsplit(".", 1)[1] in cell.lower())]
+    kept, size = [], 0
+    for cell in reversed(named):
+        if size + len(cell) > SOURCE_CHARS:
+            break
+        kept.insert(0, cell)
+        size += len(cell)
+    return "\n\n# ---\n\n".join(kept) or None
+
+
+GLB_JSON, GLB_BIN = 0x4E4F534A, 0x004E4942
+
+
+def external_uris(document):
+    """Whether a glTF document names any resource outside the file: only embedded data: URIs are allowed."""
+    for key in ("buffers", "images"):
+        items = document.get(key) or []
+        if not isinstance(items, list):
+            return True
+        for item in items:
+            uri = item.get("uri") if isinstance(item, dict) else None
+            if uri is not None and not (isinstance(uri, str) and uri.startswith("data:")):
+                return True
+    return False
+
+
+def gltf_document(data):
+    try:
+        document = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    asset = document.get("asset") if isinstance(document, dict) else None
+    if not isinstance(asset, dict) or not str(asset.get("version", "")).startswith("2."):
+        return None
+    return None if external_uris(document) else document
+
+
+def model_file_ok(extension, content):
+    """A first check of a 3D file's structure; the App parses the geometry itself before storing it."""
+    if extension == "glb":
+        if len(content) < 28 or content[:4] != b"glTF":
+            return False
+        version, length = struct.unpack_from("<II", content, 4)
+        chunk_length, chunk_type = struct.unpack_from("<II", content, 12)
+        if version != 2 or length != len(content) or chunk_type != GLB_JSON or 20 + chunk_length > len(content):
+            return False
+        return gltf_document(content[20:20 + chunk_length]) is not None
+    if extension == "gltf":
+        return gltf_document(content) is not None
+    if extension == "stl":
+        if len(content) >= 84 and 84 + 50 * struct.unpack_from("<I", content, 80)[0] == len(content):
+            return True
+        return content.lstrip()[:5].lower() == b"solid" and b"facet" in content and utf8(content)
+    if extension == "obj":
+        return utf8(content) and b"\0" not in content and re.search(rb"(?m)^v\s", content) is not None \
+            and re.search(rb"(?m)^f\s", content) is not None
+    return True
+
+
+def utf8(content):
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def supported(model):
@@ -74,11 +160,10 @@ def artifact(filename, content):
     extension = name.rsplit(".", 1)[1]
     if not content.startswith(SIGNATURES.get(extension, b"")):
         return None
-    if extension in {"csv", "txt"}:
-        try:
-            content.decode("utf-8")
-        except UnicodeDecodeError:
-            return None
+    if extension in {"csv", "txt"} and not utf8(content):
+        return None
+    if extension in MODELS_3D and not model_file_ok(extension, content):
+        return None
     return {"name": name, "mime": MIME[extension], "size": len(content),
             "base64": base64.b64encode(content).decode("ascii")}
 
@@ -94,7 +179,7 @@ async def read_limited(response):
     return bytes(data)
 
 
-async def collect(client, model, settings, references, containers=()):
+async def collect(client, model, settings, references, containers=(), code=()):
     """Copy up to MAX_FILES provider files, then delete the provider copies.
 
     Returns (artifacts, skipped). The newest file of each name wins: a model that fixes its code and
@@ -129,6 +214,8 @@ async def collect(client, model, settings, references, containers=()):
             over += 1
         elif file := artifact(filename, content):
             names.add(name)
+            if name.rsplit(".", 1)[1] in MODELS_3D and (source := model_source(name, code)):
+                file["source"] = source
             artifacts.append(file)
         else:
             failed += 1
