@@ -384,7 +384,7 @@ class Router:
         if asked.unsure:
             escalation.append("model_request")
         if (requirements.search != "required" and "search" not in escalation
-                and features.search_hint(profile["prompt"]) and not features.small_talk(profile["prompt"])):
+                and features.search_hint(profile["prompt"]) and not features.acknowledgement(profile["prompt"])):
             escalation.append("search")
         if set((profile.get("explicit") or {}).get("integrations") or []) == {"calendar"}:
             # Task, level and search are fixed for Calendar messages (see rank.revalidate): paying the classifier to
@@ -436,9 +436,6 @@ class Router:
         if requirements.search != "required" and features.search_request(profile["prompt"]):
             # An explicit or live-data request keeps its search whatever the LLM classifier or fallback decided.
             requirements = replace(requirements, search="required")
-        if requirements.output == "text" and features.file_request(profile["prompt"]):
-            # The same for an explicit request for a document (a deck, a spreadsheet): the labels can't drop it.
-            requirements = replace(requirements, output="file")
         local_busy = await self.local_state(profile, now)
         # Resolty's own model is weighed with the window its server reports (see ProviderStatus.read_local_window).
         models = self.gateway.status.effective_models(settings.models)

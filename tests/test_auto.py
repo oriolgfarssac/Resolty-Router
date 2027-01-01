@@ -779,3 +779,24 @@ def test_greetings_never_require_or_escalate_for_web_search(prompt):
     requirements, _ = CpuClassifier().decide(data, features.language(prompt))
     assert requirements.search != "required", prompt
     assert "search" not in requirements.escalation, prompt
+
+
+@pytest.mark.parametrize("prompt", ["Yo quiero saber las últimas noticias sobre OpenAI",
+                                    "Hola, ¿me puedes decir quién ganó el partido del Barça ayer?",
+                                    "Hi, what is the latest iPhone model?", "Hey, any news about the EU AI Act this week?"])
+def test_a_greeting_that_opens_a_real_question_keeps_its_search(prompt):
+    # Search is only dropped for small talk; a question after "Hi," still gets the CPU's search decision.
+    data = {"prompt": prompt, "attachments": [], "history": {}}
+    requirements, _ = CpuClassifier().decide(data, features.language(prompt))
+    assert requirements.search == "required" or "search" in requirements.escalation, prompt
+
+
+def test_the_llm_classifier_settles_whether_a_file_request_wants_a_file(settings, escalate):
+    # The CPU reads "Create a summary of the PDF" as a document request; when it escalates, the LLM's "text" stands.
+    def handler(request):
+        return httpx.Response(200, json=anthropic_labels({"task": "writing", "difficulty": 2, "search": "none", "output": "text"}))
+
+    with client(settings, handler) as api:
+        decision = route(api, body(settings, prompt="Create a summary of the PDF", classifier_processors=["anthropic"])).json()
+        assert decision["classifier"]["used"] == "llm"
+        assert decision["requirements"]["output"] == "text"

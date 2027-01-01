@@ -116,7 +116,8 @@ def decide(probabilities, profile, language, limits, error_probability=None):
         chosen_search = "required"
     # A greeting or a question about the assistant ("hi! what can you do today?") never needs the web: the CPU's search
     # score on such short texts is noise, and a forced search made "Hi" a paid, searched reply.
-    chatting = not asked_search and features.small_talk(prompt)
+    # A greeting that opens a real question ("Hola, ¿quién ganó ayer?") is not small talk for search.
+    chatting = not asked_search and features.chit_chat(prompt)
     if chatting:
         chosen_search = "none"
     escalation = []

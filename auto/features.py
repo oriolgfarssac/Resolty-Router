@@ -94,7 +94,7 @@ def needs_original(text):
 
 # Greetings and small talk about the assistant itself, in English, Spanish and Catalan.
 SMALL_TALK = re.compile(
-    r"^(?:hi|hey|hello|hiya|yo|good (?:morning|afternoon|evening|night)|hola|buenas(?: tardes| noches)?|buenos dias|"
+    r"^(?:hi|hey|hello|hiya|good (?:morning|afternoon|evening|night)|hola|buenas(?: tardes| noches)?|buenos dias|"
     r"bon dia|bona tarda|bona nit|bones|ei|salut)\b"
     r"|\b(?:how are you|how's it going|what can you (?:do|help)|who are you|what are you|"
     r"que tal|como estas|que puedes hacer|en que (?:me )?puedes ayudar|quien eres|"
@@ -103,7 +103,10 @@ SMALL_TALK_CHARS = 80
 
 
 def small_talk(text):
-    """A greeting, a thank-you or a question about the assistant itself ("hi! what can you do?")."""
+    """A greeting, a thank-you or a question about the assistant itself ("hi! what can you do?").
+
+    Not "yo": in Spanish it opens ordinary sentences ("Yo quiero saber..."). A greeting can still open a real question
+    ("Hi, what's the latest iPhone?"): callers that drop search check `search_hint` too."""
     folded = fold(text).strip().lstrip("¡¿ ")
     return acknowledgement(text) or (0 < len(folded) <= SMALL_TALK_CHARS and bool(SMALL_TALK.search(folded)))
 
@@ -186,6 +189,17 @@ SEARCH_HINT = re.compile(
 def search_hint(text):
     opening = fold(text[:REQUEST_WINDOW * 2])
     return bool(SEARCH_HINT.search(opening))
+
+
+# "How are you today?" asks about the assistant, not about today.
+GREETING_TODAY = re.compile(r"\b(?:how are you|how's it going|what can you (?:do|help with)|que tal|como estas|que puedes hacer|"
+                            r"com estas|com va|que pots fer)(?:\s+(?:today|hoy|avui))\b")
+
+
+def chit_chat(text):
+    """Small talk with nothing in it that points at live data: search is never needed. "Hi, what's the latest iPhone?"
+    opens with a greeting but is a real question."""
+    return small_talk(text) and not search_hint(GREETING_TODAY.sub(" ", fold(text)))
 
 
 def search_request(text):
