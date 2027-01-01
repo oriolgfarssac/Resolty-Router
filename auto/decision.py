@@ -114,12 +114,17 @@ def decide(probabilities, profile, language, limits, error_probability=None):
     asked_search = features.search_request(prompt)
     if asked_search:
         chosen_search = "required"
+    # A greeting or a question about the assistant ("hi! what can you do today?") never needs the web: the CPU's search
+    # score on such short texts is noise, and a forced search made "Hi" a paid, searched reply.
+    chatting = not asked_search and features.small_talk(prompt)
+    if chatting:
+        chosen_search = "none"
     escalation = []
     if probabilities["task"][task] < limits["task"]:
         escalation.append("task")
     if sum(value for key, value in levels.items() if key > likely) > limits["under"] or level - likely >= 2:
         escalation.append("difficulty")
-    if not asked_search and limits["search_low"] <= search["required"] < limits["search_high"]:
+    if not asked_search and not chatting and limits["search_low"] <= search["required"] < limits["search_high"]:
         escalation.append("search")
     if chosen_output == "text" and limits["output_low"] <= 1 - output["text"] < limits["output_high"]:
         escalation.append("output")

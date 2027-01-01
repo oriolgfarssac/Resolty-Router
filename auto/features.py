@@ -26,7 +26,10 @@ LANGUAGE_WORDS = {
               "write draft translate summarize which what how our your my thanks please help explain tell "
               "company customers employees week".split()),
 }
-ORTHOGRAPHY = {"ca": re.compile(r"l·l|\b(?:l|d|s|m|t|n)'[a-zàèéíòóú]|[àèò]|ny\b|ix\b|ç"), "es": re.compile(r"[ñ¿¡]|ción\b")}
+ORTHOGRAPHY = {"ca": re.compile(r"l·l|\b(?:l|d|s|m|t|n)'[a-zàèéíòóú]|[àèò]|ç"), "es": re.compile(r"[ñ¿¡]|ción\b")}
+# Catalan endings that English shares (any, many, company, fix, six, Netflix): they count only when the message
+# already reads more Catalan than English.
+WEAK_ORTHOGRAPHY = {"ca": re.compile(r"ny\b|ix\b")}
 WORD = re.compile(r"[a-z0-9]+(?:['·-][a-z0-9]+)*")
 CODE = re.compile(r"```|[{};]\s*$|\b(?:def|function|const|let|var|import|class|return|select|from|where|async|await)\b"
                   r"|=>|\(\)|\w+\.\w+\(", re.M)
@@ -198,6 +201,9 @@ def language(text):
     scores = {lang: sum(word in vocabulary for word in words) for lang, vocabulary in LANGUAGE_WORDS.items()}
     for lang, pattern in ORTHOGRAPHY.items():
         scores[lang] += 1.5 * len(pattern.findall(lowered))
+    for lang, pattern in WEAK_ORTHOGRAPHY.items():
+        if scores[lang] > scores["en"]:
+            scores[lang] += 1.5 * len(pattern.findall(lowered))
     best = max(scores, key=scores.get)
     if scores[best] == 0:
         return "other"

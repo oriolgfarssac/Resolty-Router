@@ -296,7 +296,9 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
     # An explicit request is honoured when the member could pick that model themselves and it can do the job.
     if requested:
         before = dict(why)
-        named = [model for model in capable if model.id == requested.get("model") or model.id in requested.get("models", ())]
+        # A family ("use Gemini") is answered by its models Auto may choose: previews only for an exact model request.
+        named = [model for model in capable if model.id == requested.get("model")
+                 or (model.id in requested.get("models", ()) and not model.preview)]
         wanted = []
         for model in capable:
             if model not in named:

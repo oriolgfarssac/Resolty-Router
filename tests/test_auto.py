@@ -64,6 +64,12 @@ def test_dataset_splits_never_share_groups_or_texts():
     ("Can you help me write an email to a client about the delayed invoice?", "en"),
     ("¿Me puedes ayudar a redactar un correo para un cliente sobre la factura?", "es"),
     ("Em pots ajudar a escriure un correu per a un client sobre la factura?", "ca"),
+    # English words ending like Catalan ones (any, company, fix, six, Netflix) stay English.
+    ("Can you fix any issues in this?", "en"),
+    ("Fix my code", "en"),
+    ("Write a quick email to fix a time for six of us to meet", "en"),
+    ("Netflix vs HBO for the company?", "en"),
+    ("Arregla-ho, que l'any passat ja va fallar", "ca"),
 ])
 def test_language_identification(text, expected):
     assert features.language(text).split("+")[0] == expected
@@ -315,6 +321,10 @@ def test_route_requires_auth_and_valid_input(settings):
         assert route(api, body(settings, prompt="")).status_code == 400
         assert route(api, body(settings, budget_usd="-1")).status_code == 400
         assert route(api, body(settings, eligible=["not a model"])).status_code == 400
+        # A list or object where a name belongs is refused as invalid, never a 500.
+        for shape in ({"attachments": [{"kind": "pdf"}]}, {"extracted": [["pdf"]]}, {"explicit": {"search": ["off"]}},
+                      {"profile_mode": ["provisional"]}, {"language": ["en"]}):
+            assert route(api, {**body(settings), **shape}).status_code == 400, shape
         assert api.get("/v1/contract", headers=AUTH).json()["auto_route"] is True
 
 
@@ -748,3 +758,24 @@ def test_route_requests_may_only_mark_attached_documents_as_extracted(settings):
     for wrong in (["office"], ["image"], "pdf"):
         with pytest.raises(Exception):
             read_profile({**base, "extracted": wrong}, settings)
+
+
+def test_a_family_request_never_picks_a_preview_but_an_exact_request_may(settings):
+    gemini = [model.id for model in settings.models.values() if model.id.startswith("google/") and model.enabled]
+    previews = {model.id for model in settings.models.values() if model.preview}
+    family = ranked(settings, needs(), requested={"family": "gemini", "models": gemini})
+    if family["status"] == "routed":
+        assert family["candidates"][0]["model"] not in previews, family["candidates"][0]["model"]
+    named = [model for model in gemini if model in previews]
+    if named:
+        exact = ranked(settings, needs(), requested={"model": named[0]})
+        assert exact["candidates"][0]["model"] == named[0]
+
+
+@pytest.mark.parametrize("prompt", ["Hi! What can you do today?", "Good morning! How are you today?", "Hola, ¿qué tal hoy?",
+                                    "Bon dia! Com estàs avui?"])
+def test_greetings_never_require_or_escalate_for_web_search(prompt):
+    data = {"prompt": prompt, "attachments": [], "history": {}}
+    requirements, _ = CpuClassifier().decide(data, features.language(prompt))
+    assert requirements.search != "required", prompt
+    assert "search" not in requirements.escalation, prompt

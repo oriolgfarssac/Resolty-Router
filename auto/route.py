@@ -137,15 +137,19 @@ def read_profile(data, settings):
     if not isinstance(prompt, str) or not prompt.strip() or "\x00" in prompt:
         raise invalid("Send the user's message as prompt.")
     attachments = data.get("attachments") or []
-    if not isinstance(attachments, list) or not set(attachments) <= set(ATTACHMENTS) or len(attachments) > 10:
+    # Every membership check below runs on strings only: a list or object where a name belongs is a 400, not a 500.
+    if (not isinstance(attachments, list) or not all(isinstance(item, str) for item in attachments)
+            or not set(attachments) <= set(ATTACHMENTS) or len(attachments) > 10):
         raise invalid("Attachments must be a list of file kinds.")
     extracted = data.get("extracted") or []
-    if not isinstance(extracted, list) or not set(extracted) <= EXTRACTED & set(attachments):
+    if (not isinstance(extracted, list) or not all(isinstance(item, str) for item in extracted)
+            or not set(extracted) <= EXTRACTED & set(attachments)):
         raise invalid("extracted must list attached pdf or office kinds.")
     explicit = data.get("explicit") or {}
     integrations = explicit.get("integrations", []) if isinstance(explicit, dict) else None
     if (not isinstance(explicit, dict) or explicit.keys() - {"image", "file", "search", "integrations"}
             or any(not isinstance(explicit.get(key, False), bool) for key in ("image", "file"))
+            or not isinstance(explicit.get("search", "default"), str)
             or explicit.get("search", "default") not in {"default", "auto", "prefer", "off"}
             or not isinstance(integrations, list) or not all(isinstance(item, str) for item in integrations)
             or not set(integrations) <= INTEGRATIONS):
@@ -178,7 +182,7 @@ def read_profile(data, settings):
         if not eligible:
             raise GatewayError(403, "processor_not_eligible", "No model this member may use is cleared to process Google data.")
     mode = data.get("profile_mode", "evaluated")
-    if mode not in {"evaluated", "provisional"}:
+    if not isinstance(mode, str) or mode not in {"evaluated", "provisional"}:
         raise invalid("profile_mode must be evaluated or provisional.")
     if mode == "provisional" and not settings.auto_allow_provisional:
         raise GatewayError(403, "provisional_profiles_disabled", "Provisional Auto profiles are not enabled on this Router.")
@@ -189,7 +193,7 @@ def read_profile(data, settings):
             for value in stats.values()):
         raise invalid("model_stats must map model ids to failure_rate and ttft_ms.")
     language = data.get("language")
-    if language is not None and language not in {"en", "es", "ca", "other"}:
+    if language is not None and (not isinstance(language, str) or language not in {"en", "es", "ca", "other"}):
         raise invalid("language must be en, es, ca or other.")
     return {
         "prompt": prompt[:PROMPT_CHARS], "language": language, "attachments": sorted(set(attachments)),
@@ -380,7 +384,7 @@ class Router:
         if asked.unsure:
             escalation.append("model_request")
         if (requirements.search != "required" and "search" not in escalation
-                and features.search_hint(profile["prompt"]) and not features.acknowledgement(profile["prompt"])):
+                and features.search_hint(profile["prompt"]) and not features.small_talk(profile["prompt"])):
             escalation.append("search")
         if set((profile.get("explicit") or {}).get("integrations") or []) == {"calendar"}:
             # Task, level and search are fixed for Calendar messages (see rank.revalidate): paying the classifier to
@@ -432,6 +436,9 @@ class Router:
         if requirements.search != "required" and features.search_request(profile["prompt"]):
             # An explicit or live-data request keeps its search whatever the LLM classifier or fallback decided.
             requirements = replace(requirements, search="required")
+        if requirements.output == "text" and features.file_request(profile["prompt"]):
+            # The same for an explicit request for a document (a deck, a spreadsheet): the labels can't drop it.
+            requirements = replace(requirements, output="file")
         local_busy = await self.local_state(profile, now)
         # Resolty's own model is weighed with the window its server reports (see ProviderStatus.read_local_window).
         models = self.gateway.status.effective_models(settings.models)
