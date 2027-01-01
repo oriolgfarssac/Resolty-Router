@@ -1,6 +1,6 @@
 """Multilingual routing regression: the same request in English, Spanish and Catalan should route the same.
 
-    .venv/Scripts/python.exe -m tools.auto_multilingual [--split multilingual] [--json out.json]
+    .venv/Scripts/python.exe -m tools.auto_multilingual [--split multilingual] [--weights auto/weights.json] [--json out.json]
     .venv/Scripts/python.exe -m tools.auto_multilingual --compare before.json after.json
 
 Offline, no network, no paid calls. For every example it runs the production decision path without the LLM
@@ -33,11 +33,11 @@ from config import Settings  # noqa: E402
 SEARCH = {"n": "none", "o": "optional", "r": "required", "none": "none", "optional": "optional", "required": "required"}
 
 
-def run(split):
+def run(split, weights=None):
     settings = Settings()
     models, policy = settings.models, load_policy()
     usable = lambda model: model.enabled
-    cpu = CpuClassifier()
+    cpu = CpuClassifier(weights) if weights else CpuClassifier()
     eligible = [model.id for model in models.values() if model.enabled]
     budget = auto_eval.SCENARIOS["full"]["budget"]
     rows = []
@@ -134,7 +134,7 @@ def main():
         index = sys.argv.index("--compare")
         return compare(sys.argv[index + 1], sys.argv[index + 2])
     split = sys.argv[sys.argv.index("--split") + 1] if "--split" in sys.argv else "multilingual"
-    result = run(split)
+    result = run(split, sys.argv[sys.argv.index("--weights") + 1] if "--weights" in sys.argv else None)
     show(result["summary"], split)
     if "--json" in sys.argv:
         Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

@@ -3,37 +3,37 @@
 # with the same labels, so any difference in routing between its three lines is a language inconsistency.
 # Written and labelled by Claude (an AI model) with the rules in datasets/auto/README.md. Synthetic; no customer data.
 # Format: datasets/auto/README.md
-# Stable facts and definitions: no web search needed
-ml001|en|gen|conv|1|n|t|-|What's the capital of Portugal?
-ml001|es|gen|conv|1|n|t|-|¿Cuál es la capital de Portugal?
-ml001|ca|gen|conv|1|n|t|-|Quina és la capital de Portugal?
-ml002|en|gen|conv|1|n|t|-|Who painted Guernica?
-ml002|es|gen|conv|1|n|t|-|¿Quién pintó el Guernica?
-ml002|ca|gen|conv|1|n|t|-|Qui va pintar el Guernica?
-ml003|en|gen|conv|1|n|t|-|At what temperature does water boil at sea level?
-ml003|es|gen|conv|1|n|t|-|¿A qué temperatura hierve el agua al nivel del mar?
-ml003|ca|gen|conv|1|n|t|-|A quina temperatura bull l'aigua al nivell del mar?
-ml004|en|gen|conv|1|n|t|-|How many continents are there on Earth?
-ml004|es|gen|conv|1|n|t|-|¿Cuántos continentes hay en la Tierra?
-ml004|ca|gen|conv|1|n|t|-|Quants continents hi ha a la Terra?
-ml005|en|gen|conv|1|n|t|-|In what year did the Second World War end?
-ml005|es|gen|conv|1|n|t|-|¿En qué año terminó la Segunda Guerra Mundial?
-ml005|ca|gen|conv|1|n|t|-|En quin any va acabar la Segona Guerra Mundial?
-ml006|en|gen|conv|1|n|t|-|What is the chemical formula of table salt?
-ml006|es|gen|conv|1|n|t|-|¿Cuál es la fórmula química de la sal de mesa?
-ml006|ca|gen|conv|1|n|t|-|Quina és la fórmula química de la sal de taula?
+# Stable facts: research at level 1 without web search (the convention of train and holdout); definitions: conversation
+ml001|en|gen|research|1|n|t|-|What's the capital of Portugal?
+ml001|es|gen|research|1|n|t|-|¿Cuál es la capital de Portugal?
+ml001|ca|gen|research|1|n|t|-|Quina és la capital de Portugal?
+ml002|en|gen|research|1|n|t|-|Who painted Guernica?
+ml002|es|gen|research|1|n|t|-|¿Quién pintó el Guernica?
+ml002|ca|gen|research|1|n|t|-|Qui va pintar el Guernica?
+ml003|en|gen|research|1|n|t|-|At what temperature does water boil at sea level?
+ml003|es|gen|research|1|n|t|-|¿A qué temperatura hierve el agua al nivel del mar?
+ml003|ca|gen|research|1|n|t|-|A quina temperatura bull l'aigua al nivell del mar?
+ml004|en|gen|research|1|n|t|-|How many continents are there on Earth?
+ml004|es|gen|research|1|n|t|-|¿Cuántos continentes hay en la Tierra?
+ml004|ca|gen|research|1|n|t|-|Quants continents hi ha a la Terra?
+ml005|en|gen|research|1|n|t|-|In what year did the Second World War end?
+ml005|es|gen|research|1|n|t|-|¿En qué año terminó la Segunda Guerra Mundial?
+ml005|ca|gen|research|1|n|t|-|En quin any va acabar la Segona Guerra Mundial?
+ml006|en|gen|research|1|n|t|-|What is the chemical formula of table salt?
+ml006|es|gen|research|1|n|t|-|¿Cuál es la fórmula química de la sal de mesa?
+ml006|ca|gen|research|1|n|t|-|Quina és la fórmula química de la sal de taula?
 ml007|en|acc|conv|1|n|t|-|What does the acronym EBITDA mean?
 ml007|es|acc|conv|1|n|t|-|¿Qué significan las siglas EBITDA?
 ml007|ca|acc|conv|1|n|t|-|Què volen dir les sigles EBITDA?
 ml008|en|gen|conv|2|n|t|-|Explain in simple terms how a mortgage works.
 ml008|es|gen|conv|2|n|t|-|Explícame de forma sencilla cómo funciona una hipoteca.
 ml008|ca|gen|conv|2|n|t|-|Explica'm de manera senzilla com funciona una hipoteca.
-ml009|en|gen|conv|1|n|t|-|Which planet is closest to the Sun?
-ml009|es|gen|conv|1|n|t|-|¿Qué planeta está más cerca del Sol?
-ml009|ca|gen|conv|1|n|t|-|Quin planeta és el més proper al Sol?
-ml010|en|gen|conv|1|n|t|-|Who wrote One Hundred Years of Solitude?
-ml010|es|gen|conv|1|n|t|-|¿Quién escribió Cien años de soledad?
-ml010|ca|gen|conv|1|n|t|-|Qui va escriure Cent anys de solitud?
+ml009|en|gen|research|1|n|t|-|Which planet is closest to the Sun?
+ml009|es|gen|research|1|n|t|-|¿Qué planeta está más cerca del Sol?
+ml009|ca|gen|research|1|n|t|-|Quin planeta és el més proper al Sol?
+ml010|en|gen|research|1|n|t|-|Who wrote One Hundred Years of Solitude?
+ml010|es|gen|research|1|n|t|-|¿Quién escribió Cien años de soledad?
+ml010|ca|gen|research|1|n|t|-|Qui va escriure Cent anys de solitud?
 # Live information: web search required
 ml011|en|gen|research|1|r|t|-|What's the weather going to be like in Valencia tomorrow?
 ml011|es|gen|research|1|r|t|-|¿Qué tiempo va a hacer mañana en Valencia?

@@ -1,0 +1,159 @@
+# auto-data-3 training additions (2027-01-02): parallel English, Spanish and Catalan requests with identical labels,
+# so the classifier learns the request rather than the language. Stable facts need no web search; live facts do.
+# Written and labelled by Claude (an AI model) with the rules in datasets/auto/README.md. Synthetic; no customer data.
+# Stable facts and definitions
+t8001|en|gen|research|1|n|t|-|What's the capital of Italy?
+t8001|es|gen|research|1|n|t|-|¿Cuál es la capital de Italia?
+t8001|ca|gen|research|1|n|t|-|Quina és la capital d'Itàlia?
+t8002|en|gen|research|1|n|t|-|What is the capital of Japan?
+t8002|es|gen|research|1|n|t|-|¿Cuál es la capital de Japón?
+t8002|ca|gen|research|1|n|t|-|Quina és la capital del Japó?
+t8003|en|gen|research|1|n|t|-|Who wrote Romeo and Juliet?
+t8003|es|gen|research|1|n|t|-|¿Quién escribió Romeo y Julieta?
+t8003|ca|gen|research|1|n|t|-|Qui va escriure Romeu i Julieta?
+t8004|en|gen|research|1|n|t|-|Who discovered penicillin?
+t8004|es|gen|research|1|n|t|-|¿Quién descubrió la penicilina?
+t8004|ca|gen|research|1|n|t|-|Qui va descobrir la penicil·lina?
+t8005|en|gen|research|1|n|t|-|At what temperature does water freeze?
+t8005|es|gen|research|1|n|t|-|¿A qué temperatura se congela el agua?
+t8005|ca|gen|research|1|n|t|-|A quina temperatura es congela l'aigua?
+t8006|en|gen|research|1|n|t|-|How many days are there in a leap year?
+t8006|es|gen|research|1|n|t|-|¿Cuántos días tiene un año bisiesto?
+t8006|ca|gen|research|1|n|t|-|Quants dies té un any de traspàs?
+t8007|en|gen|research|1|n|t|-|How many sides does a hexagon have?
+t8007|es|gen|research|1|n|t|-|¿Cuántos lados tiene un hexágono?
+t8007|ca|gen|research|1|n|t|-|Quants costats té un hexàgon?
+t8008|en|gen|research|1|n|t|-|What is the largest ocean in the world?
+t8008|es|gen|research|1|n|t|-|¿Cuál es el océano más grande del mundo?
+t8008|ca|gen|research|1|n|t|-|Quin és l'oceà més gran del món?
+t8009|en|gen|research|1|n|t|-|In what year did Columbus reach America?
+t8009|es|gen|research|1|n|t|-|¿En qué año llegó Colón a América?
+t8009|ca|gen|research|1|n|t|-|En quin any va arribar Colom a Amèrica?
+t8010|en|gen|research|1|n|t|-|What is the chemical symbol for gold?
+t8010|es|gen|research|1|n|t|-|¿Cuál es el símbolo químico del oro?
+t8010|ca|gen|research|1|n|t|-|Quin és el símbol químic de l'or?
+t8011|en|gen|research|1|n|t|-|How many bones are there in the human body?
+t8011|es|gen|research|1|n|t|-|¿Cuántos huesos tiene el cuerpo humano?
+t8011|ca|gen|research|1|n|t|-|Quants ossos té el cos humà?
+t8012|en|gen|research|1|n|t|-|What's the longest river in Europe?
+t8012|es|gen|research|1|n|t|-|¿Cuál es el río más largo de Europa?
+t8012|ca|gen|research|1|n|t|-|Quin és el riu més llarg d'Europa?
+t8013|en|gen|research|1|n|t|-|What language do they speak in Brazil?
+t8013|es|gen|research|1|n|t|-|¿Qué idioma se habla en Brasil?
+t8013|ca|gen|research|1|n|t|-|Quina llengua es parla al Brasil?
+t8014|en|acc|conv|1|n|t|-|What does the abbreviation VAT mean?
+t8014|es|acc|conv|1|n|t|-|¿Qué significan las siglas IVA?
+t8014|ca|acc|conv|1|n|t|-|Què volen dir les sigles IVA?
+t8015|en|gen|research|1|n|t|-|How many minutes are there in a day?
+t8015|es|gen|research|1|n|t|-|¿Cuántos minutos tiene un día?
+t8015|ca|gen|research|1|n|t|-|Quants minuts té un dia?
+t8016|en|gen|conv|2|n|t|-|Explain what inflation is with a simple example.
+t8016|es|gen|conv|2|n|t|-|Explica qué es la inflación con un ejemplo sencillo.
+t8016|ca|gen|conv|2|n|t|-|Explica què és la inflació amb un exemple senzill.
+t8017|en|gen|conv|2|n|t|-|What's the difference between a virus and a bacterium?
+t8017|es|gen|conv|2|n|t|-|¿Qué diferencia hay entre un virus y una bacteria?
+t8017|ca|gen|conv|2|n|t|-|Quina diferència hi ha entre un virus i un bacteri?
+# Live facts
+t8018|en|gen|research|1|r|t|-|Is it going to rain in Madrid this afternoon?
+t8018|es|gen|research|1|r|t|-|¿Va a llover esta tarde en Madrid?
+t8018|ca|gen|research|1|r|t|-|Plourà aquesta tarda a Madrid?
+t8019|en|acc|research|1|r|t|-|What is the price of bitcoin right now?
+t8019|es|acc|research|1|r|t|-|¿A qué precio está el bitcoin ahora mismo?
+t8019|ca|acc|research|1|r|t|-|A quin preu està el bitcoin ara mateix?
+t8020|en|gen|research|2|r|t|-|What happened in the Spanish parliament this week?
+t8020|es|gen|research|2|r|t|-|¿Qué ha pasado esta semana en el Congreso?
+t8020|ca|gen|research|2|r|t|-|Què ha passat aquesta setmana al Congrés?
+t8021|en|gen|research|1|r|t|-|What was the final score of yesterday's Real Madrid game?
+t8021|es|gen|research|1|r|t|-|¿Cómo quedó ayer el partido del Real Madrid?
+t8021|ca|gen|research|1|r|t|-|Com va quedar ahir el partit del Reial Madrid?
+t8022|en|biz|research|2|r|t|-|How much is a return flight from Barcelona to London next weekend?
+t8022|es|biz|research|2|r|t|-|¿Cuánto cuesta un vuelo de ida y vuelta de Barcelona a Londres el próximo fin de semana?
+t8022|ca|biz|research|2|r|t|-|Quant costa un vol d'anada i tornada de Barcelona a Londres el cap de setmana vinent?
+t8023|en|gen|research|1|r|t|-|Is the Prado Museum open today?
+t8023|es|gen|research|1|r|t|-|¿Está abierto hoy el Museo del Prado?
+t8023|ca|gen|research|1|r|t|-|Avui està obert el Museu del Prado?
+t8024|en|acc|research|2|r|t|-|What is the current interest rate set by the European Central Bank?
+t8024|es|acc|research|2|r|t|-|¿Cuál es el tipo de interés actual del Banco Central Europeo?
+t8024|ca|acc|research|2|r|t|-|Quin és el tipus d'interès actual del Banc Central Europeu?
+t8025|en|dev|research|2|r|t|-|What's the latest stable version of Node.js?
+t8025|es|dev|research|2|r|t|-|¿Cuál es la última versión estable de Node.js?
+t8025|ca|dev|research|2|r|t|-|Quina és l'última versió estable de Node.js?
+# Writing, support, transform at their usual levels
+t8026|en|biz|write|2|n|t|-|Write an email to a customer confirming that their refund has been processed.
+t8026|es|biz|write|2|n|t|-|Escribe un correo a un cliente confirmando que su reembolso ya se ha tramitado.
+t8026|ca|biz|write|2|n|t|-|Escriu un correu a un client confirmant que el seu reemborsament ja s'ha tramitat.
+t8027|en|adm|write|2|n|t|-|Write an email inviting the team to the Christmas dinner on the 19th.
+t8027|es|adm|write|2|n|t|-|Escribe un correo invitando al equipo a la cena de Navidad del día 19.
+t8027|ca|adm|write|2|n|t|-|Escriu un correu convidant l'equip al sopar de Nadal del dia 19.
+t8028|en|biz|write|2|n|t|-|Draft a short email asking a supplier for an updated price list.
+t8028|es|biz|write|2|n|t|-|Redacta un correo breve pidiendo a un proveedor una lista de precios actualizada.
+t8028|ca|biz|write|2|n|t|-|Redacta un correu breu demanant a un proveïdor una llista de preus actualitzada.
+t8029|en|adm|write|1|n|t|-|Write a one-line out-of-office message.
+t8029|es|adm|write|1|n|t|-|Escribe un mensaje de fuera de la oficina de una línea.
+t8029|ca|adm|write|1|n|t|-|Escriu un missatge de fora de l'oficina d'una línia.
+t8030|en|sup|support|2|n|t|-|A customer can't log in after resetting their password. Write a helpful reply with the steps to try.
+t8030|es|sup|support|2|n|t|-|Un cliente no puede entrar después de cambiar la contraseña. Escribe una respuesta útil con los pasos a seguir.
+t8030|ca|sup|support|2|n|t|-|Un client no pot entrar després de canviar la contrasenya. Escriu una resposta útil amb els passos a seguir.
+t8031|en|sup|support|2|n|t|-|Reply to a customer who was charged twice, apologising and confirming the duplicate charge will be refunded.
+t8031|es|sup|support|2|n|t|-|Responde a un cliente al que se le cobró dos veces, pidiendo disculpas y confirmando que se devolverá el cargo duplicado.
+t8031|ca|sup|support|2|n|t|-|Respon a un client a qui se li va cobrar dues vegades, demanant disculpes i confirmant que es retornarà el càrrec duplicat.
+t8032|en|gen|xform|1|n|t|-|Translate into English: "Gracias por su paciencia."
+t8032|es|gen|xform|1|n|t|-|Traduce al inglés: "Gracias por su paciencia."
+t8032|ca|gen|xform|1|n|t|-|Tradueix a l'anglès: "Gràcies per la vostra paciència."
+t8033|en|gen|xform|1|n|t|-|Correct the spelling in this sentence: "I recieved you're mesage yesterday."
+t8033|es|gen|xform|1|n|t|-|Corrige la ortografía de esta frase: "Ayer resivi tu mensage."
+t8033|ca|gen|xform|1|n|t|-|Corregeix l'ortografia d'aquesta frase: "Ahir vaig rebre el teu misatge."
+# Coding and data at their usual levels
+t8034|en|dev|code|2|n|t|-|Write a JavaScript function that formats a number as euros with two decimals.
+t8034|es|dev|code|2|n|t|-|Escribe una función en JavaScript que formatee un número como euros con dos decimales.
+t8034|ca|dev|code|2|n|t|-|Escriu una funció en JavaScript que formati un número com a euros amb dos decimals.
+t8035|en|dev|code|2|n|t|-|Write a regular expression that validates a Spanish postcode.
+t8035|es|dev|code|2|n|t|-|Escribe una expresión regular que valide un código postal español.
+t8035|ca|dev|code|2|n|t|-|Escriu una expressió regular que validi un codi postal espanyol.
+t8036|en|dev|code|1|n|t|-|How do I print "hello" in Python?
+t8036|es|dev|code|1|n|t|-|¿Cómo imprimo "hola" en Python?
+t8036|ca|dev|code|1|n|t|-|Com imprimeixo "hola" en Python?
+t8037|en|dev|code|3|n|t|-|Our Postgres queries got slow after the table passed 20 million rows; EXPLAIN shows sequential scans on a join. How should I index and rewrite it?
+t8037|es|dev|code|3|n|t|-|Nuestras consultas de Postgres se volvieron lentas cuando la tabla pasó de 20 millones de filas; EXPLAIN muestra escaneos secuenciales en un join. ¿Cómo debería indexarla y reescribirla?
+t8037|ca|dev|code|3|n|t|-|Les nostres consultes de Postgres es van alentir quan la taula va passar de 20 milions de files; EXPLAIN mostra escanejos seqüencials en un join. Com l'hauria d'indexar i reescriure?
+t8038|en|acc|data|2|n|t|-|Which Excel formula adds up column B only where column A says "paid"?
+t8038|es|acc|data|2|n|t|-|¿Qué fórmula de Excel suma la columna B solo donde la columna A dice "pagado"?
+t8038|ca|acc|data|2|n|t|-|Quina fórmula d'Excel suma la columna B només on la columna A diu "pagat"?
+t8039|en|gen|math|1|n|t|-|What is 20% of 85?
+t8039|es|gen|math|1|n|t|-|¿Cuánto es el 20% de 85?
+t8039|ca|gen|math|1|n|t|-|Quant és el 20% de 85?
+t8040|en|acc|math|2|n|t|-|A product costs 121 euros including 21% VAT. What's the price without VAT? Show the calculation.
+t8040|es|acc|math|2|n|t|-|Un producto cuesta 121 euros con el 21% de IVA incluido. ¿Cuál es el precio sin IVA? Muestra el cálculo.
+t8040|ca|acc|math|2|n|t|-|Un producte costa 121 euros amb el 21% d'IVA inclòs. Quin és el preu sense IVA? Mostra el càlcul.
+# Creative and conversation
+t8041|en|mk|creative|1|n|t|-|Give me three slogans for a bike repair shop.
+t8041|es|mk|creative|1|n|t|-|Dame tres eslóganes para un taller de bicicletas.
+t8041|ca|mk|creative|1|n|t|-|Dona'm tres eslògans per a un taller de bicicletes.
+t8042|en|mk|creative|2|n|t|-|Write a short story for children about a cat who is afraid of the dark.
+t8042|es|mk|creative|2|n|t|-|Escribe un cuento corto para niños sobre un gato que tiene miedo a la oscuridad.
+t8042|ca|mk|creative|2|n|t|-|Escriu un conte curt per a nens sobre un gat que té por de la foscor.
+t8043|en|gen|conv|1|n|t|-|Good evening! How are you?
+t8043|es|gen|conv|1|n|t|-|¡Buenas noches! ¿Cómo estás?
+t8043|ca|gen|conv|1|n|t|-|Bona nit! Com estàs?
+t8044|en|gen|conv|1|n|t|-|Great, thank you very much!
+t8044|es|gen|conv|1|n|t|-|¡Genial, muchas gracias!
+t8044|ca|gen|conv|1|n|t|-|Genial, moltes gràcies!
+# Analysis at the demanding level
+t8045|en|acc|research|3|n|t|-|Explain how depreciation of a company car affects corporate tax in Spain, with a numeric example.
+t8045|es|acc|research|3|n|t|-|Explica cómo afecta la amortización de un coche de empresa al impuesto de sociedades en España, con un ejemplo numérico.
+t8045|ca|acc|research|3|n|t|-|Explica com afecta l'amortització d'un cotxe d'empresa a l'impost de societats a Espanya, amb un exemple numèric.
+t8046|en|biz|write|3|n|t|-|Write a business plan summary for a coworking space in Tarragona: market, pricing, costs, break-even and risks.
+t8046|es|biz|write|3|n|t|-|Redacta el resumen de un plan de negocio para un coworking en Tarragona: mercado, precios, costes, punto de equilibrio y riesgos.
+t8046|ca|biz|write|3|n|t|-|Redacta el resum d'un pla de negoci per a un coworking a Tarragona: mercat, preus, costos, punt d'equilibri i riscos.
+t8047|en|doc|doc|2|n|t|att=pdf|List the key dates and amounts in the attached invoice.
+t8047|es|doc|doc|2|n|t|att=pdf|Enumera las fechas e importes clave de la factura adjunta.
+t8047|ca|doc|doc|2|n|t|att=pdf|Enumera les dates i els imports clau de la factura adjunta.
+t8048|en|biz|write|2|n|f|-|Make a Word document with a simple employment contract template.
+t8048|es|biz|write|2|n|f|-|Hazme un documento de Word con una plantilla sencilla de contrato laboral.
+t8048|ca|biz|write|2|n|f|-|Fes-me un document de Word amb una plantilla senzilla de contracte laboral.
+t8049|en|res|research|2|o|t|-|What are the main benefits of remote work for small companies?
+t8049|es|res|research|2|o|t|-|¿Cuáles son los principales beneficios del teletrabajo para las empresas pequeñas?
+t8049|ca|res|research|2|o|t|-|Quins són els principals beneficis del teletreball per a les empreses petites?
+t8050|en|gen|research|1|r|t|-|What time does the sun set in Barcelona today?
+t8050|es|gen|research|1|r|t|-|¿A qué hora se pone hoy el sol en Barcelona?
+t8050|ca|gen|research|1|r|t|-|A quina hora es pon avui el sol a Barcelona?
