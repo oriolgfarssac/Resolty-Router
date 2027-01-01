@@ -283,6 +283,39 @@ def test_explicit_request_and_continuity(settings):
         assert kept["reason"]["code"] == "continuity"
 
 
+def test_an_explicit_request_never_lifts_the_workspace_cost_ceiling_or_the_budget(settings):
+    need = needs(task="writing", difficulty=2)
+    free = ranked(settings, need, requested={"model": OPUS})
+    assert free["candidates"][0]["model"] == OPUS and "request_unmet" not in free
+    opus_cost = Decimal(free["candidates"][0]["expected_cost_usd"])
+    # A ceiling below Opus's cost: another model that fits the ceiling answers, and the decision says why.
+    capped = ranked(settings, need, requested={"model": OPUS}, cost_ceiling_usd=opus_cost / 10)
+    assert capped["status"] == "routed" and capped["candidates"][0]["model"] != OPUS
+    assert all(Decimal(candidate["expected_cost_usd"]) <= opus_cost / 10 for candidate in capped["candidates"])
+    assert capped["request_unmet"] == {"reason": "over_ceiling"} and "requested_model_unavailable" in capped["notes"]
+    # A balance below Opus's hold: the same, for the budget.
+    hold = minimum_hold(settings.models[OPUS], need, profile(settings), POLICY)
+    short = ranked(settings, need, requested={"model": OPUS}, budget_usd=hold / 2)
+    assert short["candidates"] and short["candidates"][0]["model"] != OPUS
+    assert short["request_unmet"] == {"reason": "over_budget"}
+
+
+def test_a_request_for_a_model_the_member_cannot_use_is_reported_not_silently_replaced(settings):
+    allowed = [model for model in eligible(settings) if model != OPUS]
+    with client(settings, never) as api:
+        decision = route(api, body(settings, prompt="Use Claude Opus 5.5 to write a thank-you note to a client",
+                                   eligible=allowed)).json()
+        assert decision["status"] == "routed" and decision["candidates"][0]["model"] in allowed
+        assert decision["request_unmet"]["reason"] == "not_allowed" and "Opus" in decision["request_unmet"]["asked"]
+        uncleared = [model for model in allowed if not settings.google_data_eligible(settings.models[model])]
+        if uncleared:
+            name = settings.models[uncleared[0]].name
+            google = route(api, body(settings, prompt=f"Use {name} to summarise my latest emails", eligible=allowed,
+                                     data_origin="google"), key="6f889069-4a46-43ee-8c37-08c279254f8e").json()
+            assert google["candidates"][0]["model"] != uncleared[0]
+            assert google.get("request_unmet", {}).get("reason") == "google_data", (name, google.get("request_unmet"))
+
+
 def test_non_durable_fallbacks_stay_on_one_processor(settings):
     decision = rank(settings.models, profile(settings), needs(task="writing", difficulty=2), POLICY, NOW, settings,
                     lambda model: model.enabled, durable=False)

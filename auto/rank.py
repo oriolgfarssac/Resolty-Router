@@ -214,8 +214,11 @@ def entry(model, item, requirements, code):
 def rank(models, profile, requirements, policy, now, settings, usable, durable=True):
     """The routing decision. Besides the candidates it lists, in `left_out`, every eligible model that is not a
     candidate with the one reason it was passed over, so a wrong choice can be traced to its cause."""
-    why, sizes = {}, {}
-    decision = choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes)
+    why, sizes, unmet = {}, {}, {}
+    decision = choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes, unmet)
+    if unmet:
+        # The member asked for a model Auto couldn't use: the decision says which and why, so the App can tell them.
+        decision["request_unmet"] = unmet
     listed = {item["model"] for item in decision["candidates"]}
     # A model left out for its context carries the tokens the reply needs and the model's limit, so a refusal can be
     # checked against the numbers. Counts only: nothing of the conversation.
@@ -225,7 +228,18 @@ def rank(models, profile, requirements, policy, now, settings, usable, durable=T
     return decision
 
 
-def choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes):
+# Why an explicit request couldn't be honoured, most specific first. Shown to the member, so no internals.
+UNMET_ORDER = ("over_ceiling", "over_budget", "lacks", "context", "not_in_auto_pool")
+
+
+def unmet_reason(reasons):
+    for code in UNMET_ORDER:
+        if any(reason == code or reason.startswith(code + ":") or reason.startswith(code) for reason in reasons):
+            return code
+    return "unavailable"
+
+
+def choose(models, profile, requirements, policy, now, settings, usable, durable, why, sizes, unmet):
     notes = []
     excluded = {}
 
@@ -309,8 +323,13 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
                 wanted.append(model)
         if wanted:
             items = [item for item in (priced(model) for model in wanted) if item]
-            affordable = [item for item in items if budget is None or item["hold"] <= budget]
+            # A request never lifts the workspace's Auto cost limit: "use Opus" is honoured only within it.
+            within = [item for item in items if ceiling is None or item["cost"]["usd"] <= ceiling]
             for item in items:
+                if item not in within:
+                    why.setdefault(item["model"].id, "over_ceiling")
+            affordable = [item for item in within if budget is None or item["hold"] <= budget]
+            for item in within:
                 if item not in affordable:
                     why.setdefault(item["model"].id, "over_budget")
             if affordable:
@@ -328,6 +347,8 @@ def choose(models, profile, requirements, policy, now, settings, usable, durable
                         "candidates": [entry(model, choice, final, code)],
                         "reason": {"code": code, "text": reason_text(code, final, model, requested.get("family"))}}
         notes.append("requested_model_unavailable")
+        asked_ids = {requested["model"]} if requested.get("model") else set(requested.get("models", ()))
+        unmet.update(reason=unmet_reason([why.get(model_id, "") for model_id in asked_ids] or [""]))
         # The request can't be met, so every model is weighed again on its merits.
         why.clear()
         why.update(before)

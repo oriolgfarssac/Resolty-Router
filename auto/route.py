@@ -375,6 +375,18 @@ class Router:
         asked = intent.read(profile["prompt"], offered)
         profile["requested"] = asked.requested
         request = {"source": "message" if asked.requested else None, "asked": asked.asked, "mentions": asked.mentions[:6]}
+        if not asked.unsure:
+            # A request for a model this member can't use here (workspace permissions, their own exclusions, consent,
+            # or Google data) isn't honoured; the decision says so instead of silently choosing another model. "Use
+            # Claude Opus" without Opus still reads as the Claude family, which answers, with that said.
+            outside = intent.read(profile["prompt"], [model for model in settings.models.values() if model.enabled])
+            specific = outside.requested and not outside.unsure and (
+                not asked.requested or (outside.requested.get("model") and outside.requested["model"] not in profile["eligible"]))
+            if specific:
+                named = {outside.requested["model"]} if outside.requested.get("model") else set(outside.requested.get("models", ()))
+                google = profile.get("data_origin") == "google" and not any(
+                    settings.google_data_eligible(settings.models[model]) for model in named if model in settings.models)
+                request = {**request, "asked": outside.asked, "unavailable": "google_data" if google else "not_allowed"}
         mark = time.perf_counter()
         requirements, probabilities = self.cpu.decide(profile, language)
         timings["cpu_ms"] = (time.perf_counter() - mark) * 1000
@@ -444,6 +456,10 @@ class Router:
         decision.update(decision_id=str(uuid4()), engine=ENGINE, policy_version=self.policy["version"],
                         classifier_version=self.cpu.meta.get("version"), classifier=classifier, durable=durable, request=request,
                         category=decision["requirements"]["category"])
+        if request.get("unavailable") and "request_unmet" not in decision:
+            decision["request_unmet"] = {"reason": request["unavailable"]}
+        if decision.get("request_unmet"):
+            decision["request_unmet"] = {**decision["request_unmet"], "asked": request.get("asked")}
         if durable:
             mark = time.perf_counter()
             try:
